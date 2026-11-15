@@ -106,6 +106,7 @@ const SIZE_LABEL: &str = "HUD size (100% fits the game window)";
 const OPACITY_LABEL: &str = "HUD opacity";
 const PREF_LABEL_WIDTH: i32 = 250;
 const MAP_KINDS_LABEL: &str = "Dots on the galaxy map's mini map";
+const TOUR_KINDS_LABEL: &str = "Destinations in the tour (SHIFT+T)";
 const PREF_COMBO_WIDTH: i32 = 90;
 const ROUTE_WIDTH: i32 = 130;
 const ZOOM_OUT: &str = "Zoom out";
@@ -502,12 +503,27 @@ pub struct MainWindow {
     pref_combos: Vec<HWND>,
     map_kinds_label: HWND,
     map_kind_checks: Vec<HWND>,
+    tour_kinds_label: HWND,
+    tour_kind_checks: Vec<HWND>,
     routes: Vec<HWND>,
     carrier_name: HWND,
     carrier_plot: HWND,
     route_flash: Option<HWND>,
     band: HBRUSH,
     fonts: Fonts,
+}
+
+
+fn tour_title(i: usize) -> String {
+    let key = crate::prefs::tour_key(i);
+    if key == crate::prefs::TOUR_POI {
+        return "Points of interest".to_string();
+    }
+    if let Some(k) = KINDS.iter().find(|k| k.key == key) {
+        return k.title();
+    }
+    let mut c = key.chars();
+    c.next().map(|f| f.to_uppercase().chain(c.as_str().to_lowercase().chars()).collect()).unwrap_or_default()
 }
 
 impl MainWindow {
@@ -667,6 +683,17 @@ impl MainWindow {
                 send(check, BM_SETCHECK, on as usize, 0);
                 map_kind_checks.push(check);
             }
+            let tour_kinds_label = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
+            let text = wide(TOUR_KINDS_LABEL);
+            let _ = SetWindowTextW(tour_kinds_label, PCWSTR(text.as_ptr()));
+            let mut tour_kind_checks = Vec::new();
+            for (i, on) in prefs.tour_kinds.into_iter().enumerate() {
+                let check = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32))?;
+                let text = wide(&tour_title(i));
+                let _ = SetWindowTextW(check, PCWSTR(text.as_ptr()));
+                send(check, BM_SETCHECK, on as usize, 0);
+                tour_kind_checks.push(check);
+            }
             let mut routes = Vec::new();
             for (label, _) in CARRIER_BUTTONS {
                 let route = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_OWNERDRAW as u32))?;
@@ -735,7 +762,7 @@ impl MainWindow {
                     let mut sub = vec![
                         [pref_checks.clone(), pref_labels.clone(), pref_combos.clone(), vec![outcomes.list]].concat(),
                         keys.controls(),
-                        [vec![map_kinds_label], map_kind_checks.clone()].concat(),
+                        [vec![map_kinds_label], map_kind_checks.clone(), vec![tour_kinds_label], tour_kind_checks.clone()].concat(),
                     ];
                     sub.extend(keep_captures.map(|c| vec![c]));
                     sub
@@ -752,6 +779,8 @@ impl MainWindow {
                 pref_combos,
                 map_kinds_label,
                 map_kind_checks,
+                tour_kinds_label,
+                tour_kind_checks,
                 routes,
                 route_flash: None,
                 carrier_name,
@@ -785,6 +814,10 @@ impl MainWindow {
         for (slot, check) in map_kinds.iter_mut().zip(&self.map_kind_checks) {
             *slot = send(*check, BM_GETCHECK, 0, 0) == 1;
         }
+        let mut tour_kinds = was.tour_kinds;
+        for (slot, check) in tour_kinds.iter_mut().zip(&self.tour_kind_checks) {
+            *slot = send(*check, BM_GETCHECK, 0, 0) == 1;
+        }
         crate::prefs::Prefs {
             sound: on[0],
             lights: on[1],
@@ -794,6 +827,7 @@ impl MainWindow {
             size: pick(0, &crate::prefs::SIZE_CHOICES, was.size),
             opacity: pick(1, &crate::prefs::OPACITY_CHOICES, was.opacity),
             map_kinds,
+            tour_kinds,
         }
     }
 
@@ -832,6 +866,8 @@ impl MainWindow {
             .chain(&self.pref_combos)
             .chain([&self.map_kinds_label])
             .chain(&self.map_kind_checks)
+            .chain([&self.tour_kinds_label])
+            .chain(&self.tour_kind_checks)
         {
             send(control, WM_SETFONT, ui, 1);
         }
@@ -897,6 +933,13 @@ impl MainWindow {
         for (i, &check) in self.map_kind_checks.iter().enumerate() {
             let (row, col) = (i as i32 / PREF_COLUMNS, i as i32 % PREF_COLUMNS);
             place(check, left + col * px(PREF_CHECK_WIDTH), top + px(CHECK_HEIGHT) + row * px(CHECK_HEIGHT), px(PREF_CHECK_WIDTH), px(CHECK_HEIGHT));
+        }
+        let map_rows = (self.map_kind_checks.len() as i32 + PREF_COLUMNS - 1) / PREF_COLUMNS;
+        let tour_top = top + (1 + map_rows) * px(CHECK_HEIGHT) + px(GAP * 2);
+        place(self.tour_kinds_label, left, tour_top, px(PREF_LABEL_WIDTH), px(CHECK_HEIGHT));
+        for (i, &check) in self.tour_kind_checks.iter().enumerate() {
+            let (row, col) = (i as i32 / PREF_COLUMNS, i as i32 % PREF_COLUMNS);
+            place(check, left + col * px(PREF_CHECK_WIDTH), tour_top + px(CHECK_HEIGHT) + row * px(CHECK_HEIGHT), px(PREF_CHECK_WIDTH), px(CHECK_HEIGHT));
         }
         if let Some(check) = self.keep_captures {
             place(check, left, top, px(KEEP_CAPTURES_WIDTH).min(sub_w), px(CHECK_HEIGHT));
@@ -1380,7 +1423,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     if m.catalogued.0 as isize == lparam.0 {
                         m.catalogued_changed();
                     }
-                    if m.pref_checks.iter().chain(&m.map_kind_checks).any(|c| c.0 as isize == lparam.0) {
+                    if m.pref_checks.iter().chain(&m.map_kind_checks).chain(&m.tour_kind_checks).any(|c| c.0 as isize == lparam.0) {
                         push_ask(UiAsk::Prefs(m.chosen_prefs()));
                     }
                     if let Some(check) = m.keep_captures.filter(|c| c.0 as isize == lparam.0) {

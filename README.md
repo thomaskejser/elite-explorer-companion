@@ -119,7 +119,7 @@ The keys work only while Elite or the overlay is in front, and always pass throu
 | `Shift+Backspace` | mark the selected prediction as not existing: it would not plot, or nothing was there |
 | `Shift+A` | the selected prediction is the plotted route's destination under another name |
 | `Shift+S` | capture the galaxy map, for finding giants on it (`GALAXY_MAP_GIANTS.md`) |
-| `Shift+T` | plan the shortest tour of every confirmed find (neutrons aside) and POI within 1,000 ly; again to clear it |
+| `Shift+T` | plan the shortest tour of every confirmed find and POI within 1,000 ly, of the kinds ticked on the Settings tab; again to clear it |
 
 Paste the copied name into the galaxy map's search and plot.
 

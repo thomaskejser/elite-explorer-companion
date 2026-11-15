@@ -4,13 +4,14 @@ stops AS (
          NULL::VARCHAR AS wide_text, star_class, x, y, z, 0 AS pick
   FROM confirmed
   WHERE x IS NOT NULL
-    AND kind <> '{{NEUTRON_KEY}}'
+    AND kind IN (SELECT unnest(string_split(?, chr(31))))
   UNION ALL
   SELECT sp.system, min(po.poi), {{ROW_POI}}, min(po.poi), NULL::VARCHAR,
          max(sp.x), max(sp.y), max(sp.z), 1
   FROM {{MODEL}}.system_poi sp
   JOIN {{MODEL}}.poi po ON po.poi_id = sp.poi_id
   WHERE sp.x IS NOT NULL
+    AND '{{TOUR_POI}}' IN (SELECT unnest(string_split(?, chr(31))))
     AND sp.system NOT IN (SELECT system FROM poi_visited)
     AND sp.system NOT IN (SELECT system FROM system_visited)
   GROUP BY sp.system

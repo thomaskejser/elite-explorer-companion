@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
-use crate::kinds::KINDS;
+use crate::kinds::{KINDS, SIGHTED};
 
 const SOUND: &str = "hud.sound";
 const LIGHTS: &str = "hud.lights";
@@ -12,6 +12,10 @@ const OPACITY: &str = "hud.opacity_pct";
 const SIZE: &str = "hud.size_pct";
 const PLACE_PREFIX: &str = "hud.place.";
 const MAP_KIND_PREFIX: &str = "hud.map_kind.";
+const TOUR_KIND_PREFIX: &str = "hud.tour_kind.";
+pub const TOUR_POI: &str = "POI";
+pub const TOUR_CHOICES: usize = KINDS.len() + SIGHTED.len() + 1;
+const TOUR_OFF: [&str; 2] = ["NEUTRON", "WHT DWRF"];
 
 pub const OPACITY_CHOICES: [u32; 7] = [50, 60, 70, 80, 85, 90, 100];
 pub const SIZE_CHOICES: [u32; 9] = [70, 80, 90, 100, 110, 120, 135, 150, 175];
@@ -26,6 +30,7 @@ pub struct Prefs {
     pub opacity: u32,
     pub size: u32,
     pub map_kinds: [bool; KINDS.len()],
+    pub tour_kinds: [bool; TOUR_CHOICES],
 }
 
 pub const DEFAULT: Prefs = Prefs {
@@ -37,7 +42,49 @@ pub const DEFAULT: Prefs = Prefs {
     opacity: 85,
     size: 100,
     map_kinds: [true; KINDS.len()],
+    tour_kinds: tour_defaults(),
 };
+
+pub const fn tour_key(i: usize) -> &'static str {
+    if i < KINDS.len() {
+        KINDS[i].key
+    } else if i < KINDS.len() + SIGHTED.len() {
+        SIGHTED[i - KINDS.len()].key
+    } else {
+        TOUR_POI
+    }
+}
+
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn tour_defaults() -> [bool; TOUR_CHOICES] {
+    let mut on = [true; TOUR_CHOICES];
+    let mut i = 0;
+    while i < TOUR_CHOICES {
+        let mut j = 0;
+        while j < TOUR_OFF.len() {
+            if same(tour_key(i), TOUR_OFF[j]) {
+                on[i] = false;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    on
+}
 
 static CURRENT: Mutex<Prefs> = Mutex::new(DEFAULT);
 static PLACES: Mutex<BTreeMap<String, (i32, i32)>> = Mutex::new(BTreeMap::new());
@@ -84,7 +131,12 @@ impl Prefs {
             (DRAGGABLE.to_string(), &mut self.draggable),
         ];
         out.extend(KINDS.iter().zip(self.map_kinds.iter_mut()).map(|(k, on)| (format!("{MAP_KIND_PREFIX}{}", k.key), on)));
+        out.extend(self.tour_kinds.iter_mut().enumerate().map(|(i, on)| (format!("{TOUR_KIND_PREFIX}{}", tour_key(i)), on)));
         out
+    }
+
+    pub fn tour_keys(&self) -> Vec<String> {
+        (0..TOUR_CHOICES).filter(|&i| self.tour_kinds[i]).map(|i| tour_key(i).to_string()).collect()
     }
 
     pub fn draws_on_map(&self, kind: &str) -> bool {
@@ -138,6 +190,18 @@ mod tests {
         let (p, warnings) = Prefs::from_settings(&bad);
         assert_eq!(p, DEFAULT);
         assert_eq!(warnings.len(), 2);
+    }
+
+    #[test]
+    fn the_tour_leaves_out_neutrons_and_white_dwarfs_until_ticked() {
+        let keys = DEFAULT.tour_keys();
+        assert!(!keys.iter().any(|k| k == "NEUTRON" || k == "WHT DWRF"));
+        assert!(["BH", "WR", "CARBON", TOUR_POI].iter().all(|k| keys.iter().any(|t| t == k)));
+        let mut tour_kinds = DEFAULT.tour_kinds;
+        tour_kinds[0] = false;
+        let chosen = Prefs { tour_kinds, ..DEFAULT };
+        let saved: HashMap<String, String> = chosen.settings().into_iter().collect();
+        assert_eq!(Prefs::from_settings(&saved), (chosen, Vec::new()));
     }
 
     #[test]

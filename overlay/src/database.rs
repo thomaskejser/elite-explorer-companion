@@ -241,7 +241,7 @@ fn fragments() -> HashMap<&'static str, String> {
     f.insert("MINIMAP_CELLS", MINIMAP_CELLS.to_string());
     f.insert("MINIMAP_PAD_CELLS", MINIMAP_PAD_CELLS.to_string());
     f.insert("NEUTRON_ABBR", kinds::by_key("NEUTRON").abbr.to_string());
-    f.insert("NEUTRON_KEY", kinds::by_key("NEUTRON").key.to_string());
+    f.insert("TOUR_POI", crate::prefs::TOUR_POI.to_string());
     for (name, value) in [
         ("ROW_CONFIRMED", ROW_CONFIRMED),
         ("ROW_POI", ROW_POI),
@@ -1465,8 +1465,9 @@ impl Database {
         self.rows("poi_nearest", 0, p)
     }
 
-    pub fn tour_targets(&mut self, pos: [f64; 3], radius: f64, limit: i64) -> DbResult<Vec<Row>> {
-        let mut p = pos_params(Some(pos));
+    pub fn tour_targets(&mut self, keys: &[String], pos: [f64; 3], radius: f64, limit: i64) -> DbResult<Vec<Row>> {
+        let mut p = vec![joined(keys), joined(keys)];
+        p.extend(pos_params(Some(pos)));
         p.push(Value::Double(radius));
         p.push(Value::BigInt(limit));
         self.rows("tour_targets", 0, p)

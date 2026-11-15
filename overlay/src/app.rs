@@ -2141,8 +2141,13 @@ impl App {
             self.note("no position yet -- cannot plan a tour from nowhere");
             return;
         };
+        let keys = prefs::get().tour_keys();
+        if keys.is_empty() {
+            self.note("no destination is ticked for the tour (Settings tab, Mini Map)");
+            return;
+        }
         self.ask(
-            vec![Ask::TourTargets { pos, radius: tour::RADIUS_LY, limit: tour::MAX_STOPS as i64 }],
+            vec![Ask::TourTargets { keys, pos, radius: tour::RADIUS_LY, limit: tour::MAX_STOPS as i64 }],
             Then::Toured { from: pos },
             false,
             Some("tour"),
@@ -2153,7 +2158,7 @@ impl App {
         let Some(rows) = take_rows(&mut r, "tour_targets") else { return };
         let radius = light_years(tour::RADIUS_LY);
         if rows.is_empty() {
-            self.note(&format!("no confirmed find or POI within {radius} ly -- no tour"));
+            self.note(&format!("no ticked destination within {radius} ly -- no tour"));
             return;
         }
         let capped = if rows.len() >= tour::MAX_STOPS { format!(" (the nearest {})", tour::MAX_STOPS) } else { String::new() };

@@ -1242,7 +1242,7 @@ The tab holds a second row of tabs, one page each:
 
 - **General**: the switches, HUD size and opacity, and the prediction summary of visited systems.
 - **Keybinds**: one line per action, its description beside a standard push button naming its key.
-- **Mini Map**: one box per kind drawn on the galaxy map's mini map.
+- **Mini Map**: one box per kind drawn on the galaxy map's mini map, and under them one box per destination the `SHIFT+T` tour takes.
 - **Debug**: keeping every FSS screenshot; the page exists only with the `calibrate` feature.
 
 | control | `setting` row | default |
@@ -1255,6 +1255,7 @@ The tab holds a second row of tabs, one page each:
 | HUD size, 70–175% of the game-fitted size | `hud.size_pct` | 100 |
 | HUD opacity, 50–100% | `hud.opacity_pct` | 85 |
 | Dots on the galaxy map's mini map, one box per kind in `kinds::KINDS` | `hud.map_kind.<key>`, the kind's `system_confirmed.kind` key (`hud.map_kind.WR`) | on |
+| Destinations in the tour, one box per kind in `kinds::KINDS` and `kinds::SIGHTED` and one for points of interest (`prefs::tour_key()`) | `hud.tour_kind.<key>` (`hud.tour_kind.BH`, `hud.tour_kind.POI`) | on, but neutrons and white dwarfs |
 | Keep every FSS screenshot | `fss.keep_captures` | off |
 
 - A row that does not parse, or a size or opacity not among the choices, keeps its default and is logged.
@@ -1465,13 +1466,14 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 
 ### `SHIFT+T`: a tour of everything within 1,000 ly
 
-`SHIFT+T` plans the shortest path from the ship through every confirmed find but neutrons, and every point of interest, within `tour::RADIUS_LY` (1,000 ly); `SHIFT+T` again clears it, with its table and icon.
+`SHIFT+T` plans the shortest path from the ship through every confirmed find and point of interest of a ticked kind within `tour::RADIUS_LY` (1,000 ly); `SHIFT+T` again clears it, with its table and icon.
 
-- **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned) of every kind but `NEUTRON`, and the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
+- **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned) of the kinds ticked under *Destinations in the tour* on the Settings tab's Mini Map page (`Prefs::tour_keys()`), and, while points of interest are ticked, the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
   Only located systems count, and the nearest `tour::MAX_STOPS` (400) are kept, so a tour planned in a POI-dense region stays solvable; the log says when the cap cut it.
 - **The order** is `tour::solve()`: an open path from the ship, built nearest-neighbour and then improved by 2-opt and or-opt moves until neither shortens it, in straight-line light years.
   An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
-  Neutrons are left out because route plots confirm them by the hundred, and a tour through them is tens of thousands of light years of stars flown past on the way anyway.
+  Neutrons and white dwarfs start unticked: route plots confirm them by the hundred, and from one deep-space position they were 580 of 653 unvisited confirmed systems within 1,000 ly, turning a tour into tens of thousands of light years.
+  A change to the ticks applies to the next tour planned, not to one being flown.
 - **On the galaxy map** the `TOUR` table heads the plan pane (see *Ten HUD panes*); the cursor reaches it, so any stop can be copied.
 - **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) centred on the travel line, and `<n> destinations` where the route's system names start, in `TOUR_RGB`, the find green.
   It counts what is left, not the light years: the tour is followed one stop at a time, and the table's `LY` gives each leg.
