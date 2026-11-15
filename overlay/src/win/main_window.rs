@@ -72,7 +72,7 @@ const SETTINGS_TAB: usize = 8;
 const LOG_TAB: usize = 9;
 const TAB_NAMES: [&str; 10] = ["Map", "Codex", "Trade", "Engineers", "Guardian", "Thargoid", "Carrier", "Stats", "Settings", "Log"];
 const KEYS_PAGE: usize = 1;
-const SETTINGS_PAGE_NAMES: [&str; 4] = ["General", "Keybinds", "Mini Map", "Debug"];
+const SETTINGS_PAGE_NAMES: [&str; 5] = ["General", "Keybinds", "Mini Map", "Tour", "Debug"];
 const KEY_LABEL_WIDTH: i32 = 440;
 const KEY_BUTTON_WIDTH: i32 = 220;
 const KEY_ROW: i32 = 30;
@@ -106,7 +106,9 @@ const SIZE_LABEL: &str = "HUD size (100% fits the game window)";
 const OPACITY_LABEL: &str = "HUD opacity";
 const PREF_LABEL_WIDTH: i32 = 250;
 const MAP_KINDS_LABEL: &str = "Dots on the galaxy map's mini map";
-const TOUR_KINDS_LABEL: &str = "Destinations in the tour (SHIFT+T)";
+const TOUR_KINDS_LABEL: &str = "Destinations in the tour";
+const TOUR_HELP: &str = "The tour key (SHIFT+T unless rebound on the Keybinds page) plans the shortest route from where you are through every unvisited system within 1,000 ly holding a ticked kind. A kind counts once you have seen the system's arrival star in a route plot or a jump target and nobody has scanned the system yet; points of interest come from the community's lists. The tour heads the galaxy map's right-hand tables, its first stop is copied to the clipboard, and each arrival at a stop copies the next. Press the key again to clear it. A change here applies to the next tour you plan, not to the one you are flying.";
+const TOUR_HELP_LINES: i32 = 6;
 const PREF_COMBO_WIDTH: i32 = 90;
 const ROUTE_WIDTH: i32 = 130;
 const ZOOM_OUT: &str = "Zoom out";
@@ -505,6 +507,7 @@ pub struct MainWindow {
     map_kind_checks: Vec<HWND>,
     tour_kinds_label: HWND,
     tour_kind_checks: Vec<HWND>,
+    tour_help: HWND,
     routes: Vec<HWND>,
     carrier_name: HWND,
     carrier_plot: HWND,
@@ -694,6 +697,9 @@ impl MainWindow {
                 send(check, BM_SETCHECK, on as usize, 0);
                 tour_kind_checks.push(check);
             }
+            let tour_help = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
+            let text = wide(TOUR_HELP);
+            let _ = SetWindowTextW(tour_help, PCWSTR(text.as_ptr()));
             let mut routes = Vec::new();
             for (label, _) in CARRIER_BUTTONS {
                 let route = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_OWNERDRAW as u32))?;
@@ -762,7 +768,8 @@ impl MainWindow {
                     let mut sub = vec![
                         [pref_checks.clone(), pref_labels.clone(), pref_combos.clone(), vec![outcomes.list]].concat(),
                         keys.controls(),
-                        [vec![map_kinds_label], map_kind_checks.clone(), vec![tour_kinds_label], tour_kind_checks.clone()].concat(),
+                        [vec![map_kinds_label], map_kind_checks.clone()].concat(),
+                        [vec![tour_kinds_label], tour_kind_checks.clone(), vec![tour_help]].concat(),
                     ];
                     sub.extend(keep_captures.map(|c| vec![c]));
                     sub
@@ -781,6 +788,7 @@ impl MainWindow {
                 map_kind_checks,
                 tour_kinds_label,
                 tour_kind_checks,
+                tour_help,
                 routes,
                 route_flash: None,
                 carrier_name,
@@ -868,6 +876,7 @@ impl MainWindow {
             .chain(&self.map_kind_checks)
             .chain([&self.tour_kinds_label])
             .chain(&self.tour_kind_checks)
+            .chain([&self.tour_help])
         {
             send(control, WM_SETFONT, ui, 1);
         }
@@ -934,13 +943,14 @@ impl MainWindow {
             let (row, col) = (i as i32 / PREF_COLUMNS, i as i32 % PREF_COLUMNS);
             place(check, left + col * px(PREF_CHECK_WIDTH), top + px(CHECK_HEIGHT) + row * px(CHECK_HEIGHT), px(PREF_CHECK_WIDTH), px(CHECK_HEIGHT));
         }
-        let map_rows = (self.map_kind_checks.len() as i32 + PREF_COLUMNS - 1) / PREF_COLUMNS;
-        let tour_top = top + (1 + map_rows) * px(CHECK_HEIGHT) + px(GAP * 2);
-        place(self.tour_kinds_label, left, tour_top, px(PREF_LABEL_WIDTH), px(CHECK_HEIGHT));
+        place(self.tour_kinds_label, left, top, px(PREF_LABEL_WIDTH), px(CHECK_HEIGHT));
         for (i, &check) in self.tour_kind_checks.iter().enumerate() {
             let (row, col) = (i as i32 / PREF_COLUMNS, i as i32 % PREF_COLUMNS);
-            place(check, left + col * px(PREF_CHECK_WIDTH), tour_top + px(CHECK_HEIGHT) + row * px(CHECK_HEIGHT), px(PREF_CHECK_WIDTH), px(CHECK_HEIGHT));
+            place(check, left + col * px(PREF_CHECK_WIDTH), top + px(CHECK_HEIGHT) + row * px(CHECK_HEIGHT), px(PREF_CHECK_WIDTH), px(CHECK_HEIGHT));
         }
+        let tour_rows = (self.tour_kind_checks.len() as i32 + PREF_COLUMNS - 1) / PREF_COLUMNS;
+        let help_top = top + (1 + tour_rows) * px(CHECK_HEIGHT) + px(GAP * 2);
+        place(self.tour_help, left, help_top, sub_w.min(PREF_COLUMNS * px(PREF_CHECK_WIDTH)), TOUR_HELP_LINES * px(CHECK_HEIGHT));
         if let Some(check) = self.keep_captures {
             place(check, left, top, px(KEEP_CAPTURES_WIDTH).min(sub_w), px(CHECK_HEIGHT));
         }

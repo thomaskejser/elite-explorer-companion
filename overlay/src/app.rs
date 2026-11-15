@@ -2143,7 +2143,7 @@ impl App {
         };
         let keys = prefs::get().tour_keys();
         if keys.is_empty() {
-            self.note("no destination is ticked for the tour (Settings tab, Mini Map)");
+            self.note("no destination is ticked for the tour (Settings tab, Tour)");
             return;
         }
         self.ask(

@@ -1244,7 +1244,8 @@ The tab holds a second row of tabs, one page each:
 
 - **General**: the switches, HUD size and opacity, and the prediction summary of visited systems.
 - **Keybinds**: one line per action, its description beside a standard push button naming its key.
-- **Mini Map**: one box per kind drawn on the galaxy map's mini map, and under them one box per destination the `SHIFT+T` tour takes.
+- **Mini Map**: one box per kind drawn on the galaxy map's mini map.
+- **Tour**: one box per destination the `SHIFT+T` tour takes, and under them a paragraph saying what the tour is and how it is followed (`TOUR_HELP`).
 - **Debug**: keeping every FSS screenshot; the page exists only with the `calibrate` feature.
 
 | control | `setting` row | default |
@@ -1470,7 +1471,7 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 
 `SHIFT+T` plans the shortest path from the ship through every confirmed find and point of interest of a ticked kind within `tour::RADIUS_LY` (1,000 ly); `SHIFT+T` again clears it, with its table and icon.
 
-- **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned) of the kinds ticked under *Destinations in the tour* on the Settings tab's Mini Map page (`Prefs::tour_keys()`), and, while points of interest are ticked, the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
+- **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned) of the kinds ticked on the Settings tab's Tour page (`Prefs::tour_keys()`), and, while points of interest are ticked, the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
   Only located systems count, and the nearest `tour::MAX_STOPS` (400) are kept, so a tour planned in a POI-dense region stays solvable; the log says when the cap cut it.
 - **The order** is `tour::solve()`: an open path from the ship, built nearest-neighbour and then improved by 2-opt and or-opt moves until neither shortens it, in straight-line light years.
   An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
