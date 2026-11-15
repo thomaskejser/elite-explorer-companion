@@ -563,7 +563,7 @@ What the system the ship is in holds, in the tables' font: under the system's na
   - **Points of interest**: the POI pin (`vector::poi()`, a map pin in `POI_PIN`, `#c78fff`, the POI rows' violet), then the number of POIs the model holds for the system, the rows of the system pane's POI table, left out at none.
   - **Stations**: the station icon (`vector::station()`, the game's Coriolis icon: a square with bowed sides, a diamond touching their middles and a bar across the centre, in outline, in `STATION`, `#9fc4e8`), then the number of stations that are not fleet carriers, from Spansh's station list, left out at none.
   - **Carriers**: the fleet-carrier icon of the carrier line (`carrier_icon()`) in `JUMP_CARRIER` (`#ffb347`), then Spansh's count of carriers in the system, left out at none.
-- Its text, beside every icon, is the clock's near-white with a dark edge (`CLOCK_TEXT`, `CLOCK_EDGE`), on the route as on the carrier line, so it reads over any background.
+- Its text, beside every icon, is the clock's near-white (`CLOCK_TEXT`), on the route as on the carrier line, with the dark edge every HUD text has.
 
 ## The carrier line
 
@@ -804,6 +804,8 @@ Both are synthesised in memory by `src/win/notify.rs` on first use and played wi
   The lookup is an `Ask::PredictedBoxel` riding the reveal request, added only when a find's class is a `chime_predicted` one.
 
 ## Where colour is used
+
+Every text on the HUD is drawn with a one-pixel dark edge on all eight sides (`TEXT_EDGE`, `edged()` under `text()` and `place()` in `win/overlay.rs`), so it reads over the bright system map, a star field or the lit cockpit alike; the edge is not `KEY` black, which would cut holes in the text.
 
 Two things carry colour and nothing else does, so neither tint loses its meaning by being everywhere:
 
@@ -1073,7 +1075,7 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
   - All nine cells share one line height: the cell's height over the most sectors any of them holds, between three quarters of the small font and 160% of it.
   - A name too wide for the cell is cut with an ellipsis; where the lines still do not fit, the last line reads `+k more`, or the picked sector when it is one of them, and clicking it steps through the rest.
   - Only the nine cells are outlined, and drawing is clipped to the map, so the rest of the region's grid does not run under the panel.
-- Names are drawn in `MAP_SECTOR_NAME` with a 1 px black edge on four sides (`MAP_SECTOR_EDGE`, the HUD's `CLOCK_EDGE`), so they read on every shade.
+- Names are drawn in `MAP_SECTOR_NAME` with a 1 px black edge on four sides (`MAP_SECTOR_EDGE`, the HUD's `TEXT_EDGE`), so they read on every shade.
 - Clicking a name picks that sector: its name turns `MAP_SELECTED`, with nothing behind it, and its column is outlined 2 px in `MAP_SELECTED`, which the region level shows too.
 - A sector picked from the search box or the galaxy level's list opens the sectors level on its column once the region's sectors have loaded.
 - The grid is shaded on the galaxy's scale, not the region's: `max` is the largest column total anywhere in the galaxy for the kind and pool (the second statement of `sql/region_sectors.sql`), so most columns are dark and the busiest columns of the core are green.
@@ -1515,7 +1517,7 @@ GDI draws no anti-aliased lines, and at the HUD's 19 px a curve built from them 
 - The left pane is sized from its table alone.
   A clipped hint is recoverable from this file; a window covering the canopy is not.
 - The clock (`hh:mm` local) sits at the right end of the carrier line, which is always drawn to hold it.
-  It is near-white (`CLOCK_TEXT`) with a one-pixel dark edge (`CLOCK_EDGE`), so it reads over any background; the edge is not `KEY` black, which would cut holes in the text.
+  It is near-white (`CLOCK_TEXT`), with the dark edge every HUD text has.
 - `App::update_clock()` redraws only when the minute turns.
 
 ## The throttle LEDs

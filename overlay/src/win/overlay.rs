@@ -760,7 +760,7 @@ impl Overlay {
             let mid = (y + b.row_h / 2) as f64 + 0.5;
             let at = |x: i32| [x as f64 + half, mid];
             icons.extend(vector::body(at(pad), half, family_rgb(line.family), line.family == Family::Signal, false));
-            outlined(dc, f.row, b.name_x, ty, &line.name, CLOCK_TEXT, CLOCK_EDGE);
+            text(dc, f.row, b.name_x, ty, &line.name, CLOCK_TEXT);
             if line.flag {
                 icons.extend(vector::flag(at(b.flag_x), size, CLOCK_TEXT, FIRST_FOOTFALL));
             }
@@ -770,18 +770,18 @@ impl Overlay {
                     Some(g) => vector::genus(g, at(x), size, genus_rgb(g)),
                     None => vector::dna(at(x), size, EXO_DNA),
                 });
-                outlined(dc, f.row, x + b.icon + b.icon_gap, ty, t, rgb, CLOCK_EDGE);
+                text(dc, f.row, x + b.icon + b.icon_gap, ty, t, rgb);
             }
             if let Some((geo, rgb)) = &line.geo {
                 icons.extend(vector::volcano(at(b.geo_x), size, GEO_CONE, GEO_VOLCANO));
-                outlined(dc, f.row, b.geo_x + b.icon + b.icon_gap, ty, geo, *rgb, CLOCK_EDGE);
+                text(dc, f.row, b.geo_x + b.icon + b.icon_gap, ty, geo, *rgb);
             }
             if let Some(pois) = &line.pois {
-                icons.extend(vector::poi(at(b.poi_x), size, POI_PIN, CLOCK_EDGE));
-                outlined(dc, f.row, b.poi_x + b.icon + b.icon_gap, ty, pois, CLOCK_TEXT, CLOCK_EDGE);
+                icons.extend(vector::poi(at(b.poi_x), size, POI_PIN, TEXT_EDGE));
+                text(dc, f.row, b.poi_x + b.icon + b.icon_gap, ty, pois, CLOCK_TEXT);
             }
             if !line.value.is_empty() {
-                outlined(dc, f.row, b.value_right - self.text_w(f.row, &line.value), ty, &line.value, CLOCK_TEXT, CLOCK_EDGE);
+                text(dc, f.row, b.value_right - self.text_w(f.row, &line.value), ty, &line.value, CLOCK_TEXT);
             }
         }
     }
@@ -1000,8 +1000,8 @@ impl Overlay {
             }
             let centre = [(at + w / 2) as f64 + 0.5, mid as f64 + 0.5];
             match &part {
-                HerePart::Text(t) => outlined(dc, f.row, at, y + 1 + BD, t, CLOCK_TEXT, CLOCK_EDGE),
-                HerePart::Tinted(t, rgb) => outlined(dc, f.row, at, y + 1 + BD, t, *rgb, CLOCK_EDGE),
+                HerePart::Text(t) => text(dc, f.row, at, y + 1 + BD, t, CLOCK_TEXT),
+                HerePart::Tinted(t, rgb) => text(dc, f.row, at, y + 1 + BD, t, *rgb),
                 HerePart::Dna => self.icons.borrow_mut().push(vector::dna(centre, w as f64, EXO_DNA)),
                 HerePart::Genus(g) => self.icons.borrow_mut().push(vector::genus(g, centre, w as f64, genus_rgb(g))),
                 HerePart::System(star) => system_icon(dc, POINT { x: at + w / 2, y: mid }, w, star.or(rgb).unwrap_or(CLOCK_TEXT)),
@@ -1011,7 +1011,7 @@ impl Overlay {
                     self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, family_rgb(*family), *family == Family::Signal, false))
                 }
                 HerePart::GreenGiant => self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, GREEN_GAS_GIANT, false, false)),
-                HerePart::Poi => self.icons.borrow_mut().extend(vector::poi(centre, w as f64, POI_PIN, CLOCK_EDGE)),
+                HerePart::Poi => self.icons.borrow_mut().extend(vector::poi(centre, w as f64, POI_PIN, TEXT_EDGE)),
                 HerePart::Station => self.icons.borrow_mut().extend(vector::station(centre, w as f64, STATION)),
             }
             at += w + if matches!(part, HerePart::Text(_) | HerePart::Tinted(..)) { gap } else { w * HERE_ICON_GAP_PCT / 100 };
@@ -1208,18 +1208,18 @@ impl Overlay {
                 let rgb = Role::Neutron.rgb();
                 let centre = [(x + icon_w / 2) as f64, mid as f64];
                 self.icons.borrow_mut().extend(vector::neutron(centre, icon_w as f64, NEUTRON_ICON_CORE, rgb));
-                outlined(dc, f.row, x + icon_w + self.px(JUMP_PAD), cy + 1 + BD, plot, rgb, CLOCK_EDGE);
+                text(dc, f.row, x + icon_w + self.px(JUMP_PAD), cy + 1 + BD, plot, rgb);
             }
             if let (Pane::Top, Some(line)) = (self.pane, scene.tour_line) {
                 let rx = l.jump.as_ref().map_or_else(|| l.nearest.as_ref().map_or(0, |t| t.width) + TOP_TABLE_GAP * f.row.char_w, |b| b.x);
                 let centre = [(rx + self.px(JUMP_PAD) + self.px(JUMP_TICK)) as f64, mid as f64];
                 self.icons.borrow_mut().extend(vector::tour(centre, icon_w as f64, TOUR_RGB));
-                outlined(dc, f.row, rx + self.stop_name_x(), cy + 1 + BD, line, TOUR_RGB, CLOCK_EDGE);
+                text(dc, f.row, rx + self.stop_name_x(), cy + 1 + BD, line, TOUR_RGB);
             }
         }
         if let (Pane::Top, Some(cy)) = (self.pane, l.carrier_y) {
             let cw = self.text_w(f.row, scene.clock);
-            outlined(dc, f.row, l.width - self.px(JUMP_PAD) - cw, cy + 1 + BD, scene.clock, CLOCK_TEXT, CLOCK_EDGE);
+            text(dc, f.row, l.width - self.px(JUMP_PAD) - cw, cy + 1 + BD, scene.clock, CLOCK_TEXT);
             if !Self::here_in_route(scene) {
                 let w = self.here_info_w(&scene.here_line).min(l.width / 3);
                 self.here_info(dc, (l.width - w) / 2, cy, l.width / 3, &scene.here_line, None);
@@ -1880,18 +1880,23 @@ pub(super) fn carrier_icon(dc: HDC, cx: i32, cy: i32, h: i32, c: Rgb) {
     }
 }
 
-fn outlined(dc: HDC, face: Face, x: i32, y: i32, s: &str, c: Rgb, edge: Rgb) {
-    for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
-        text(dc, face, x + dx, y + dy, s, edge);
+const EDGE: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
+
+fn edged(dc: HDC, x: i32, y: i32, w: &[u16], c: Rgb) {
+    unsafe {
+        SetTextColor(dc, colorref(TEXT_EDGE));
+        for (dx, dy) in EDGE {
+            let _ = TextOutW(dc, x + dx, y + dy, w);
+        }
+        SetTextColor(dc, colorref(c));
+        let _ = TextOutW(dc, x, y, w);
     }
-    text(dc, face, x, y, s, c);
 }
 
 fn text(dc: HDC, face: Face, x: i32, y: i32, s: &str, c: Rgb) {
     unsafe {
         let old = SelectObject(dc, HGDIOBJ(face.font.0));
-        SetTextColor(dc, colorref(c));
-        let _ = TextOutW(dc, x, y, &wide(s));
+        edged(dc, x, y, &wide(s), c);
         SelectObject(dc, old);
     }
 }
@@ -1907,8 +1912,7 @@ fn place(dc: HDC, face: Face, left: i32, right: i32, y: i32, s: &str, anchor: An
             Anchor::W => left + pad + BD,
             Anchor::E => right - pad - BD - size.cx,
         };
-        SetTextColor(dc, colorref(c));
-        let _ = TextOutW(dc, x, y + 1 + BD, &w);
+        edged(dc, x, y + 1 + BD, &w, c);
         SelectObject(dc, old);
     }
 }

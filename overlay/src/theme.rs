@@ -166,7 +166,7 @@ pub const MAP_ZERO: f64 = 0.5;
 pub const MAP_SECTOR_GRID: Rgb = CUBE_LAYER;
 pub const MAP_SECTOR_NAME: Rgb = Rgb::hex(0xf4ecdc);
 pub const MAP_SECTOR_ZERO: f64 = 0.05;
-pub const MAP_SECTOR_EDGE: Rgb = CLOCK_EDGE;
+pub const MAP_SECTOR_EDGE: Rgb = TEXT_EDGE;
 pub const MAP_SECTOR_ALPHA: f64 = 0.6;
 pub const STATS_KIND: [Rgb; kinds::KINDS.len()] = [
     Rgb::hex(0x3987e5),
@@ -351,7 +351,7 @@ pub const ROUTE_LINE_MIN_ROWS: i32 = 3;
 pub const ROUTE_TICK: i32 = 9;
 pub const ROUTE_NEXT: Rgb = Rgb::hex(0xebebeb);
 pub const CLOCK_TEXT: Rgb = Rgb::hex(0xf4f4f4);
-pub const CLOCK_EDGE: Rgb = Rgb::hex(0x0a0a0a);
+pub const TEXT_EDGE: Rgb = Rgb::hex(0x0a0a0a);
 pub const ROUTE_CHARS: i32 = 54;
 pub const ROUTE_GAP_CHARS: i32 = 2;
 pub const ROUTE_TICK_SHORT: i32 = 6;
