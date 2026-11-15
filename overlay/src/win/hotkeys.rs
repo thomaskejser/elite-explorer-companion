@@ -48,7 +48,7 @@ pub fn description(action: Action) -> &'static str {
         Action::NeutronRoute => "neutron route to the selected row (again to clear)",
         Action::AliasRouted => "the selected row is the plotted route's destination, renamed",
         Action::GalaxyCapture => "capture the galaxy map",
-        Action::Tour => "tour every confirmed find and POI within 1,000 ly (again to clear)",
+        Action::Tour => "tour every confirmed find but neutrons, and every POI, within 1,000 ly (again to clear)",
     }
 }
 

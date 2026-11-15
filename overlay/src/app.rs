@@ -2193,11 +2193,11 @@ impl App {
         let legs = Self::tour_legs(&stops, self.pos);
         let rows: Vec<Row> =
             stops.iter().zip(&legs).take(TOUR_ROWS).map(|(r, leg)| Row { dist_ly: Some(*leg), ..r.clone() }).collect();
-        self.tour_line = (!stops.is_empty()).then(|| {
-            let n = stops.len();
-            let ly = light_years(legs.iter().sum());
-            if n == 1 { format!("1 tour stop, {ly} ly") } else { format!("{n} tour stops, {ly} ly") }
-        });
+        self.tour_line = match stops.len() {
+            0 => None,
+            1 => Some("1 destination".to_string()),
+            n => Some(format!("{n} destinations")),
+        };
         self.tables[TOUR].show(rows.clone());
         self.rows[TOUR] = rows;
         self.place_cursor(false);

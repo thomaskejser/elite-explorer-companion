@@ -1208,15 +1208,13 @@ impl Overlay {
                 let rgb = Role::Neutron.rgb();
                 let centre = [(x + icon_w / 2) as f64, mid as f64];
                 self.icons.borrow_mut().extend(vector::neutron(centre, icon_w as f64, NEUTRON_ICON_CORE, rgb));
-                let tx = x + icon_w + self.px(JUMP_PAD);
-                outlined(dc, f.row, tx, cy + 1 + BD, plot, rgb, CLOCK_EDGE);
-                x = tx + self.text_w(f.row, plot) + 2 * f.row.char_w;
+                outlined(dc, f.row, x + icon_w + self.px(JUMP_PAD), cy + 1 + BD, plot, rgb, CLOCK_EDGE);
             }
-            if let Some(line) = scene.tour_line {
-                let rgb = TOUR_RGB;
-                let centre = [(x + icon_w / 2) as f64, mid as f64];
-                self.icons.borrow_mut().extend(vector::tour(centre, icon_w as f64, rgb));
-                outlined(dc, f.row, x + icon_w + self.px(JUMP_PAD), cy + 1 + BD, line, rgb, CLOCK_EDGE);
+            if let (Pane::Top, Some(line)) = (self.pane, scene.tour_line) {
+                let rx = l.jump.as_ref().map_or_else(|| l.nearest.as_ref().map_or(0, |t| t.width) + TOP_TABLE_GAP * f.row.char_w, |b| b.x);
+                let centre = [(rx + self.px(JUMP_PAD) + self.px(JUMP_TICK)) as f64, mid as f64];
+                self.icons.borrow_mut().extend(vector::tour(centre, icon_w as f64, TOUR_RGB));
+                outlined(dc, f.row, rx + self.stop_name_x(), cy + 1 + BD, line, TOUR_RGB, CLOCK_EDGE);
             }
         }
         if let (Pane::Top, Some(cy)) = (self.pane, l.carrier_y) {

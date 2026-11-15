@@ -4,6 +4,7 @@ stops AS (
          NULL::VARCHAR AS wide_text, star_class, x, y, z, 0 AS pick
   FROM confirmed
   WHERE x IS NOT NULL
+    AND kind <> '{{NEUTRON_KEY}}'
   UNION ALL
   SELECT sp.system, min(po.poi), {{ROW_POI}}, min(po.poi), NULL::VARCHAR,
          max(sp.x), max(sp.y), max(sp.z), 1

@@ -241,6 +241,7 @@ fn fragments() -> HashMap<&'static str, String> {
     f.insert("MINIMAP_CELLS", MINIMAP_CELLS.to_string());
     f.insert("MINIMAP_PAD_CELLS", MINIMAP_PAD_CELLS.to_string());
     f.insert("NEUTRON_ABBR", kinds::by_key("NEUTRON").abbr.to_string());
+    f.insert("NEUTRON_KEY", kinds::by_key("NEUTRON").key.to_string());
     for (name, value) in [
         ("ROW_CONFIRMED", ROW_CONFIRMED),
         ("ROW_POI", ROW_POI),

@@ -1465,15 +1465,16 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 
 ### `SHIFT+T`: a tour of everything within 1,000 ly
 
-`SHIFT+T` plans the shortest path from the ship through every confirmed find and point of interest within `tour::RADIUS_LY` (1,000 ly); `SHIFT+T` again clears it, with its table and icon.
+`SHIFT+T` plans the shortest path from the ship through every confirmed find but neutrons, and every point of interest, within `tour::RADIUS_LY` (1,000 ly); `SHIFT+T` again clears it, with its table and icon.
 
-- **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned, every kind) and the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
+- **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned) of every kind but `NEUTRON`, and the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
   Only located systems count, and the nearest `tour::MAX_STOPS` (400) are kept, so a tour planned in a POI-dense region stays solvable; the log says when the cap cut it.
 - **The order** is `tour::solve()`: an open path from the ship, built nearest-neighbour and then improved by 2-opt and or-opt moves until neither shortens it, in straight-line light years.
   An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
-  From one deep-space position it gave 282 stops (224 POIs, 29 neutrons, 12 O-types, 11 white dwarfs, 6 supergiants) and 16,457 ly.
+  Neutrons are left out because route plots confirm them by the hundred, and a tour through them is tens of thousands of light years of stars flown past on the way anyway.
 - **On the galaxy map** the `TOUR` table heads the plan pane (see *Ten HUD panes*); the cursor reaches it, so any stop can be copied.
-- **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) and `<n> tour stops, <ly> ly`, after the carrier's state and any neutron route, in `TOUR_RGB`, the find green.
+- **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) centred on the travel line, and `<n> destinations` where the route's system names start, in `TOUR_RGB`, the find green.
+  It counts what is left, not the light years: the tour is followed one stop at a time, and the table's `LY` gives each leg.
 - **Planning it copies the first stop**; arriving at a stop drops it and copies the next.
   An arrival at a stop out of order drops that stop and re-solves the rest from where the ship is, since the old order assumed a path no longer flown.
   While a `SHIFT+N` route is plotted the tour does not copy, so the two never fight over the clipboard: the neutron route owns it until it completes, and arriving at a tour stop by it copies the tour's next.
