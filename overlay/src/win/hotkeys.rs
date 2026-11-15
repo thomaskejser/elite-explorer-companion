@@ -23,9 +23,10 @@ pub enum Action {
     NeutronRoute,
     AliasRouted,
     GalaxyCapture,
+    Tour,
 }
 
-pub const BINDINGS: [(&str, Action); 8] = [
+pub const BINDINGS: [(&str, Action); 9] = [
     ("page down", Action::NextTable),
     ("page up", Action::PrevTable),
     ("down", Action::NextRow),
@@ -34,6 +35,7 @@ pub const BINDINGS: [(&str, Action); 8] = [
     ("shift+n", Action::NeutronRoute),
     ("shift+a", Action::AliasRouted),
     ("shift+s", Action::GalaxyCapture),
+    ("shift+t", Action::Tour),
 ];
 
 pub fn description(action: Action) -> &'static str {
@@ -46,6 +48,7 @@ pub fn description(action: Action) -> &'static str {
         Action::NeutronRoute => "neutron route to the selected row (again to clear)",
         Action::AliasRouted => "the selected row is the plotted route's destination, renamed",
         Action::GalaxyCapture => "capture the galaxy map",
+        Action::Tour => "tour every confirmed find and POI within 1,000 ly (again to clear)",
     }
 }
 
@@ -59,6 +62,7 @@ fn setting_key(action: Action) -> &'static str {
         Action::NeutronRoute => "neutron_route",
         Action::AliasRouted => "alias_routed",
         Action::GalaxyCapture => "galaxy_capture",
+        Action::Tour => "tour",
     }
 }
 
@@ -198,6 +202,7 @@ struct Slots {
     route: bool,
     alias: bool,
     galaxy: bool,
+    tour: bool,
     pressed: Vec<Key>,
     chords: [Vec<Key>; BINDINGS.len()],
     capture: Option<Action>,
@@ -212,6 +217,7 @@ impl Slots {
             route: false,
             alias: false,
             galaxy: false,
+            tour: false,
             pressed: Vec::new(),
             chords: [const { Vec::new() }; BINDINGS.len()],
             capture: None,
@@ -304,6 +310,7 @@ fn record(s: &mut Slots, key: Key, down: bool, held: fn(Key) -> bool) {
         Some(Action::NeutronRoute) => s.route = true,
         Some(Action::AliasRouted) => s.alias = true,
         Some(Action::GalaxyCapture) => s.galaxy = true,
+        Some(Action::Tour) => s.tour = true,
         Some(a) => s.pending = Some(a),
         None => {}
     }
@@ -419,6 +426,10 @@ pub fn take_galaxy() -> bool {
     std::mem::take(&mut SLOTS.lock().unwrap().galaxy)
 }
 
+pub fn take_tour() -> bool {
+    std::mem::take(&mut SLOTS.lock().unwrap().tour)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -468,6 +479,9 @@ mod tests {
         release(&mut s, b'A' as u16);
         press(&mut s, b'S' as u16);
         assert!(s.galaxy);
+        release(&mut s, b'S' as u16);
+        press(&mut s, b'T' as u16);
+        assert!(s.tour);
         assert_eq!(s.pending, None);
     }
 

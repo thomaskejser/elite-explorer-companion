@@ -35,6 +35,7 @@ mod ship;
 mod table;
 mod theme;
 mod timing;
+mod tour;
 mod trace;
 mod win;
 

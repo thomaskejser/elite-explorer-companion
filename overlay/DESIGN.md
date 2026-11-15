@@ -245,9 +245,10 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
   It keeps its centre when it resizes, and dragging it moves that centre.
 - **Popup** (`Pane::Popup`, centred across the primary screen, its middle three quarters of the way down so it clears the galaxy map's centre): the route popup (see *Route popup*), in `FONT_PT`; it cannot be dragged.
 - **Map** (`Pane::Map`, above the left pane up to the screen's top): the sector mini map (see *The sector mini map*), in the top pane's font.
-- **Plan** (`Pane::Plan`, against the primary screen's right edge, `EDGE_MARGIN` from the top): the galaxy-map Nearest table, under it the `POI` table, then the carrier table, and under that the unlogged biology nearby (see *Exobiology*), in the top pane's font, on the dark panel because the galaxy map behind it is busy.
+- **Plan** (`Pane::Plan`, against the primary screen's right edge, `EDGE_MARGIN` from the top): the `TOUR` table while a `SHIFT+T` tour is planned, then the galaxy-map Nearest table, under it the `POI` table, then the carrier table, and under that the unlogged biology nearby (see *Exobiology*), in the top pane's font, on the dark panel because the galaxy map behind it is busy.
   Every target worth choosing a destination for is in this one place, on the screen where the destination is chosen.
   It keeps its right edge when it resizes; it cannot be dragged.
+  - `TOUR` (`theme::tour_columns()`): the next `TOUR_ROWS` (10) stops of the tour in the order flown, as `TOUR` (the kind, or for a POI what is there), `SYSTEM` and `LY`, the leg to that stop from the one before it, the first from the ship (see *`SHIFT+T`: a tour of everything within 1,000 ly*).
   - The galaxy-map Nearest table (`theme::plan_nearest_columns()`): the stars and the carrier of the top pane's Nearest, as `NEAREST`, `SYSTEM` and `LY` (see *Nearest on the galaxy map*).
   - `POI`: the `POI_TABLE_ROWS` (10) nearest points of interest not yet visited (`sql/poi_nearest.sql`), as `POI` (what is there: `K08-Type Anomaly`, `Flavum Bullet Mollusc`), `SYSTEM` and `LY`.
     The same query feeds Nearest's `POI` row, its first row, so the two cannot disagree.
@@ -255,7 +256,7 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
     Its first row is the carrier's next jump, which nothing else on the HUD shows.
     A route longer than that adds its last stop as a sixth row, `Jump N` where N is the number of jumps to get there; it is the destination unless the route stops short of it.
     It has rows only while a carrier destination is set and a known system within range gets closer to it, and moves with every carrier event.
-  - The three tables' first columns are all `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `LY`.
+  - The tables' first columns are all `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `LY`.
   - The nearby-biology sheet under them is stretched to their width: its `SYSTEM` column takes the difference (`MIN_FLEX_CHARS`, 8, at least), and a name too long for it ends with `…`.
 - **Marks** (`Pane::Marks`, laid along the game's own spectrum bar, wherever the last reading found it): the predicted icons and warnings (see *Marks on the bar*); it cannot be dragged and moves with the bar.
 - The marks pane is drawn fully opaque, whatever the HUD opacity, because the game's icons are: at the default 0.85 the background tinted its grey-white icons blue.
@@ -1308,7 +1309,7 @@ Each concern has exactly one home.
 | `win/settings.rs` | the Settings tab's key buttons and click-to-rebind, and the prediction summary of visited systems | how a key is matched, where outcomes are recorded |
 | `market.rs` | the Tritium price thread | the window |
 | `carriers.rs` | the nearest open carrier, searched live on Spansh on its own thread | the window, SQL |
-| `ship.rs`, `route.rs`, `neutron_route.rs` + `kdtree.rs` | jump range; the SHIFT+N router; the live chain solver | the window, SQL |
+| `ship.rs`, `route.rs`, `neutron_route.rs` + `kdtree.rs`, `tour.rs` | jump range; the SHIFT+N router; the live chain solver; the SHIFT+T tour order | the window, SQL |
 | `lights.rs` / `win/vkb.rs` | what the throttle LEDs mean / the HID wire | each other's job |
 | `win/hotkeys.rs`, `win/clipboard.rs`, `win/focus.rs`, `win/notify.rs` | the keyboard hook, the clipboard, the foreground test, the two sounds | the tables |
 | `app.rs` | wiring; `main.rs` parses `args.rs` and runs the message loop | any of their internals |
@@ -1406,7 +1407,7 @@ Pathfinding:
 - **One cursor, not a key per row**: rows reorder and drop out as they are answered, so a per-row key would mean something else by the time it is pressed.
 - **Whatever the cursor lands on is copied**, with no confirm key; the selected row's solid background band (`theme::SEL_BG`) is the only indicator.
 - Every key copies a system name, what the galaxy map's search accepts; a sector row copies the best system inside its sector and the log names it.
-- **The cursor reaches only the tables on screen.** On the galaxy map (`GuiFocus` 6, `App::set_planning()`) the keys cycle the sector table, the galaxy-map Nearest, `POI` and the carrier table; everywhere else Nearest is the only table.
+- **The cursor reaches only the tables on screen.** On the galaxy map (`GuiFocus` 6, `App::set_planning()`) the keys cycle the sector table, the tour, the galaxy-map Nearest, `POI` and the carrier table; everywhere else Nearest is the only table.
   - `TABLE_NAMES` in `src/app.rs` names every table the cursor can reach and is sized by `CYCLE`, as the tables and their rows are, so a table added to the cycle without a name does not compile.
   - Opening the map puts the cursor on the sector last picked there, or the ship's own sector the first time; closing it returns the cursor to Nearest.
     Neither copies: the clipboard changes only when a key moves the cursor.
@@ -1425,7 +1426,7 @@ Pathfinding:
   Ungated, every arrow press anywhere on the machine would move the cursor and overwrite the clipboard.
 - A binding fires only when the keys held are exactly its chord, so `SHIFT+Down` in a text field is not a cursor move.
 - The hook only records presses into slots behind one mutex; `hotkeys::take()` and its siblings read and clear in one step.
-  Navigation shares a last-press-wins slot; `SHIFT+BACKSPACE`, `SHIFT+N`, `SHIFT+A` and `SHIFT+S` each have their own, or an arrow in the same 120 ms tick would swallow the press that records or toggles something.
+  Navigation shares a last-press-wins slot; `SHIFT+BACKSPACE`, `SHIFT+N`, `SHIFT+A`, `SHIFT+S` and `SHIFT+T` each have their own, or an arrow in the same 120 ms tick would swallow the press that records or toggles something.
   A lost toggle leaves the key meaning the opposite on the next press, and a key-repeat burst collapses to one toggle.
 - The clipboard is written through Win32 (`src/win/clipboard.rs`) as `CF_UNICODETEXT` handed to the system, so a copy outlives the overlay.
 - The Settings tab's "Global navigation keys" removes and restores the hook.
@@ -1461,6 +1462,23 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 - The previous rings go as the key is pressed, so they never sit over a view they were not measured on.
 - It is saved in every build, `calibrate` or not, because the commander asked for it.
 - `--stars <PNG>` runs the detector on a saved capture and prints every star it measured as CSV.
+
+### `SHIFT+T`: a tour of everything within 1,000 ly
+
+`SHIFT+T` plans the shortest path from the ship through every confirmed find and point of interest within `tour::RADIUS_LY` (1,000 ly); `SHIFT+T` again clears it, with its table and icon.
+
+- **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned, every kind) and the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
+  Only located systems count, and the nearest `tour::MAX_STOPS` (400) are kept, so a tour planned in a POI-dense region stays solvable; the log says when the cap cut it.
+- **The order** is `tour::solve()`: an open path from the ship, built nearest-neighbour and then improved by 2-opt and or-opt moves until neither shortens it, in straight-line light years.
+  An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
+  From one deep-space position it gave 282 stops (224 POIs, 29 neutrons, 12 O-types, 11 white dwarfs, 6 supergiants) and 16,457 ly.
+- **On the galaxy map** the `TOUR` table heads the plan pane (see *Ten HUD panes*); the cursor reaches it, so any stop can be copied.
+- **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) and `<n> tour stops, <ly> ly`, after the carrier's state and any neutron route, in `TOUR_RGB`, the find green.
+- **Planning it copies the first stop**; arriving at a stop drops it and copies the next.
+  An arrival at a stop out of order drops that stop and re-solves the rest from where the ship is, since the old order assumed a path no longer flown.
+  While a `SHIFT+N` route is plotted the tour does not copy, so the two never fight over the clipboard: the neutron route owns it until it completes, and arriving at a tour stop by it copies the tour's next.
+- Arriving at the last stop ends the tour; arriving anywhere else leaves it alone.
+- The tour is in memory only, like the neutron route: a restart drops it, and one keypress plans it again.
 
 ### `SHIFT+A`: same system, renamed
 

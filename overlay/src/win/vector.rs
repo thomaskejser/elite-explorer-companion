@@ -183,6 +183,15 @@ pub fn neutron(centre: [f64; 2], size: f64, core: Rgb, jet: Rgb) -> Vec<Icon> {
     vec![halo, Icon::new(vec![cone(1.0), cone(-1.0)], jet), glow, Icon::new(vec![Shape::Disc(centre, (size * 0.12).max(1.0))], core)]
 }
 
+pub fn tour(centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
+    let p = |x: f64, y: f64| [centre[0] + x * size, centre[1] + y * size];
+    let pen = (size / 12.0).max(1.0);
+    let stops = [p(-0.38, 0.3), p(-0.1, -0.3), p(0.14, 0.22), p(0.38, -0.28)];
+    let mut legs: Vec<Shape> = stops.windows(2).map(|w| Shape::Line(w[0], w[1], pen)).collect();
+    legs.extend(stops[..3].iter().map(|&s| Shape::Disc(s, (size * 0.1).max(1.0))));
+    vec![Icon::new(legs, rgb), Icon::new(vec![Shape::Ring(stops[3], size * 0.12, pen)], rgb)]
+}
+
 pub fn poi(centre: [f64; 2], size: f64, pin: Rgb, hole: Rgb) -> Vec<Icon> {
     let p = |x: f64, y: f64| [centre[0] + x * size, centre[1] + y * size];
     vec![

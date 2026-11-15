@@ -88,6 +88,7 @@ const SQL: &[(&str, &str)] = sql_files!(
     "poi_in_system",
     "neutron_targets",
     "poi_nearest",
+    "tour_targets",
     "ggg_nearest",
     "promote_confirmed",
     "neutron_corridor",
@@ -1461,6 +1462,13 @@ impl Database {
         let mut p = pos_params(pos);
         p.push(Value::BigInt(limit));
         self.rows("poi_nearest", 0, p)
+    }
+
+    pub fn tour_targets(&mut self, pos: [f64; 3], radius: f64, limit: i64) -> DbResult<Vec<Row>> {
+        let mut p = pos_params(Some(pos));
+        p.push(Value::Double(radius));
+        p.push(Value::BigInt(limit));
+        self.rows("tour_targets", 0, p)
     }
 
     pub fn promote_confirmed(&mut self, only: Option<&[String]>) -> DbResult<i64> {

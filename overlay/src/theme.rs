@@ -183,6 +183,7 @@ pub const SEL_BG: Rgb = Rgb::hex(0x14324e);
 pub const PLOTTED_BG: Rgb = Rgb::hex(0x2c1a4a);
 pub const PLOTTED_EDGE: i32 = 3;
 pub const NEUTRON_ICON_CORE: Rgb = Rgb::hex(0xf2f8ff);
+pub const TOUR_RGB: Rgb = Rgb::hex(0x00ff5f);
 
 pub const FONT_FAMILY: &str = "Consolas";
 
@@ -299,6 +300,14 @@ pub fn carrier_jump_columns() -> Vec<Column> {
     vec![
         col("type_label", "CARRIER", POI_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
         col("system", "SYSTEM", 26, Anchor::W, Role::Carrier, CellKind::Text),
+        col("dist_ly", "LY", 6, Anchor::E, Role::Dim, CellKind::Dist),
+    ]
+}
+
+pub fn tour_columns() -> Vec<Column> {
+    vec![
+        col("type_label", "TOUR", POI_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
+        col("system", "SYSTEM", 26, Anchor::W, Role::Fg, CellKind::Text),
         col("dist_ly", "LY", 6, Anchor::E, Role::Dim, CellKind::Dist),
     ]
 }

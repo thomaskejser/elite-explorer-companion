@@ -19,6 +19,7 @@ use crate::market::{Market, Quotes, Tritium};
 use crate::names;
 use crate::neutron_route::ChainHop;
 use crate::route::{self, dist};
+use crate::tour;
 use crate::row::*;
 use crate::say;
 use crate::ship;
@@ -41,6 +42,8 @@ const SECTOR_TITLE: &str = "Sectors";
 const NEAREST_TITLE: &str = "Nearest";
 const POI_TITLE: &str = "POI";
 const CARRIER_TITLE: &str = "Carrier";
+const TOUR_TITLE: &str = "Tour";
+const TOUR_ROWS: usize = 10;
 pub const ROWS: usize = 10;
 const CARRIER_ROWS: usize = 1;
 const CARRIER_STOPS: usize = 5;
@@ -72,8 +75,9 @@ const SECT: usize = 1;
 const POIS: usize = 2;
 const CARR: usize = 3;
 const PLAN_NEAR: usize = 4;
-const CYCLE: [usize; 5] = [NEAR, SECT, PLAN_NEAR, POIS, CARR];
-const TABLE_NAMES: [&str; CYCLE.len()] = [NEAREST_TITLE, SECTOR_TITLE, POI_TITLE, CARRIER_TITLE, NEAREST_TITLE];
+const TOUR: usize = 5;
+const CYCLE: [usize; 6] = [NEAR, SECT, TOUR, PLAN_NEAR, POIS, CARR];
+const TABLE_NAMES: [&str; CYCLE.len()] = [NEAREST_TITLE, SECTOR_TITLE, POI_TITLE, CARRIER_TITLE, NEAREST_TITLE, TOUR_TITLE];
 
 const SETTLED_BY_CLASS: [i64; 3] = [ROW_PREDICTED, ROW_CATALOG, ROW_SECTOR];
 const RETIRED_BY_WRONG: [i64; 4] = [ROW_PREDICTED, ROW_CATALOG, ROW_SECTOR, ROW_UNFOUND];
@@ -115,6 +119,7 @@ pub enum Then {
     Aliased { system: String, canonical: String, sector: Option<String> },
     Revealed { finds: Vec<(String, String)>, note: Option<String>, sector: Option<String> },
     Routed { dest: String, dest_xyz: [f64; 3], rest: Vec<f64> },
+    Toured { from: [f64; 3] },
     Saved,
     CaughtUp { harvested: usize },
     MapRegions,
@@ -158,6 +163,8 @@ macro_rules! scene {
             poi: &$s.tables[POIS],
             carrier_table: &$s.tables[CARR],
             plan_nearest: &$s.tables[PLAN_NEAR],
+            tour: &$s.tables[TOUR],
+            tour_line: $s.tour_line.as_deref(),
             clock: &$s.clock_text,
             carrier: &$s.carrier_state,
             carrier_role: $s.carrier_role,
@@ -283,6 +290,8 @@ pub struct App {
     route: Option<Vec<Row>>,
     route_dest: Option<String>,
     neutron_plot: Option<String>,
+    tour: Option<Vec<Row>>,
+    tour_line: Option<String>,
     jump_range: Option<f64>,
     lights: Lights,
     loadout: Option<Value>,
@@ -332,6 +341,7 @@ impl App {
             )
             .with_min_rows(0)
             .untitled(),
+            TargetTable::new(theme::tour_columns(), TOUR_ROWS, TOUR_TITLE, true, false).untitled(),
         ];
         let app = App {
             timing: Phases::new(args.slow_ms, ""),
@@ -430,6 +440,8 @@ impl App {
             route: None,
             route_dest: None,
             neutron_plot: None,
+            tour: None,
+            tour_line: None,
             jump_range: None,
             loadout: None,
             next_jump: None,
@@ -670,6 +682,7 @@ impl App {
             }
             Then::Revealed { finds, note, sector } => self.revealed(r, finds, note, sector),
             Then::Routed { dest, dest_xyz, rest } => self.routed(r, dest, dest_xyz, rest),
+            Then::Toured { from } => self.toured(r, from),
             Then::Saved => {}
             Then::CaughtUp { harvested } => self.caught_up(r, harvested),
             Then::MapRegions => {
@@ -796,6 +809,10 @@ impl App {
         if record {
             self.advance_route(&system);
             self.advance_follow(&system);
+            self.advance_tour(&system);
+        }
+        if moved && self.tour.is_some() {
+            self.show_tour();
         }
         self.solve_chains();
         if record {
@@ -2113,6 +2130,117 @@ impl App {
         true
     }
 
+    fn toggle_tour(&mut self) {
+        if self.tour.is_some() {
+            self.tour = None;
+            self.show_tour();
+            self.note("tour OFF");
+            return;
+        }
+        let Some(pos) = self.pos else {
+            self.note("no position yet -- cannot plan a tour from nowhere");
+            return;
+        };
+        self.ask(
+            vec![Ask::TourTargets { pos, radius: tour::RADIUS_LY, limit: tour::MAX_STOPS as i64 }],
+            Then::Toured { from: pos },
+            false,
+            Some("tour"),
+        );
+    }
+
+    fn toured(&mut self, mut r: Results, from: [f64; 3]) {
+        let Some(rows) = take_rows(&mut r, "tour_targets") else { return };
+        let radius = light_years(tour::RADIUS_LY);
+        if rows.is_empty() {
+            self.note(&format!("no confirmed find or POI within {radius} ly -- no tour"));
+            return;
+        }
+        let capped = if rows.len() >= tour::MAX_STOPS { format!(" (the nearest {})", tour::MAX_STOPS) } else { String::new() };
+        let stops: Vec<Row> = rows.into_iter().map(Self::letter_labelled).collect();
+        let from = self.pos.unwrap_or(from);
+        let stops = {
+            let _p = self.timing.phase("tour_solve");
+            Self::tour_order(stops, from)
+        };
+        let total = Self::tour_legs(&stops, Some(from)).iter().sum::<f64>();
+        let n = stops.len();
+        self.tour = Some(stops);
+        self.show_tour();
+        self.copy_tour_stop(&format!("tour of {n} stop(s) within {radius} ly{capped}, {} ly", light_years(total)));
+    }
+
+    fn tour_order(stops: Vec<Row>, from: [f64; 3]) -> Vec<Row> {
+        let pts: Vec<[f64; 3]> = stops.iter().map(|r| r.xyz().unwrap_or(from)).collect();
+        tour::solve(&from, &pts).into_iter().map(|i| stops[i].clone()).collect()
+    }
+
+    fn tour_legs(stops: &[Row], from: Option<[f64; 3]>) -> Vec<f64> {
+        let mut at = from;
+        stops
+            .iter()
+            .map(|r| {
+                let p = r.xyz();
+                let leg = at.zip(p).map_or(0.0, |(a, b)| dist(&a, &b));
+                at = p.or(at);
+                leg
+            })
+            .collect()
+    }
+
+    fn show_tour(&mut self) {
+        let stops = self.tour.clone().unwrap_or_default();
+        let legs = Self::tour_legs(&stops, self.pos);
+        let rows: Vec<Row> =
+            stops.iter().zip(&legs).take(TOUR_ROWS).map(|(r, leg)| Row { dist_ly: Some(*leg), ..r.clone() }).collect();
+        self.tour_line = (!stops.is_empty()).then(|| {
+            let n = stops.len();
+            let ly = light_years(legs.iter().sum());
+            if n == 1 { format!("1 tour stop, {ly} ly") } else { format!("{n} tour stops, {ly} ly") }
+        });
+        self.tables[TOUR].show(rows.clone());
+        self.rows[TOUR] = rows;
+        self.place_cursor(false);
+        self.redraw();
+    }
+
+    fn copy_tour_stop(&mut self, prefix: &str) {
+        let Some(nxt) = self.tour.as_ref().and_then(|t| t.first()).and_then(|r| r.system.clone()) else { return };
+        if clipboard::copy(&nxt) {
+            self.took_clipboard(&nxt);
+            self.note(&format!("{prefix} -- copied {nxt}"));
+        } else {
+            self.note(&format!("{prefix} -- could not reach the clipboard ({nxt})"));
+        }
+    }
+
+    fn advance_tour(&mut self, system: &str) {
+        let Some(stops) = &self.tour else { return };
+        let Some(at) = stops.iter().position(|r| r.system.as_deref() == Some(system)) else { return };
+        let mut rest = stops.clone();
+        rest.remove(at);
+        if rest.is_empty() {
+            self.tour = None;
+            self.show_tour();
+            self.note(&format!("tour complete: arrived at {system}"));
+            return;
+        }
+        if at > 0
+            && let Some(pos) = self.pos
+        {
+            rest = Self::tour_order(rest, pos);
+        }
+        let n = rest.len();
+        self.tour = Some(rest);
+        self.show_tour();
+        let prefix = format!("tour stop {system} reached, {n} left");
+        if self.route.is_some() {
+            self.note(&format!("{prefix} -- the neutron route keeps the clipboard"));
+            return;
+        }
+        self.copy_tour_stop(&prefix);
+    }
+
     fn gui(&self) -> u64 {
         self.status.as_ref().and_then(|s| s.get("GuiFocus")).and_then(Value::as_u64).unwrap_or(0)
     }
@@ -2299,6 +2427,10 @@ impl App {
         if hotkeys::take_route() && focus::is_foreground() {
             let _p = self.timing.phase("key_route");
             self.toggle_neutron_route();
+        }
+        if hotkeys::take_tour() && focus::is_foreground() {
+            let _p = self.timing.phase("key_tour");
+            self.toggle_tour();
         }
         if hotkeys::take_alias() && focus::is_foreground() {
             let _p = self.timing.phase("key_alias");

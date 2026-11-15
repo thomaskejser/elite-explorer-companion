@@ -154,6 +154,8 @@ pub struct Scene<'a> {
     pub poi: &'a TargetTable,
     pub carrier_table: &'a TargetTable,
     pub plan_nearest: &'a TargetTable,
+    pub tour: &'a TargetTable,
+    pub tour_line: Option<&'a str>,
     pub clock: &'a str,
     pub carrier: &'a str,
     pub carrier_role: Role,
@@ -224,6 +226,7 @@ struct Layout {
     poi: Option<TableBox>,
     carrier_table: Option<TableBox>,
     plan_nearest: Option<TableBox>,
+    tour: Option<TableBox>,
     jump: Option<RouteBox>,
     sheets: Vec<SheetBox>,
     carrier_y: Option<i32>,
@@ -243,6 +246,7 @@ impl Layout {
             poi: None,
             carrier_table: None,
             plan_nearest: None,
+            tour: None,
             jump: None,
             sheets: Vec::new(),
             carrier_y: None,
@@ -631,15 +635,17 @@ impl Overlay {
 
     fn layout_plan(&self, scene: &Scene) -> Layout {
         let gap = TOP_TABLE_GAP * self.fonts.row.char_w;
-        let plan_nearest = scene.plan_nearest.visible.then(|| self.table_box(scene.plan_nearest));
-        let below = plan_nearest.as_ref().map_or(0, |b| b.height + gap);
+        let tour = scene.tour.visible.then(|| self.table_box(scene.tour));
+        let below = tour.as_ref().map_or(0, |b| b.height + gap);
+        let plan_nearest = scene.plan_nearest.visible.then(|| TableBox { y: below, ..self.table_box(scene.plan_nearest) });
+        let below = plan_nearest.as_ref().map_or(below, |b| b.y + b.height + gap);
         let poi = scene.poi.visible.then(|| TableBox { y: below, ..self.table_box(scene.poi) });
         let below = poi.as_ref().map_or(below, |b| b.y + b.height + gap);
         let carrier_table = scene.carrier_table.visible.then(|| TableBox { y: below, ..self.table_box(scene.carrier_table) });
-        let tables_h = plan_nearest.iter().chain(&poi).chain(&carrier_table).map(|b| b.y + b.height).max().unwrap_or(0);
+        let tables_h = tour.iter().chain(&plan_nearest).chain(&poi).chain(&carrier_table).map(|b| b.y + b.height).max().unwrap_or(0);
         let sheets_y = if tables_h > 0 && !scene.plan_sheets.is_empty() { tables_h + gap } else { tables_h };
         let (mut sheets, sheets_w, sheets_end) = self.sheet_boxes(scene.plan_sheets, sheets_y);
-        let tables_w = plan_nearest.iter().chain(&poi).chain(&carrier_table).map(|b| b.width).max();
+        let tables_w = tour.iter().chain(&plan_nearest).chain(&poi).chain(&carrier_table).map(|b| b.width).max();
         if let Some(w) = tables_w {
             for (b, sheet) in sheets.iter_mut().zip(scene.plan_sheets) {
                 let flex = sheet.right.iter().position(|r| !r).unwrap_or(0);
@@ -651,6 +657,7 @@ impl Overlay {
         let width = tables_w.map_or(sheets_w, |w| w.max(grids));
         let height = if sheets.is_empty() { tables_h } else { sheets_end - self.px(SHEET_GAP) };
         Layout {
+            tour,
             plan_nearest,
             poi,
             carrier_table,
@@ -1138,6 +1145,9 @@ impl Overlay {
         if let Some(b) = &l.sector {
             self.draw_table(dc, b, scene.sector, true);
         }
+        if let Some(b) = &l.tour {
+            self.draw_table(dc, b, scene.tour, false);
+        }
         if let Some(b) = &l.plan_nearest {
             self.draw_table(dc, b, scene.plan_nearest, false);
         }
@@ -1198,7 +1208,15 @@ impl Overlay {
                 let rgb = Role::Neutron.rgb();
                 let centre = [(x + icon_w / 2) as f64, mid as f64];
                 self.icons.borrow_mut().extend(vector::neutron(centre, icon_w as f64, NEUTRON_ICON_CORE, rgb));
-                outlined(dc, f.row, x + icon_w + self.px(JUMP_PAD), cy + 1 + BD, plot, rgb, CLOCK_EDGE);
+                let tx = x + icon_w + self.px(JUMP_PAD);
+                outlined(dc, f.row, tx, cy + 1 + BD, plot, rgb, CLOCK_EDGE);
+                x = tx + self.text_w(f.row, plot) + 2 * f.row.char_w;
+            }
+            if let Some(line) = scene.tour_line {
+                let rgb = TOUR_RGB;
+                let centre = [(x + icon_w / 2) as f64, mid as f64];
+                self.icons.borrow_mut().extend(vector::tour(centre, icon_w as f64, rgb));
+                outlined(dc, f.row, x + icon_w + self.px(JUMP_PAD), cy + 1 + BD, line, rgb, CLOCK_EDGE);
             }
         }
         if let (Pane::Top, Some(cy)) = (self.pane, l.carrier_y) {

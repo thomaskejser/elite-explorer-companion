@@ -105,6 +105,12 @@ pub fn run(args: &Args, state: &Path) -> Result<(), String> {
     }
     put("neutron_targets", &db.neutron_targets(pos, 1)?, &theme::nearest_columns());
     put("poi_nearest", &db.poi_nearest(pos, 1)?, &theme::nearest_columns());
+    if let Some(p) = pos {
+        let found = db.tour_targets(p, crate::tour::RADIUS_LY, crate::tour::MAX_STOPS as i64)?;
+        let pts: Vec<[f64; 3]> = found.iter().filter_map(Row::xyz).collect();
+        let tour: Vec<Row> = crate::tour::solve(&p, &pts).into_iter().map(|i| found[i].clone()).collect();
+        put("tour", &tour, &theme::tour_columns());
+    }
     put("adjacent_sectors", &db.adjacent_sectors(pos)?, &theme::sector_columns());
     if let Some(s) = &sector {
         put("top_targets", &db.top_targets(s, app::ROWS as i64, pos)?, &theme::columns());
