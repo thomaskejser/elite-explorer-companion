@@ -1481,6 +1481,7 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 - **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) centred on the travel line, and `<n> destinations` where the route's system names start, in `TOUR_RGB`, the find green.
   It counts what is left, not the light years: the tour is followed one stop at a time, and the table's `LY` gives each leg.
 - **Planning it copies the first stop**; arriving at a stop drops it and copies the next.
+  The copy belongs to the `TOUR` table (`App::took_clipboard_in()`), so a repaint of Nearest, where the cursor sits in flight, does not take the clipboard back to its own selected row.
   An arrival at a stop out of order drops that stop and re-solves the rest from where the ship is, since the old order assumed a path no longer flown.
   While a `SHIFT+N` route is plotted the tour does not copy, so the two never fight over the clipboard: the neutron route owns it until it completes, and arriving at a tour stop by it copies the tour's next.
 - Arriving at the last stop ends the tour; arriving anywhere else leaves it alone.

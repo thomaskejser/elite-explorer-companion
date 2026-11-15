@@ -1813,8 +1813,12 @@ impl App {
     }
 
     fn took_clipboard(&mut self, text: &str) {
+        self.took_clipboard_in(text, self.active);
+    }
+
+    fn took_clipboard_in(&mut self, text: &str, table: usize) {
         self.copied = Some(text.to_string());
-        self.copied_in = Some(self.active);
+        self.copied_in = Some(table);
         self.pending_flash = Some(text.to_string());
         notify::copied(prefs::get().sound);
     }
@@ -2212,7 +2216,7 @@ impl App {
     fn copy_tour_stop(&mut self, prefix: &str) {
         let Some(nxt) = self.tour.as_ref().and_then(|t| t.first()).and_then(|r| r.system.clone()) else { return };
         if clipboard::copy(&nxt) {
-            self.took_clipboard(&nxt);
+            self.took_clipboard_in(&nxt, TOUR);
             self.note(&format!("{prefix} -- copied {nxt}"));
         } else {
             self.note(&format!("{prefix} -- could not reach the clipboard ({nxt})"));
