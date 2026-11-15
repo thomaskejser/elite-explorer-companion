@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DEFAULT_QUALITY,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint, FF_MODERN, FIXED_PITCH, FW_BOLD, FW_NORMAL, FillRect, GdiFlush,
     GetDC, GetTextExtentPoint32W, GetTextMetricsW, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, PAINTSTRUCT, ReleaseDC,
-    GetStockObject, NULL_BRUSH, SelectObject, SetBkMode, SetPixelV, SetTextColor, TEXTMETRICW, TRANSPARENT, TextOutW,
+    GetStockObject, NULL_BRUSH, SelectObject, SetBkMode, SetPixelV, SetTextColor, SetViewportOrgEx, TEXTMETRICW, TRANSPARENT, TextOutW,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
@@ -408,8 +408,9 @@ impl Overlay {
         self.centre_x = centred.then_some(x);
         self.right_x = (self.pane == Pane::Plan).then_some(x);
         self.bottom_y = matches!(self.pane, Pane::Left | Pane::Surface).then_some(y);
+        let m = self.halo();
         unsafe {
-            let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+            let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x - m, y - m, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
         }
         self.size = (0, 0);
     }
@@ -521,6 +522,8 @@ impl Overlay {
             self.render(scene);
             return;
         }
+        let m = self.halo();
+        let layout = Layout { width: layout.width + 2 * m, height: layout.height + 2 * m, ..layout };
         if (layout.width, layout.height) != self.size {
             self.size = (layout.width, layout.height);
             if self.pane == Pane::Popup {
@@ -535,7 +538,7 @@ impl Overlay {
             }
             let anchor_x = match (self.centre_x, self.right_x) {
                 (Some(cx), _) => Some(cx - layout.width / 2),
-                (None, Some(rx)) => Some(rx - layout.width),
+                (None, Some(rx)) => Some(rx + m - layout.width),
                 _ => None,
             };
             unsafe {
@@ -547,7 +550,7 @@ impl Overlay {
                             self.hwnd,
                             None,
                             x,
-                            self.bottom_y.map_or(r.top, |bottom| bottom - layout.height),
+                            self.bottom_y.map_or(r.top, |bottom| bottom + m - layout.height),
                             layout.width,
                             layout.height,
                             SWP_NOZORDER | SWP_NOACTIVATE,
@@ -557,7 +560,7 @@ impl Overlay {
                         Some(bottom) => {
                             let mut r = RECT::default();
                             let _ = GetWindowRect(self.hwnd, &mut r);
-                            let top = bottom - layout.height;
+                            let top = bottom + m - layout.height;
                             let _ = SetWindowPos(self.hwnd, None, r.left, top, layout.width, layout.height, SWP_NOZORDER | SWP_NOACTIVATE);
                         }
                         None => {
@@ -1082,7 +1085,8 @@ impl Overlay {
 
     fn render(&self, scene: &Scene) {
         let layout = self.layout(scene);
-        let (w, h) = (layout.width.max(1), layout.height.max(1));
+        let m = self.halo();
+        let (w, h) = (layout.width.max(1) + 2 * m, layout.height.max(1) + 2 * m);
         unsafe {
             let screen = GetDC(None);
             let mem = CreateCompatibleDC(Some(screen));
@@ -1111,13 +1115,17 @@ impl Overlay {
                     }
                 }
                 SetBkMode(mem, TRANSPARENT);
+                if m > 0 {
+                    fill(mem, RECT { left: 0, top: 0, right: w, bottom: h }, PANEL_BG);
+                    let _ = SetViewportOrgEx(mem, m, m, None);
+                }
                 self.icons.borrow_mut().clear();
                 self.draw(mem, &layout, scene);
+                let _ = SetViewportOrgEx(mem, 0, 0, None);
                 let _ = GdiFlush();
-                let edge = if self.on_panel() { (self.px(PANEL_FEATHER).max(0) as usize).min(w.min(h) as usize / 3) } else { 0 };
-                apply_alpha(pixels, w as usize, h as usize, edge, self.opacity, backdrop.as_deref());
+                apply_alpha(pixels, w as usize, h as usize, m as usize, self.opacity, backdrop.as_deref());
                 for icon in self.icons.borrow().iter() {
-                    icon.paint(pixels, w, h, self.opacity);
+                    icon.paint_at(pixels, w, h, self.opacity, m);
                 }
                 let size = SIZE { cx: w, cy: h };
                 let origin = POINT::default();
@@ -1144,6 +1152,10 @@ impl Overlay {
             let _ = DeleteDC(mem);
             ReleaseDC(None, screen);
         }
+    }
+
+    fn halo(&self) -> i32 {
+        if self.on_panel() { self.px(PANEL_FEATHER).max(0) } else { 0 }
     }
 
     fn on_panel(&self) -> bool {
@@ -1685,11 +1697,12 @@ impl Overlay {
                 if self.centre_x.is_some() {
                     self.centre_x = Some(left + (r0.right - r0.left) / 2);
                 }
+                let m = self.halo();
                 if self.right_x.is_some() {
-                    self.right_x = Some(left + (r0.right - r0.left));
+                    self.right_x = Some(left + (r0.right - r0.left) - m);
                 }
                 if self.bottom_y.is_some() {
-                    self.bottom_y = Some(r0.bottom + p.y - p0.y);
+                    self.bottom_y = Some(r0.bottom + p.y - p0.y - m);
                 }
             }
         }
@@ -1705,8 +1718,9 @@ impl Overlay {
         if (r.left, r.top) == (r0.left, r0.top) {
             return None;
         }
-        let x = self.centre_x.or(self.right_x).unwrap_or(r.left);
-        let y = self.bottom_y.unwrap_or(r.top);
+        let m = self.halo();
+        let x = self.centre_x.or(self.right_x).unwrap_or(r.left + m);
+        let y = self.bottom_y.unwrap_or(r.top + m);
         Some(prefs::set_place(&self.pane.name(), (x, y)))
     }
 

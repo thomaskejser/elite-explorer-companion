@@ -77,12 +77,12 @@ impl Icon {
         Some([b[0].floor() as i32, b[1].floor() as i32, b[2].ceil() as i32 + 1, b[3].ceil() as i32 + 1])
     }
 
-    pub fn paint(&self, pixels: &mut [u32], width: i32, height: i32, opacity: u8) {
+    pub fn paint_at(&self, pixels: &mut [u32], width: i32, height: i32, opacity: u8, off: i32) {
         let Some([x0, y0, x1, y1]) = self.bounds() else { return };
         let Rgb(r, g, b) = self.rgb;
-        for y in y0.max(0)..y1.min(height) {
-            for x in x0.max(0)..x1.min(width) {
-                let cov = self.coverage(x, y);
+        for y in (y0 + off).max(0)..(y1 + off).min(height) {
+            for x in (x0 + off).max(0)..(x1 + off).min(width) {
+                let cov = self.coverage(x - off, y - off);
                 if cov <= 0.0 {
                     continue;
                 }
@@ -425,11 +425,11 @@ mod tests {
     fn painting_blends_into_premultiplied_pixels() {
         let icon = Icon::new(vec![Shape::Disc([1.0, 1.0], 5.0)], Rgb(255, 0, 0));
         let mut pixels = vec![0u32; 4];
-        icon.paint(&mut pixels, 2, 2, 255);
+        icon.paint_at(&mut pixels, 2, 2, 255, 0);
         assert!(pixels.iter().all(|p| *p == 0xffff_0000));
         let faint = Icon { alpha: 0.5, ..icon };
         let mut pixels = vec![0u32; 4];
-        faint.paint(&mut pixels, 2, 2, 255);
+        faint.paint_at(&mut pixels, 2, 2, 255, 0);
         assert!(pixels.iter().all(|p| *p == 0x8080_0000));
     }
 
@@ -464,7 +464,7 @@ mod tests {
             for (col, f) in draw.iter().enumerate() {
                 let c = [(col as i32 * cell + cell / 2) as f64, (row as i32 * cell + cell / 2) as f64];
                 for icon in f(c, *s) {
-                    icon.paint(&mut pixels, w, h, 217);
+                    icon.paint_at(&mut pixels, w, h, 217, 0);
                 }
             }
         }
