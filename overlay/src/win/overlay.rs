@@ -55,7 +55,18 @@ fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
     Rgb(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
 }
 
-fn apply_alpha(pixels: &mut [u32], opacity: u8, backdrop: Option<&Backdrop>) {
+fn feather(i: usize, w: usize, h: usize, edge: usize) -> f64 {
+    if edge == 0 {
+        return 1.0;
+    }
+    let (x, y) = (i % w, i / w);
+    let out_x = edge.saturating_sub(x).max(edge.saturating_sub(w - 1 - x)) as f64;
+    let out_y = edge.saturating_sub(y).max(edge.saturating_sub(h - 1 - y)) as f64;
+    let t = (1.0 - out_x.hypot(out_y) / edge as f64).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn apply_alpha(pixels: &mut [u32], w: usize, h: usize, edge: usize, opacity: u8, backdrop: Option<&Backdrop>) {
     let key = dib_rgb(KEY);
     let band = dib_rgb(HEADER_BG);
     let band_alpha = (opacity as f64 * HEADER_ALPHA).round() as u32;
@@ -71,9 +82,9 @@ fn apply_alpha(pixels: &mut [u32], opacity: u8, backdrop: Option<&Backdrop>) {
         } else if rgb == key {
             0
         } else if rgb == band {
-            band_alpha
+            (band_alpha as f64 * feather(i, w, h, edge)).round() as u32
         } else if rgb == panel {
-            panel_alpha
+            (panel_alpha as f64 * feather(i, w, h, edge)).round() as u32
         } else {
             opacity as u32
         };
@@ -1103,7 +1114,8 @@ impl Overlay {
                 self.icons.borrow_mut().clear();
                 self.draw(mem, &layout, scene);
                 let _ = GdiFlush();
-                apply_alpha(pixels, self.opacity, backdrop.as_deref());
+                let edge = if self.on_panel() { (self.px(PANEL_FEATHER).max(0) as usize).min(w.min(h) as usize / 3) } else { 0 };
+                apply_alpha(pixels, w as usize, h as usize, edge, self.opacity, backdrop.as_deref());
                 for icon in self.icons.borrow().iter() {
                     icon.paint(pixels, w, h, self.opacity);
                 }
@@ -1134,9 +1146,13 @@ impl Overlay {
         }
     }
 
+    fn on_panel(&self) -> bool {
+        matches!(self.pane, Pane::Left | Pane::Plan | Pane::Top | Pane::System | Pane::Coords | Pane::Surface)
+    }
+
     fn draw(&self, dc: HDC, l: &Layout, scene: &Scene) {
         let f = &self.fonts;
-        if matches!(self.pane, Pane::Left | Pane::Plan | Pane::Top | Pane::System | Pane::Coords | Pane::Surface) {
+        if self.on_panel() {
             fill(dc, RECT { left: 0, top: 0, right: l.width, bottom: l.height }, PANEL_BG);
         }
         if let Some(b) = &l.nearest {
@@ -1965,6 +1981,17 @@ fn make_fonts(hwnd: HWND, base: i32, scale: f64) -> Fonts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_fades_to_nothing_at_its_edges_and_is_whole_inside() {
+        let (w, h, edge) = (100, 60, 10);
+        assert_eq!(feather(0, w, h, edge), 0.0);
+        assert_eq!(feather(30 * w + 50, w, h, edge), 1.0);
+        let left = feather(30 * w + 5, w, h, edge);
+        assert!(left > 0.0 && left < 1.0);
+        assert!(feather(5 * w + 5, w, h, edge) < left);
+        assert_eq!(feather(0, w, h, 0), 1.0);
+    }
 
     const BOX: MiniBox = MiniBox { side: 100, gx: 50, gy: 50, w: 400, h: 400, edge: 33 };
 

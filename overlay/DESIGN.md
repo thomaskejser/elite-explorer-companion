@@ -229,6 +229,7 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
 - **Left** (`Pane::Left`, at the screen's left edge, its bottom `EDGE_MARGIN` above the screen's bottom): the sector table, with no heading.
   - Its font is `theme::SECTOR_FONT_DROP` (1) point under `FONT_PT`, its rows `SECTOR_ROW_TRIM` (1) pixel shorter than the other tables'.
   - It sits on a dark panel, `PANEL_BG` at `PANEL_ALPHA` (0.6) of the pane's opacity, because at the bottom of the screen it lies over the lit cockpit interior.
+  - Every pane on the dark panel feathers it toward its edges, as the mini map fades: the panel and header bands fade to nothing over the outer `PANEL_FEATHER` (18) px, round at the corners and never more than a third of the pane's shorter side (`feather()` in `apply_alpha`), so a pane has no hard rectangle around it; text and icons keep their full opacity.
   - It keeps its bottom edge when it resizes, and dragging it moves that edge, so it grows upward.
 - **Top** (`Pane::Top`, centred on the primary screen): what is happening now and next.
   The Nearest table on the left, the route being flown on the right (see *Next jump*), and under both the carrier line (see *The carrier line*).

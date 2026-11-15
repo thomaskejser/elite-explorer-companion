@@ -375,6 +375,7 @@ pub const SECTOR_FONT_DROP: i32 = 1;
 pub const SECTOR_ROW_TRIM: i32 = 1;
 pub const PANEL_BG: Rgb = Rgb::hex(0x03040a);
 pub const PANEL_ALPHA: f64 = 0.6;
+pub const PANEL_FEATHER: i32 = 18;
 pub const MINIMAP_ROUTE_W: i32 = 2;
 pub const MINIMAP_STOP_R: i32 = 2;
 pub const MINIMAP_CARRIER_ROUTE: Rgb = Rgb::hex(0x7d6fa8);
