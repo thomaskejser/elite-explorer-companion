@@ -913,6 +913,7 @@ Each resolves a tiny row set (88,175 carrier positions, 260 POIs, 3 neutron rows
     Any failure deletes the new file and renames the old one back.
 - A file named with `--state` is never replaced: the commander's own `elite_mapping_current.duckdb` is refreshed by `etl/refresh_current.py` alone.
 - On arrival the app writes `system_visited`, and `poi_visited` if the system holds a POI; both are idempotent, so a replayed journal event cannot double-count.
+  The system the journal places the ship in at startup counts as an arrival (`App::on_position` with `record`), so a jump made while the overlay was closed is recorded once it starts; only that last system is, not the ones flown through while it was closed.
 - The app never resolves `system_id` by name: `system_visited`, `poi_visited` and `system_wrong` get `NULL`, and `system_seen` keeps only the `SystemAddress` a hop or `FSDTarget` gives.
   Probing the name bridge takes seconds; the app-state loaders backfill through `common.current.resolve_id64()`.
 
@@ -1475,6 +1476,7 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 
 - **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned) of the kinds ticked on the Settings tab's Tour page (`Prefs::tour_keys()`), and, while points of interest are ticked, the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
   Only located systems count, and the nearest `tour::MAX_STOPS` (400) are kept, so a tour planned in a POI-dense region stays solvable; the log says when the cap cut it.
+- The system the ship is in is never a stop, even when no visit is recorded for it yet.
 - **The order** is `tour::solve()`: an open path from the ship, built nearest-neighbour and then improved by 2-opt and or-opt moves until neither shortens it, in straight-line light years.
   An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
   Neutrons and white dwarfs start unticked: route plots confirm them by the hundred, and from one deep-space position they were 580 of 653 unvisited confirmed systems within 1,000 ly, turning a tour into tens of thousands of light years.

@@ -2166,7 +2166,12 @@ impl App {
             return;
         }
         let capped = if rows.len() >= tour::MAX_STOPS { format!(" (the nearest {})", tour::MAX_STOPS) } else { String::new() };
-        let stops: Vec<Row> = rows.into_iter().map(Self::letter_labelled).collect();
+        let here = self.system.clone();
+        let stops: Vec<Row> = rows.into_iter().filter(|r| r.system != here).map(Self::letter_labelled).collect();
+        if stops.is_empty() {
+            self.note(&format!("no ticked destination within {radius} ly but this system -- no tour"));
+            return;
+        }
         let from = self.pos.unwrap_or(from);
         let stops = {
             let _p = self.timing.phase("tour_solve");
@@ -2774,7 +2779,7 @@ impl App {
             self.ask(asks, Then::CaughtUp { harvested: n }, true, None);
             self.poll_navroute();
             match self.reader.prime() {
-                Some(primed) => self.on_position(&primed, false),
+                Some(primed) => self.on_position(&primed, true),
                 None => {
                     self.tables[SECT].blank();
                     let dir = self.args.journal_dir.display().to_string();
