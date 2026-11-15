@@ -202,8 +202,10 @@ impl Here {
                 id(e, "BodyID").is_some_and(|b| self.mapped.insert(b))
             }
             "FSSAllBodiesFound" if id(e, "SystemAddress") == self.address && self.address.is_some() => {
-                let changed = !self.complete;
+                let count = id(e, "Count").or(self.body_count);
+                let changed = !self.complete || count != self.body_count;
                 self.complete = true;
+                self.body_count = count;
                 changed
             }
             "FSSDiscoveryScan" if id(e, "SystemAddress") == self.address && self.address.is_some() => {
@@ -681,6 +683,14 @@ mod tests {
 
     fn ev(s: &str) -> Value {
         serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn every_body_found_on_arrival_gives_the_count_without_a_honk() {
+        let mut h = Here::at(7, "X");
+        assert!(h.fold(&ev(r#"{"event":"FSSAllBodiesFound","SystemName":"X","SystemAddress":7,"Count":1}"#)));
+        assert_eq!((h.body_count, h.complete), (Some(1), true));
+        assert!(!h.bodies_unscanned(&BTreeSet::new()));
     }
 
     #[test]
