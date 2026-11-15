@@ -283,7 +283,7 @@ The right side of the top pane, modelled on SrvSurvey's `PlotJumpInfo`; its logi
 - **Above the line**, level with Nearest's headings: the target's biology line, only when it has something to say.
 - **The line**: what is left of the route, top to bottom, down to the bottom of the Nearest table beside it and never shorter than `ROUTE_LINE_MIN_ROWS` (3) rows below the system the ship is in and its line, plus `ROUTE_COUNTS_ROWS` (1) when the next system has counts (`jump::ahead`).
   Hops already flown are not drawn, so it rescales with every jump.
-  - **Top**: the system the ship is in, named in cyan and ticked in its star's colour, with its star spelled out and coloured as the next system's is (below), from the jump's `StarClass` or the arrival star's `Scan`, with Spansh's subtype once looked up.
+  - **Top**: the system the ship is in, named in cyan and ticked in the arrow's light grey (`ROUTE_NEXT`), pulsing with it while the FSD charges, with its star spelled out and coloured as the next system's is (below), from the jump's `StarClass` or the arrival star's `Scan`, with Spansh's subtype once looked up.
   - **Under the top**: the system's line (see *The system line*), in the name column.
   - The leg from the top to the next system ends in a filled arrowhead `ROUTE_ARROW_H` (8) px tall and `2 × ROUTE_ARROW_HALF` (10) px wide, its point on the next system's tick, in the next system's light grey (`ROUTE_NEXT`): the direction of travel.
   - **Next**: the system being jumped to, named and ticked in light grey (`ROUTE_NEXT`): its name, the carrier icon, its star and the jump's length right-aligned; under it, its counts as icons, starting where the system names start, as the current system's body icon does.
@@ -292,7 +292,7 @@ The right side of the top pane, modelled on SrvSurvey's `PlotJumpInfo`; its logi
     Only the target is looked up, so the destination's star is its class spelled out, never Spansh's subtype.
   - The three stars share one column: `ROUTE_GAP_CHARS` (2) characters past the widest of the names shown, measured in the row font with GDI, the next system's counting its carrier icon (`jump::star_column`), so a name one digit longer than another does not shift its star.
   - Between them each hop is a tick, unnamed: 2 px tall (`ROUTE_TICK_H`), 19 px across for a scoopable star (`KGBFOAM`, `ROUTE_TICK`) and 13 px for any other (`ROUTE_TICK_SHORT`).
-  - Every tick but the next system's is its star's colour, the star column's colour (`jump::target_rgb`), so the line reads as the stars ahead; the next system's tick stays light grey, and the legs between ticks keep their own colours.
+  - Every hop tick ahead of the next system is its star's colour, the star column's colour (`jump::target_rgb`), so the line reads as the stars ahead; the ship's tick, the arrow and the next system's tick are light grey, and the legs between ticks keep their own colours.
   - Every hop after the next one is orange, or teal where it is longer than the ship's unboosted range (`ship::jump_range`): a neutron or injection boost.
     The leg to the next system is `ROUTE_NEXT` whatever its length, the colour of the system it points at.
   - The next system sits a fixed row below the system line, so the first hop is not to scale.

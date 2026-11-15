@@ -1224,10 +1224,11 @@ impl Overlay {
         let name_x = b.x + self.stop_name_x();
         let here_mid = b.list_y + b.row_h / 2;
         let ahead = jump::ahead(p);
+        let travel = scene.hyper_glow.map_or(ROUTE_NEXT, |g| mix(ROUTE_NEXT, PANEL_BG, HYPER_REST * (1.0 - g)));
         let Some(first) = ahead.first() else {
             if let Some(name) = &p.here {
                 let top = here_mid - self.px(ROUTE_TICK_H) / 2;
-                fill(dc, RECT { left: lx - self.px(ROUTE_TICK), top, right: lx + self.px(ROUTE_TICK) + 1, bottom: top + self.px(ROUTE_TICK_H) }, p.here_rgb);
+                fill(dc, RECT { left: lx - self.px(ROUTE_TICK), top, right: lx + self.px(ROUTE_TICK) + 1, bottom: top + self.px(ROUTE_TICK_H) }, travel);
                 let star_x = name_x + self.text_w(f.row, name) + ROUTE_GAP_CHARS * cw;
                 text(dc, f.row, name_x, b.list_y + 1 + BD, &self.clipped(f.row, name, right - name_x), JUMP_CYAN);
                 text(dc, f.row, star_x, b.list_y + 1 + BD, &self.clipped(f.row, &p.here_star, right - star_x), p.here_rgb);
@@ -1267,9 +1268,8 @@ impl Overlay {
         };
         if p.here.is_some() {
             let tip = top - self.px(ROUTE_TICK_H) / 2 - 1;
-            let rgb = scene.hyper_glow.map_or(ROUTE_NEXT, |g| mix(ROUTE_NEXT, PANEL_BG, HYPER_REST * (1.0 - g)));
-            bar(here_mid, tip - self.px(ROUTE_ARROW_H), rgb);
-            arrow(dc, POINT { x: lx, y: tip }, self.px(ROUTE_ARROW_H), self.px(ROUTE_ARROW_HALF), rgb);
+            bar(here_mid, tip - self.px(ROUTE_ARROW_H), travel);
+            arrow(dc, POINT { x: lx, y: tip }, self.px(ROUTE_ARROW_H), self.px(ROUTE_ARROW_HALF), travel);
         }
         for (leg, (from, to)) in rest.iter().zip(std::iter::once(top).chain(stops.iter().copied()).zip(stops.iter().copied())) {
             bar(from, to, hop_colour(leg));
@@ -1277,7 +1277,7 @@ impl Overlay {
         let icon_w = if p.carrier.is_some() { self.px(JUMP_PAD) + f.row.line_h } else { 0 };
         let star_x = name_x + jump::star_column(p, icon_w, |s| self.text_w(f.row, s)) + ROUTE_GAP_CHARS * cw;
         if let Some(name) = &p.here {
-            tick(here_mid, true, p.here_rgb);
+            tick(here_mid, true, travel);
             let name = self.clipped(f.row, name, right - name_x);
             text(dc, f.row, name_x, b.list_y + 1 + BD, &name, JUMP_CYAN);
             text(dc, f.row, star_x, b.list_y + 1 + BD, &self.clipped(f.row, &p.here_star, right - star_x), p.here_rgb);
