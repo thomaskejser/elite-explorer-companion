@@ -1,6 +1,6 @@
 use crate::bands::Slot;
 
-pub const SLOTS: [Slot; 80] = [
+pub const SLOTS: [Slot; 84] = [
     Slot { slot: 62, class: "Asteroid cluster", atmosphere: false },
     Slot { slot: 63, class: "Asteroid cluster", atmosphere: false },
     Slot { slot: 64, class: "Asteroid cluster", atmosphere: false },
@@ -35,13 +35,16 @@ pub const SLOTS: [Slot; 80] = [
     Slot { slot: 96, class: "Icy body", atmosphere: true },
     Slot { slot: 96, class: "Rocky ice body", atmosphere: false },
     Slot { slot: 98, class: "Rocky ice body", atmosphere: true },
+    Slot { slot: 99, class: "Rocky ice body", atmosphere: true },
     Slot { slot: 100, class: "Rocky ice body", atmosphere: true },
     Slot { slot: 101, class: "Rocky ice body", atmosphere: true },
     Slot { slot: 102, class: "Rocky ice body", atmosphere: true },
     Slot { slot: 106, class: "Earthlike body", atmosphere: false },
     Slot { slot: 107, class: "Earthlike body", atmosphere: false },
     Slot { slot: 109, class: "Ammonia world", atmosphere: true },
+    Slot { slot: 112, class: "Ammonia world", atmosphere: true },
     Slot { slot: 113, class: "Ammonia world", atmosphere: true },
+    Slot { slot: 114, class: "Water world", atmosphere: true },
     Slot { slot: 115, class: "Water world", atmosphere: true },
     Slot { slot: 116, class: "Water world", atmosphere: true },
     Slot { slot: 117, class: "Water world", atmosphere: true },
@@ -50,6 +53,7 @@ pub const SLOTS: [Slot; 80] = [
     Slot { slot: 120, class: "Water world", atmosphere: true },
     Slot { slot: 122, class: "Water giant", atmosphere: false },
     Slot { slot: 123, class: "Water giant", atmosphere: false },
+    Slot { slot: 133, class: "Gas giant with water based life", atmosphere: false },
     Slot { slot: 134, class: "Gas giant with water based life", atmosphere: false },
     Slot { slot: 135, class: "Gas giant with water based life", atmosphere: false },
     Slot { slot: 136, class: "Gas giant with water based life", atmosphere: false },
