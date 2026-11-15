@@ -222,12 +222,25 @@ pub fn genus(name: &str, centre: [f64; 2], size: f64, rgb: Rgb) -> Icon {
             v
         }
         "Fungoida" => {
-            let mut v = vec![line(p(0.0, 0.42), p(0.0, -0.02))];
-            v.push(Shape::Polygon((0..=12).map(|k| {
-                let a = std::f64::consts::PI * k as f64 / 12.0;
-                p(-0.4 * a.cos(), -0.02 - 0.34 * a.sin())
-            }).collect()));
-            v
+            let cap = |x: f64, y: f64, rx: f64, ry: f64| {
+                Shape::Polygon((0..16).map(|k| {
+                    let a = std::f64::consts::TAU * k as f64 / 16.0;
+                    let squash = if a.sin() > 0.0 { 0.7 } else { 1.0 };
+                    p(x + rx * a.cos(), y + ry * a.sin() * squash)
+                }).collect())
+            };
+            let blade = |x: f64, tip: [f64; 2], w: f64| Shape::Polygon(vec![p(x - w, 0.42), p(tip[0], tip[1]), p(x + w, 0.42)]);
+            vec![
+                blade(-0.3, [-0.42, 0.02], 0.07),
+                blade(0.34, [0.46, 0.08], 0.07),
+                blade(-0.1, [-0.04, 0.12], 0.06),
+                line(p(-0.06, 0.42), p(-0.22, -0.16)),
+                line(p(0.04, 0.42), p(0.1, -0.3)),
+                line(p(0.14, 0.42), p(0.3, 0.0)),
+                cap(-0.22, -0.2, 0.17, 0.12),
+                cap(0.1, -0.34, 0.14, 0.1),
+                cap(0.3, -0.04, 0.12, 0.09),
+            ]
         }
         "Stratum" => {
             let lump = |cx: f64, rx: f64, ry: f64| {
