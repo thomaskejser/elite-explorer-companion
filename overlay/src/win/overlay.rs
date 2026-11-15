@@ -1798,9 +1798,10 @@ fn segment(dc: HDC, a: POINT, b: POINT, c: Rgb) {
 }
 
 fn system_rgb(l: &HereLine) -> Option<Rgb> {
-    if l.bodies_done {
+    let first = l.bodies_first || l.star_discovered == Some(false);
+    if l.bodies_done && !first {
         Some(Role::Dim.rgb())
-    } else if l.star_discovered == Some(false) {
+    } else if first {
         Some(Role::Fg.rgb())
     } else {
         None
@@ -1948,13 +1949,15 @@ mod tests {
     const BOX: MiniBox = MiniBox { side: 100, gx: 50, gy: 50, w: 400, h: 400, edge: 33 };
 
     #[test]
-    fn the_system_icon_greys_once_every_body_is_found() {
-        let line = |star_discovered, bodies_done| HereLine { star_discovered, bodies_done, ..HereLine::default() };
-        assert_eq!(system_rgb(&line(Some(false), false)), Some(Role::Fg.rgb()));
-        assert_eq!(system_rgb(&line(Some(true), false)), None);
-        assert_eq!(system_rgb(&line(None, false)), None);
-        assert_eq!(system_rgb(&line(Some(false), true)), Some(Role::Dim.rgb()));
-        assert_eq!(system_rgb(&line(Some(true), true)), Some(Role::Dim.rgb()));
+    fn the_system_icon_greys_once_every_body_is_found_unless_one_was_a_first() {
+        let line = |star_discovered, bodies_done, bodies_first| HereLine { star_discovered, bodies_done, bodies_first, ..HereLine::default() };
+        assert_eq!(system_rgb(&line(Some(false), false, false)), Some(Role::Fg.rgb()));
+        assert_eq!(system_rgb(&line(Some(true), false, false)), None);
+        assert_eq!(system_rgb(&line(None, false, false)), None);
+        assert_eq!(system_rgb(&line(Some(true), false, true)), Some(Role::Fg.rgb()));
+        assert_eq!(system_rgb(&line(Some(false), true, false)), Some(Role::Fg.rgb()));
+        assert_eq!(system_rgb(&line(Some(true), true, true)), Some(Role::Fg.rgb()));
+        assert_eq!(system_rgb(&line(Some(true), true, false)), Some(Role::Dim.rgb()));
     }
 
     #[test]

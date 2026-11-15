@@ -2529,7 +2529,7 @@ impl App {
         let bodies_done = self.here.complete || (self.here.body_count.is_some() && !bodies_new);
         let green = jump::green_giants(self.here.green_giants());
         let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
-        HereLine { geo_new, genera, star_discovered, bodies_new, bodies_done, green, pois, ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete)) }
+        HereLine { geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete)) }
     }
 
     fn exo_target_line(&self, target: &str) -> Option<(String, Role)> {

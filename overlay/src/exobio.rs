@@ -74,6 +74,7 @@ pub struct Here {
     pub body_count: Option<i64>,
     pub complete: bool,
     pub star_discovered: Option<bool>,
+    pub first: bool,
     pub scanned: BTreeSet<i64>,
     pub mapped: BTreeSet<i64>,
     pub green: BTreeSet<i64>,
@@ -132,7 +133,7 @@ impl Here {
                 if id(e, "SystemAddress") != self.address || self.address.is_none() {
                     return false;
                 }
-                let mut changed = id(e, "BodyID").is_some_and(|b| self.scanned.insert(b));
+                let mut changed = id(e, "BodyID").is_some_and(|b| self.scanned.insert(b)) | self.note_first(e);
                 let arrival = e.get("DistanceFromArrivalLS").and_then(Value::as_f64).is_some_and(|d| d < 1e-3);
                 if !arrival {
                     return changed;
@@ -146,6 +147,7 @@ impl Here {
             }
             "Scan" if text(e, "PlanetClass").is_some() => {
                 let fresh = id(e, "SystemAddress") == self.address && id(e, "BodyID").is_some_and(|b| self.scanned.insert(b));
+                let fresh = self.note_first(e) | fresh;
                 let Some(body) = self.body(e, "BodyID") else { return false };
                 let before = body.clone();
                 body.cls = text(e, "PlanetClass").map(String::from);
@@ -272,6 +274,13 @@ impl Here {
 
     pub fn scanned_with_atmosphere(&self) -> Vec<&str> {
         self.bodies.values().filter(|b| b.atmo.as_deref().is_some_and(|a| !a.is_empty())).filter_map(|b| b.cls.as_deref()).collect()
+    }
+
+    fn note_first(&mut self, e: &Value) -> bool {
+        let first = self.address.is_some() && id(e, "SystemAddress") == self.address && e.get("WasDiscovered").and_then(Value::as_bool) == Some(false);
+        let changed = first && !self.first;
+        self.first |= first;
+        changed
     }
 
     pub fn bodies_unscanned(&self, known: &BTreeSet<i64>) -> bool {
@@ -675,6 +684,18 @@ mod tests {
     }
 
     #[test]
+    fn a_body_scanned_before_anyone_sold_it_marks_the_system_a_first() {
+        let mut h = Here::at(7, "X");
+        assert!(h.fold(&ev(r#"{"event":"Scan","BodyName":"X","BodyID":0,"SystemAddress":7,"StarType":"K","DistanceFromArrivalLS":0.0,"WasDiscovered":true}"#)));
+        assert!(h.fold(&ev(r#"{"event":"Scan","BodyName":"X 1","BodyID":1,"SystemAddress":7,"PlanetClass":"Icy body","WasDiscovered":true}"#)));
+        assert!(!h.first);
+        assert!(!h.fold(&ev(r#"{"event":"Scan","BodyName":"Y 1","BodyID":2,"SystemAddress":8,"PlanetClass":"Icy body","WasDiscovered":false}"#)));
+        assert!(!h.first);
+        assert!(h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":2,"SystemAddress":7,"PlanetClass":"Icy body","WasDiscovered":false}"#)));
+        assert!(h.first);
+    }
+
+    #[test]
     fn the_arrival_star_says_if_it_was_discovered_and_any_unseen_body_keeps_the_count_new() {
         let mut h = Here::at(7, "X");
         assert_eq!(h.star_discovered, None);
@@ -686,6 +707,7 @@ mod tests {
         assert!(h.bodies_unscanned(&spansh));
         assert!(h.fold(&ev(r#"{"event":"Scan","BodyName":"X B","BodyID":2,"SystemAddress":7,"StarType":"M","DistanceFromArrivalLS":900.0,"WasDiscovered":false}"#)));
         assert_eq!(h.star_discovered, Some(true));
+        assert!(h.first);
         assert!(!h.bodies_unscanned(&spansh));
         assert!(h.bodies_unscanned(&BTreeSet::new()));
         assert!(h.fold(&ev(r#"{"event":"FSSAllBodiesFound","SystemAddress":7}"#)));
