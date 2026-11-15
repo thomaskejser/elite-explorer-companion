@@ -918,7 +918,7 @@ impl Overlay {
     fn here_parts(l: &HereLine) -> Vec<HerePart> {
         let mut parts = Vec::new();
         if !l.bodies.is_empty() || l.star_discovered.is_some() {
-            parts.push(HerePart::System(l.star_discovered.map(|d| if d { Role::Dim.rgb() } else { Role::Fg.rgb() })));
+            parts.push(HerePart::System(system_rgb(l)));
         }
         if !l.bodies.is_empty() {
             parts.push(HerePart::Tinted(l.bodies.clone(), exobio::geo_rgb(l.bodies_new)));
@@ -1797,6 +1797,16 @@ fn segment(dc: HDC, a: POINT, b: POINT, c: Rgb) {
     }
 }
 
+fn system_rgb(l: &HereLine) -> Option<Rgb> {
+    if l.bodies_done {
+        Some(Role::Dim.rgb())
+    } else if l.star_discovered == Some(false) {
+        Some(Role::Fg.rgb())
+    } else {
+        None
+    }
+}
+
 fn hop_colour(leg: &jump::Leg) -> Rgb {
     match (leg.flown, leg.boosted) {
         (true, true) => JUMP_TEAL_DIM,
@@ -1936,6 +1946,16 @@ mod tests {
     use super::*;
 
     const BOX: MiniBox = MiniBox { side: 100, gx: 50, gy: 50, w: 400, h: 400, edge: 33 };
+
+    #[test]
+    fn the_system_icon_greys_once_every_body_is_found() {
+        let line = |star_discovered, bodies_done| HereLine { star_discovered, bodies_done, ..HereLine::default() };
+        assert_eq!(system_rgb(&line(Some(false), false)), Some(Role::Fg.rgb()));
+        assert_eq!(system_rgb(&line(Some(true), false)), None);
+        assert_eq!(system_rgb(&line(None, false)), None);
+        assert_eq!(system_rgb(&line(Some(false), true)), Some(Role::Dim.rgb()));
+        assert_eq!(system_rgb(&line(Some(true), true)), Some(Role::Dim.rgb()));
+    }
 
     #[test]
     fn the_hyperspace_arrow_glows_up_and_down_once_a_period() {

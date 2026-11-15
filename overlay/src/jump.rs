@@ -309,6 +309,7 @@ pub struct HereLine {
     pub genera: Vec<(String, String, bool)>,
     pub star_discovered: Option<bool>,
     pub bodies_new: bool,
+    pub bodies_done: bool,
     pub worlds: Vec<(Family, String, bool)>,
     pub green: Option<String>,
     pub pois: Option<String>,
