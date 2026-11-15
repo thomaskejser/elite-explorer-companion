@@ -174,7 +174,7 @@ macro_rules! scene {
             marks: $s.fss_prediction.as_ref().filter(|p| p.address == $s.here.address).map(|p| (p.bar, p.marks.as_slice(), p.tips.as_slice())),
             sectors: &$s.rows[SECT],
             density: $s.mini_density.as_ref(),
-            route: jump::map_route(&$s.route_hops, $s.system.as_deref(), $s.jump_range),
+            route: jump::map_route(&$s.route_hops, $s.system.as_deref(), $s.loadout.as_ref().and_then(ship::unboosted_ceiling)),
             lit: $s.tables[SECT].selected.and_then(|i| $s.rows[SECT].get(i)).and_then(|r| r.cube),
             dots: &$s.mini_confirmed,
             carriers: &$s.mini_carriers,
@@ -2472,7 +2472,7 @@ impl App {
                 self.infos.insert(target.clone(), None);
                 self.lookup.ask(&target, id64);
             }
-            let mut p = jump::build(&self.route_hops, &target, class.as_deref(), self.jump_range);
+            let mut p = jump::build(&self.route_hops, &target, class.as_deref(), self.loadout.as_ref().and_then(ship::unboosted_ceiling));
             let info = self.infos.get(&target).and_then(Option::as_ref);
             p.star = jump::star_text(p.class.as_deref(), &target, info);
             p.counts = jump::counts_line(info);

@@ -131,6 +131,10 @@ pub fn jump_range(loadout: &Value) -> Option<f64> {
     Some(optmass / mass * (maxfuel.min(fuel) / fuelmul).powf(1.0 / fuelpower) + boost)
 }
 
+pub fn unboosted_ceiling(loadout: &Value) -> Option<f64> {
+    loadout.get("MaxJumpRange").and_then(Value::as_f64).filter(|r| *r > 0.0).or_else(|| jump_range(loadout))
+}
+
 pub fn summary(loadout: &Value) -> Option<String> {
     let laden = jump_range(loadout)?;
     let boost = neutron_boost(Some(loadout));

@@ -179,7 +179,7 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
   Each pick takes ~40 ms, so the chain is worked out only when the carrier view is re-read (a carrier event or a new destination), not on every redraw.
   It does not follow a jump scheduled in game to anywhere else; with no destination set there is no line.
 - The plotted route (`NavRoute.json`, the hops *Next jump* reads) is drawn over it by `jump::map_route()`: a dot at every stop with known coordinates, joined by lines.
-  The next leg is `JUMP_CYAN`, a leg longer than the unboosted range is `JUMP_TEAL`, any other leg `JUMP_ORANGE`; legs already flown, and the stops they leave, take the dim `JUMP_DIM` / `JUMP_TEAL_DIM`.
+  The next leg is `JUMP_CYAN`, a leg longer than the ship's unboosted ceiling (`ship::unboosted_ceiling`) is `JUMP_TEAL`, any other leg `JUMP_ORANGE`; legs already flown, and the stops they leave, take the dim `JUMP_DIM` / `JUMP_TEAL_DIM`.
   The ship's place on the route is its current system; when that is not on the route, the first leg is the next.
   It is projected on the galactic plane, ignoring y, from the block's corner `sql/minimap_density.sql` returns (one row even where nothing is known), and clipped to the pane.
 - Two icons are drawn last, over the dots, both routes and the sector names, with the same projection and clipped to the pane; a position that is unknown or falls outside the pane draws nothing.
@@ -293,7 +293,8 @@ The right side of the top pane, modelled on SrvSurvey's `PlotJumpInfo`; its logi
   - The three stars share one column: `ROUTE_GAP_CHARS` (2) characters past the widest of the names shown, measured in the row font with GDI, the next system's counting its carrier icon (`jump::star_column`), so a name one digit longer than another does not shift its star.
   - Between them each hop is a tick, unnamed: 2 px tall (`ROUTE_TICK_H`), 19 px across for a scoopable star (`KGBFOAM`, `ROUTE_TICK`) and 13 px for any other (`ROUTE_TICK_SHORT`).
   - Every hop tick ahead of the next system is its star's colour, the star column's colour (`jump::target_rgb`), so the line reads as the stars ahead; the ship's tick, the arrow and the next system's tick are light grey, and the legs between ticks keep their own colours.
-  - Every hop after the next one is orange, or teal where it is longer than the ship's unboosted range (`ship::jump_range`): a neutron or injection boost.
+  - Every hop after the next one is orange, or teal where it is longer than the ship's unboosted ceiling (`ship::unboosted_ceiling`, `Loadout.MaxJumpRange`): a neutron or injection boost.
+    The ceiling is the on-fumes range, not the full-tank one: the game plots with the fuel aboard, so a part-empty tank plots plain jumps longer than the full-tank range, and those must not read as boosted.
     The leg to the next system is `ROUTE_NEXT` whatever its length, the colour of the system it points at.
   - The next system sits a fixed row below the system line, so the first hop is not to scale.
     From the next system on, the line is scaled by distance, so a neutron jump reads as long as it is.
@@ -1348,7 +1349,7 @@ range = optmass/(unladen + fuel + reserve)
 - Checked with zero free parameters against 1,192 unboosted jumps on one loadout: 24 breaches of the predicted ceiling, worst +0.063 ly (0.08%); the largest fuel burn on record was 6.80 t against the table's `maxfuel` of 6.8.
   Selecting those jumps needs a hash of the full module list (slot, item, blueprint, experimental, every modifier); `ShipID` plus `UnladenMass` is not enough, as ShipIDs are reused.
 - `Loadout.UnladenMass` is used, not a reconstruction from module masses: coriolis-data lacks modules such as `int_fighterbaymk2_size5_class1_free`, an unknown module counts zero, and the result comes out 10 t light, always optimistic.
-- `Loadout.MaxJumpRange` is not used: it is the on-fumes ceiling (unladen plus one jump of fuel), reproduced by the formula at `unladen + maxfuel` as 82.615, against a real full-tank 75.3, a 10% overstatement.
+- `Loadout.MaxJumpRange` is not the planning range: it is the on-fumes ceiling (unladen plus one jump of fuel), reproduced by the formula at `unladen + maxfuel` as 82.615, against a real full-tank 75.3, a 10% overstatement; it is only the ceiling past which a route leg must be boosted.
 - A full tank is the range used: the heaviest fuelled state, so every leg stays flyable as the tank drains.
 
 ### The neutron multiplier belongs to the hull
