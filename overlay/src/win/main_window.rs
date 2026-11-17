@@ -1585,7 +1585,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         },
                         None => LRESULT(0),
                     },
-                    Err(_) => LRESULT(0),
+                    Err(_) => {
+                        if header.code == NM_CUSTOMDRAW {
+                            unsafe {
+                                let _ = InvalidateRect(Some(header.hwndFrom), None, true);
+                            }
+                        }
+                        LRESULT(0)
+                    }
                 });
             }
             if header.code == TCN_SELCHANGE {
