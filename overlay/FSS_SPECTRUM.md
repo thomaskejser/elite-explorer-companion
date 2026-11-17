@@ -61,6 +61,7 @@ The `calibrate-fss` skill runs the whole procedure.
   - The capture just before the last body of a class is resolved votes that class's slots twice, when nothing else unresolved lies within 0.02 and the next capture shows the wave gone.
   - A class owns a slot with at least 35% of its votes.
 - `--fill` writes `overlay/src/slots.rs` as it stands plus the learned owner of each slot it leaves unowned; `--write` writes the whole learned table in its place.
+- `--system` learns from one system only, the most recently captured unless an address follows it; with `--fill` it gives the slots that system lit and the table leaves unowned to that system's bodies, without refitting the rest.
   Rebuild the overlay to use either.
 - `python scripts/fss_wavelets.py` rebuilds the single-body template and its shape statistics.
 - `python scripts/fss_bands.py` summarises where each class's icons land, from `tuned.csv`.

@@ -36,6 +36,7 @@ cd overlay && cargo test --release -j 8
 ```
 
 - It prints each filled slot, or `no unowned slot was learned`.
+- To place a new spike from the system just flown, without fitting every saved system again, run `python scripts/fss_slots.py --system --fill`.
 - Write the whole relearned table (`--write` in place of `--fill`) only when the commander asks for a relearn, and only if right did not fall and false and missed did not rise, unless new classes gained slots.
 - `git diff overlay/src/slots.rs` shows what changed; report the new and lost slots.
 - Every test must pass.

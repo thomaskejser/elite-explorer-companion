@@ -171,6 +171,7 @@ def main():
     parser.add_argument("--write", action="store_true", help=f"write the table the overlay compiles in, {TABLE.relative_to(w.ROOT)}")
     parser.add_argument("--fill", action="store_true", help=f"write {TABLE.relative_to(w.ROOT)} as it stands plus the learned owners of the slots it leaves unowned")
     parser.add_argument("--score", action="store_true", help="score the table against the journal, leaving each system out of the table it is scored with")
+    parser.add_argument("--system", nargs="?", const="latest", help="learn from one system only, by its address, or the most recently captured system when no address is given")
     args = parser.parse_args()
     if args.write and args.fill:
         parser.error("--write and --fill are exclusive")
@@ -181,6 +182,11 @@ def main():
         address = p.name.split("-")[1]
         if address in bodies:
             systems[address].append(p)
+    if args.system:
+        address = max(systems, key=lambda k: systems[k][-1].name[:16]) if args.system == "latest" else args.system
+        if address not in systems:
+            parser.error(f"no captures with journal bodies for system {address}")
+        systems = {address: systems[address]}
     geometry = w.bars([p for ps in systems.values() for p in ps])
     per_system, openings, lone = {}, {}, 0
     with tempfile.TemporaryDirectory() as tmp:
