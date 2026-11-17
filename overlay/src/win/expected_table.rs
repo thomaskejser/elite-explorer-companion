@@ -439,6 +439,16 @@ impl ExpectedTable {
         self.fill();
     }
 
+    pub fn set_name_heading(&mut self, heading: &str) {
+        if self.columns[0].heading == heading {
+            return;
+        }
+        self.columns[0].heading = heading.to_string();
+        let mut text = wide(heading);
+        let column = LVCOLUMNW { mask: LVCF_TEXT, pszText: PWSTR(text.as_mut_ptr()), ..Default::default() };
+        send(self.list, LVM_SETCOLUMNW, 0, &column as *const LVCOLUMNW as isize);
+    }
+
     pub fn set_kind(&mut self, kind: usize) {
         self.columns[1] = expected_column(kind);
         self.columns[2] = confirmed_column(kind);

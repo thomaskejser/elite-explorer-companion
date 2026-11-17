@@ -1053,6 +1053,8 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
 - The grid is read once at startup; the per-pixel region, density, border and sector-column lookups are cached per window size and level, so hovering and changing the kind only re-shade.
 - The map fills its whole area with the galaxy texture at the current zoom; what is zoomed to is fitted to the area below **Zoom out**, left-aligned at the galaxy level and centred below it.
   The list sits in a panel on its right, with no caption: the dropdown already names the kind and the summary row the region.
+- Until a region is picked, the list holds the whole galaxy: one row per region, headed `Region`, from the region totals the map is shaded by, ending in a `Galaxy total` summary row (`MainWindow::show_galaxy()`).
+  A click on a region row only marks it; a double-click zooms to that region.
 - Clicking a region asks `sql/sector_expected.sql` for its top sectors by expected count of the chosen kind.
 - The list holds at most the top 20 sectors and ends in a summary row, as the HUD sector table ends in its `REGION` row: the region's bare name and its total for the kind.
   The list is exactly as tall as its rows, never scrolls, and is as wide as the panel; **Carrier Route** sits under it at the right; and the colour legend at the panel's bottom, captioned `Expected <kind> per region` or `per square`, centred over its bar, in the dialog font.

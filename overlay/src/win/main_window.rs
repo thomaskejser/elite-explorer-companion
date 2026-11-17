@@ -84,6 +84,9 @@ const SQUARE_TOTAL: &str = "Square total";
 const MAP_BAND: i32 = 34;
 const SECTOR_WIDTH: i32 = 360;
 const NO_SECTORS: &str = "<none>";
+const SECTOR_HEADING: &str = "Sector";
+const REGION_HEADING: &str = "Region";
+const GALAXY_TOTAL: &str = "Galaxy total";
 const SECTOR_ZERO: f64 = 0.05;
 const COMBO_WIDTH: i32 = 220;
 const COMBO_DROP: i32 = 220;
@@ -169,7 +172,12 @@ fn push_ask(ask: UiAsk) {
 }
 
 pub fn show_map_regions(rows: Vec<RegionExpected>) {
-    with_main(|m| m.map.show_regions(&rows));
+    with_main(|m| {
+        m.map.show_regions(&rows);
+        if m.galaxy_level() {
+            m.show_galaxy();
+        }
+    });
 }
 
 pub fn show_region_sectors(region_id: i64, rows: Vec<RegionExpected>, galaxy: [f64; KINDS.len()]) {
@@ -192,6 +200,7 @@ pub fn show_sectors(mut rows: Vec<RegionExpected>) {
         let kind = m.map.kind();
         rows.retain(|r| r.p[kind] >= SECTOR_ZERO);
         let total = m.map.selected_total();
+        m.sectors.set_name_heading(SECTOR_HEADING);
         m.sectors.show_with_total(rows, total);
         m.sectors.sort_by_kind(m.map.kind());
         m.fit_tables();
@@ -599,7 +608,7 @@ impl MainWindow {
                     | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | ES_NOHIDESEL) as u32),
             )?;
             send(edit, EM_SETLIMITTEXT, 0x7FFF_FFFE, 0);
-            let mut sectors = ExpectedTable::create(hwnd, instance.into(), "Sector", 0, 1)?;
+            let mut sectors = ExpectedTable::create(hwnd, instance.into(), SECTOR_HEADING, 0, 1)?;
             sectors.set_empty_label(NO_SECTORS);
             let map = MapView::create(hwnd, instance.into())?;
             let sector_systems = SectorSystemsTable::create(hwnd, instance.into())?;
@@ -1067,6 +1076,22 @@ impl MainWindow {
         self.show_map_level();
     }
 
+    fn galaxy_level(&self) -> bool {
+        self.map.zoomed_region().is_none() && self.map.selected_region().is_none() && !self.square
+    }
+
+    fn show_galaxy(&mut self) {
+        let rows = self.map.region_rows();
+        if rows.is_empty() {
+            return;
+        }
+        let total = summed(GALAXY_TOTAL, &rows);
+        self.sectors.set_name_heading(REGION_HEADING);
+        self.sectors.show_with_total(rows, Some(total));
+        self.sectors.sort_by_kind(self.map.kind());
+        self.fit_tables();
+    }
+
     fn show_square(&mut self, rows: Vec<RegionExpected>) {
         let total = summed(SQUARE_TOTAL, &rows);
         self.square = true;
@@ -1483,9 +1508,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             if header.code == NM_DBLCLK {
                 with_main(|m| {
                     if m.sectors.list == header.hwndFrom
-                        && let Some(sector) = m.sectors.activated(lparam)
+                        && let Some(name) = m.sectors.activated(lparam)
                     {
-                        m.ask_sector_view(sector, true);
+                        match m.galaxy_level().then(|| m.map.region_named(&name)) {
+                            Some(Some(region_id)) => m.zoom_to(region_id),
+                            Some(None) => {}
+                            None => m.ask_sector_view(name, true),
+                        }
                     }
                 });
                 return LRESULT(0);
@@ -1517,6 +1546,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             m.sector_systems.custom_draw(lparam)
                         }
                         Some(m) if m.sector_systems.list == header.hwndFrom => m.sector_systems.select(lparam),
+                        Some(m) if m.sectors.list == header.hwndFrom && header.code != NM_CUSTOMDRAW && m.galaxy_level() => m.sectors.refuse_selection(lparam),
                         Some(m) if m.sectors.list == header.hwndFrom && header.code != NM_CUSTOMDRAW => {
                             if let Some(sector) = m.sectors.pick(lparam) {
                                 let kind = &KINDS[m.map.kind()];

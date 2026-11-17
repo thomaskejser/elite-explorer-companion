@@ -73,6 +73,10 @@ struct Region {
     centre: (f64, f64),
 }
 
+fn region_row(id: i64, r: &Region) -> RegionExpected {
+    RegionExpected { region: r.name.clone(), id: Some(id), systems: r.systems, known: r.known, p: r.p, conf: r.conf, sectors: r.sectors }
+}
+
 struct Zoom {
     region: u8,
     columns: Vec<(i64, i64)>,
@@ -407,8 +411,15 @@ impl MapView {
 
     pub fn selected_total(&self) -> Option<RegionExpected> {
         let id = self.selected?;
-        let r = self.regions[id as usize].as_ref()?;
-        Some(RegionExpected { region: r.name.clone(), id: Some(id as i64), systems: r.systems, known: r.known, p: r.p, conf: r.conf, sectors: r.sectors })
+        self.regions[id as usize].as_ref().map(|r| region_row(id as i64, r))
+    }
+
+    pub fn region_rows(&self) -> Vec<RegionExpected> {
+        self.regions.iter().enumerate().filter_map(|(id, r)| r.as_ref().filter(|r| !r.name.is_empty()).map(|r| region_row(id as i64, r))).collect()
+    }
+
+    pub fn region_named(&self, name: &str) -> Option<i64> {
+        self.regions.iter().position(|r| r.as_ref().is_some_and(|r| r.name == name)).map(|id| id as i64)
     }
 
     pub fn region_at_cells(&self, u: f64, v: f64) -> Option<i64> {
