@@ -1063,7 +1063,8 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
   It holds the five nearest confirmed finds of the chosen kind, headed `Confirmed <kind>`, each with its distance from the ship in `LY` (`sql/confirmed_kind.sql`, over the same finds as the HUD's Nearest: not visited and scanned by nobody), and a `Total` row counting every such find of the kind in the list's scope, not only the five shown.
   - The scope follows the zoom: the whole galaxy at the galaxy level, the zoomed region at the region level, and the picked sector at the sectors level.
   - A region holds the finds whose `sector` is filed under it (`sector.region_id`), as `Conf` counts them, so a find in a boundary column filed under a neighbour is that neighbour's.
-  - It is asked when the tab opens, when the kind or the scope changes (`MainWindow::check_confirmed()`, after every map click and level change) and on every jump, and it is not clickable.
+  - It is asked when the tab opens, when the kind or the scope changes (`MainWindow::check_confirmed()`, after every map click and level change) and on every jump.
+  - Clicking a system's row copies its name to the clipboard; the `Total` row copies nothing.
 - Both lists fill the panel's width: the first column takes the width the others leave, and the last runs to the border (`expected_table::stretch_first_column`).
   The region level's systems list is the same height, with the legend in the same place.
 - The list shows the sector, its expected count of the chosen kind, to one decimal, and `Conf`, its confirmed finds of the kind not yet visited; both headings follow the dropdown (`win/expected_table.rs`).

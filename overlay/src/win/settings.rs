@@ -162,6 +162,10 @@ impl ReadOnlyTable {
         highlight_selection(self.list, &self.highlight, lparam);
         LRESULT(1)
     }
+
+    pub fn picked(&self, lparam: LPARAM) -> Option<usize> {
+        highlight_selection(self.list, &self.highlight, lparam)
+    }
 }
 
 fn percent(v: f64) -> String {

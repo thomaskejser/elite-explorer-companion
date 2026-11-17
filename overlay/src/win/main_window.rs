@@ -258,6 +258,7 @@ pub fn show_confirmed_kind(rows: Vec<Row>) {
         cells.len() - 1
     });
     with_main(|m| {
+        m.confirmed_systems = rows.iter().map(|r| r.system.clone().unwrap_or_default()).collect();
         m.confirmed.show_with_total(&cells, total_at);
         m.fit_tables();
     });
@@ -506,6 +507,7 @@ pub struct MainWindow {
     outcomes: ReadOnlyTable,
     confirmed: ReadOnlyTable,
     confirmed_scope: RefCell<Option<ConfirmedScope>>,
+    confirmed_systems: Vec<String>,
     combo: HWND,
     catalogued: HWND,
     keep_captures: Option<HWND>,
@@ -787,6 +789,7 @@ impl MainWindow {
                 outcomes,
                 confirmed,
                 confirmed_scope: RefCell::new(None),
+                confirmed_systems: Vec::new(),
                 combo,
                 catalogued,
                 keep_captures,
@@ -1567,7 +1570,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         Some(m) if m.confirmed.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
                             m.confirmed.custom_draw(lparam)
                         }
-                        Some(m) if m.confirmed.list == header.hwndFrom => m.confirmed.refuse_selection(lparam),
+                        Some(m) if m.confirmed.list == header.hwndFrom => {
+                            if let Some(system) = m.confirmed.picked(lparam).and_then(|i| m.confirmed_systems.get(i)).filter(|s| !s.is_empty())
+                                && crate::win::clipboard::copy(system)
+                            {
+                                crate::say!("copied {system} to the clipboard");
+                            }
+                            LRESULT(1)
+                        }
                         Some(m) => match m.table(header.hwndFrom) {
                             Some(t) if header.code == NM_CUSTOMDRAW => t.custom_draw(lparam),
                             Some(t) => t.refuse_selection(lparam),
