@@ -2669,13 +2669,14 @@ impl App {
         };
         let predicted = self.prediction().map_or(&[][..], |p| p.notable.as_slice());
         let geo_new = self.system_map.bodies.iter().any(|b| b.geo_new == Some(true));
+        let bio_new = self.system_map.bodies.iter().any(|b| b.genera.iter().any(|g| g.new));
         let genera = exobio::revealed_genera(&self.system_map);
         let star_discovered = self.here.star_discovered;
         let bodies_new = self.here.bodies_unscanned(&known.body_ids);
         let bodies_done = self.here.complete || (self.here.body_count.is_some() && !bodies_new);
         let green = jump::green_giants(self.here.green_giants());
         let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
-        HereLine { geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete)) }
+        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete)) }
     }
 
     fn exo_target_line(&self, target: &str) -> Option<(String, Role)> {

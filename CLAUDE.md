@@ -156,6 +156,7 @@ python etl/system_predicted/refresh.py --refresh-value        # after any system
 python etl/exobio_species/refresh.py                          # species values, from input/exobio_species.parquet
 python etl/exobio_odds/refresh.py                             # after any Spansh body or Canonn codex stage
 python etl/exobio_genus_odds/refresh.py                       # after exobio_odds: each genus's chance and value per cell
+python etl/exobio_variant_odds/refresh.py                     # after exobio_odds: each colour variant's share per cell
 python etl/system_exobio/refresh.py                           # after exobio_odds: systems with unlogged biology
 python etl/system_green_giant/refresh.py                      # after any Spansh body stage: gas giants the model calls green
 python etl/system_phenomenon/refresh.py

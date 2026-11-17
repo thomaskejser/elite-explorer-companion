@@ -1,8 +1,11 @@
 WITH b AS (
-  SELECT unnest(from_json(?, '[{"body":"VARCHAR","cls":"VARCHAR","atmo":"VARCHAR","temp":"DOUBLE","ls":"DOUBLE","landable":"BOOLEAN","volcanism":"VARCHAR","known":"BOOLEAN","bio":"INTEGER","geo":"INTEGER","genera":["VARCHAR"],"logged":"INTEGER","logged_genera":["VARCHAR"],"footfalled":"BOOLEAN"}]'), recursive := true)
+  SELECT unnest(from_json(?, '[{"body":"VARCHAR","cls":"VARCHAR","atmo":"VARCHAR","temp":"DOUBLE","ls":"DOUBLE","landable":"BOOLEAN","volcanism":"VARCHAR","known":"BOOLEAN","bio":"INTEGER","geo":"INTEGER","genera":["VARCHAR"],"logged":"INTEGER","logged_genera":["VARCHAR"],"footfalled":"BOOLEAN","parent_star":"VARCHAR","variants":["VARCHAR"]}]'), recursive := true)
 ),
 logged AS (
   SELECT unnest(from_json(?, '["VARCHAR"]')) AS codex
+),
+arrival AS (
+  SELECT CAST(? AS VARCHAR) AS star
 ),
 keyed AS (
   SELECT b.*,
@@ -13,7 +16,8 @@ keyed AS (
                   ELSE cls END AS body_type,
          CAST(least(greatest(floor(temp / 20) * 20, 100), 440) AS INTEGER) AS temp_band,
          bio = 0 AND NOT coalesce(known, false) AND landable IS NOT FALSE AS unknown_bio,
-         CASE WHEN footfalled = false AND landable IS NOT FALSE THEN {{FIRST_FOOTFALL_BONUS}} ELSE 1 END AS bonus
+         CASE WHEN footfalled = false AND landable IS NOT FALSE THEN {{FIRST_FOOTFALL_BONUS}} ELSE 1 END AS bonus,
+         coalesce(parent_star, (SELECT star FROM arrival)) AS colour_star
   FROM b
 ),
 odds AS (
@@ -22,7 +26,7 @@ odds AS (
   JOIN {{MODEL}}.exobio_odds o
     ON lower(replace(replace(o.atmosphere, '-', ' '), 'Sulphur', 'Sulfur')) || ' atmosphere' = lower(k.atmo)
    AND o.body_type = k.body_type AND o.temp_band = k.temp_band
-   AND o.star IN (?, '*')
+   AND o.star IN ((SELECT star FROM arrival), '*')
 ),
 cell AS (
   SELECT body,
@@ -62,6 +66,37 @@ codexed_genus AS (
   JOIN logged l
     ON starts_with(l.codex || '_', regexp_replace(lower(s.species_key), '^\$|_name;$', '', 'g') || '_')
 ),
+colour_cell AS (
+  SELECT k.body, o.star
+  FROM keyed k
+  JOIN {{MODEL}}.exobio_odds o
+    ON lower(replace(replace(o.atmosphere, '-', ' '), 'Sulphur', 'Sulfur')) || ' atmosphere' = lower(k.atmo)
+   AND o.body_type = k.body_type AND o.temp_band = k.temp_band
+   AND o.star IN (k.colour_star, (SELECT star FROM arrival), '*')
+  QUALIFY row_number() OVER (PARTITION BY k.body
+                             ORDER BY CASE WHEN o.star = k.colour_star AND o.codexed_bodies >= {{EXOBIO_MIN_CODEXED}} THEN 0
+                                           WHEN o.star <> '*' AND o.codexed_bodies >= {{EXOBIO_MIN_CODEXED}} THEN 1
+                                           WHEN o.star = '*' THEN 2
+                                           ELSE 3 END) = 1
+),
+variant_new AS (
+  SELECT c.body, v.genus,
+         coalesce(sum(v.share) FILTER (WHERE v.variant NOT IN (SELECT codex FROM logged)), 0) / sum(v.share) AS p_new
+  FROM colour_cell c
+  JOIN keyed k USING (body)
+  JOIN {{MODEL}}.exobio_variant_odds v
+    ON lower(replace(replace(v.atmosphere, '-', ' '), 'Sulphur', 'Sulfur')) || ' atmosphere' = lower(k.atmo)
+   AND v.body_type = k.body_type AND v.temp_band = k.temp_band AND v.star = c.star
+  GROUP BY c.body, v.genus
+),
+seen_variant AS (
+  SELECT k.body, s.genus, bool_or(l.codex IS NULL) AS new
+  FROM (SELECT body, unnest(variants) AS variant FROM keyed) k
+  JOIN {{MODEL}}.exobio_species s
+    ON starts_with(k.variant || '_', regexp_replace(lower(s.species_key), '^\$|_name;$', '', 'g') || '_')
+  LEFT JOIN logged l ON l.codex = k.variant
+  GROUP BY k.body, s.genus
+),
 done_genus AS (
   SELECT k.body, n.genus
   FROM (SELECT body, unnest(logged_genera) AS name FROM keyed) k
@@ -92,11 +127,13 @@ remaining AS (
 genera AS (
   SELECT body,
          string_agg(genus || '|' || coalesce(CAST(round(chance, 3) AS VARCHAR), '') || '|' || coalesce(CAST(CAST(cr AS BIGINT) AS VARCHAR), '')
-                    || '|' || CASE WHEN chance IS NULL AND genus NOT IN (SELECT genus FROM codexed_genus) THEN 'new' ELSE '' END,
+                    || '|' || CASE WHEN coalesce(sv.new, vn.p_new >= {{VARIANT_NEW_SHARE}}, genus NOT IN (SELECT genus FROM codexed_genus)) THEN 'new' ELSE '' END,
                     ';' ORDER BY chance DESC NULLS FIRST, cr DESC, genus) AS genera,
          sum(cr) FILTER (WHERE chance IS NULL) AS confirmed_cr,
          count(*) AS shown
   FROM remaining
+  LEFT JOIN seen_variant sv USING (body, genus)
+  LEFT JOIN variant_new vn USING (body, genus)
   GROUP BY body
 ),
 geology AS (

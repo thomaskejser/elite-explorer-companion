@@ -14,6 +14,8 @@ const GEO: &str = "$SAA_SignalType_Geological;";
 pub const NEARBY_ROWS: i64 = 8;
 pub const SAMPLES: u8 = 3;
 const SITE_M: f64 = 3000.0;
+const BROWN_DWARF_T: &str = "T";
+const BROWN_DWARF_Y: &str = "Y";
 const WORLD_CLASSES: [&str; 3] = ["Earthlike body", "Water world", "Ammonia world"];
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -37,6 +39,8 @@ pub struct Body {
     pub radius: Option<f64>,
     pub footfalled: Option<bool>,
     pub green_predicted: bool,
+    pub parents: Vec<i64>,
+    pub variants: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +82,7 @@ pub struct Here {
     pub scanned: BTreeSet<i64>,
     pub mapped: BTreeSet<i64>,
     pub green: BTreeSet<i64>,
+    pub stars: BTreeMap<i64, String>,
     pub sampling: Option<Sampling>,
     green_codex: Option<String>,
     last_giant: Option<(String, i64)>,
@@ -134,6 +139,9 @@ impl Here {
                     return false;
                 }
                 let mut changed = id(e, "BodyID").is_some_and(|b| self.scanned.insert(b)) | self.note_first(e);
+                if let (Some(b), Some(t)) = (id(e, "BodyID"), text(e, "StarType")) {
+                    changed |= self.stars.insert(b, t.to_string()).as_deref() != Some(t);
+                }
                 let arrival = e.get("DistanceFromArrivalLS").and_then(Value::as_f64).is_some_and(|d| d < 1e-3);
                 if !arrival {
                     return changed;
@@ -159,6 +167,11 @@ impl Here {
                 body.radius = e.get("Radius").and_then(Value::as_f64);
                 body.known = true;
                 body.footfalled = e.get("WasFootfalled").and_then(Value::as_bool);
+                body.parents = e
+                    .get("Parents")
+                    .and_then(Value::as_array)
+                    .map(|p| p.iter().filter_map(|p| id(p, "Star")).collect())
+                    .unwrap_or_default();
                 let num = |k: &str| e.get(k).and_then(Value::as_f64);
                 let giant = body.cls.as_deref().is_some_and(is_giant);
                 body.green_predicted = match (giant, body.cls.as_deref(), body.temp, num("MassEM"), num("Radius")) {
@@ -248,6 +261,7 @@ impl Here {
                 if let (Some(g), Some(s)) = (&genus, species) {
                     body.species.insert(g.clone(), s);
                 }
+                body.variants.extend(text(e, "Variant").map(codex_key));
                 if scan == "Analyse" {
                     body.logged_genera.extend(genus.clone());
                     body.logged.extend(key.clone());
@@ -335,6 +349,16 @@ impl Here {
         changed
     }
 
+    pub fn colour_star(&self, body: &Body) -> Option<&str> {
+        for star in &body.parents {
+            match self.stars.get(star).map(String::as_str) {
+                Some(BROWN_DWARF_T | BROWN_DWARF_Y) => continue,
+                found => return found,
+            }
+        }
+        None
+    }
+
     pub fn json(&self) -> String {
         let prefix = self.system.as_deref().map(|s| format!("{s} ")).unwrap_or_default();
         let bodies: Vec<Value> = self
@@ -357,6 +381,8 @@ impl Here {
                     "logged": b.logged.len(),
                     "logged_genera": b.logged_genera,
                     "footfalled": b.footfalled,
+                    "parent_star": self.colour_star(b),
+                    "variants": b.variants,
                 })
             })
             .collect();
@@ -683,6 +709,34 @@ mod tests {
 
     fn ev(s: &str) -> Value {
         serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn the_colour_star_is_the_nearest_parent_star_that_is_not_a_brown_dwarf() {
+        let mut h = Here::at(7, "X");
+        let star = |id: i64, t: &str| ev(&format!(r#"{{"event":"Scan","BodyName":"X {id}","BodyID":{id},"SystemAddress":7,"StarType":"{t}","DistanceFromArrivalLS":{}}}"#, if id == 0 { "0.0" } else { "900.0" }));
+        let planet = |id: i64, parents: &str| ev(&format!(r#"{{"event":"Scan","BodyName":"X {id} a","BodyID":{id},"SystemAddress":7,"PlanetClass":"Rocky body","Parents":{parents}}}"#));
+        for (id, t) in [(0, "G"), (2, "Y"), (3, "M")] {
+            h.fold(&star(id, t));
+        }
+        h.fold(&planet(10, r#"[{"Star":2},{"Star":0}]"#));
+        h.fold(&planet(11, r#"[{"Planet":12},{"Star":3},{"Null":1}]"#));
+        h.fold(&planet(12, r#"[{"Star":5},{"Star":0}]"#));
+        h.fold(&planet(13, r#"[{"Null":1}]"#));
+        let colour = |b: i64| h.colour_star(&h.bodies[&b]).map(String::from);
+        assert_eq!(colour(10).as_deref(), Some("G"));
+        assert_eq!(colour(11).as_deref(), Some("M"));
+        assert_eq!(colour(12), None);
+        assert_eq!(colour(13), None);
+        assert!(h.json().contains(r#""parent_star":"M""#));
+    }
+
+    #[test]
+    fn a_scanned_organism_keeps_its_variant() {
+        let mut h = Here::at(7, "X");
+        h.fold(&ev(r#"{"event":"ScanOrganic","ScanType":"Log","Genus":"$Codex_Ent_Stratum_Genus_Name;","Genus_Localised":"Stratum","Species":"$Codex_Ent_Stratum_07_Name;","Variant":"$Codex_Ent_Stratum_07_M_Name;","SystemAddress":7,"Body":3}"#));
+        assert!(h.bodies[&3].variants.contains("codex_ent_stratum_07_m"));
+        assert!(h.json().contains(r#""variants":["codex_ent_stratum_07_m"]"#));
     }
 
     #[test]

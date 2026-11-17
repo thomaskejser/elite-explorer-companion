@@ -946,7 +946,7 @@ impl Overlay {
         }
         if let Some(bio) = &l.bio {
             parts.push(HerePart::Dna);
-            parts.push(HerePart::Text(bio.clone()));
+            parts.push(HerePart::Tinted(bio.clone(), exobio::geo_rgb(l.bio_new)));
         }
         for (genus, count, new) in &l.genera {
             parts.push(HerePart::Genus(genus.clone()));

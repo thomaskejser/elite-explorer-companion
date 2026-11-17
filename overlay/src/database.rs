@@ -25,6 +25,7 @@ const EXOBIO_MIN_CODEXED: &str = "20";
 const EXOBIO_MIN_BODIES: &str = "200";
 const GENUS_MIN_CHANCE: &str = "0.05";
 const GENUS_ROWS: &str = "4";
+const VARIANT_NEW_SHARE: &str = "0.5";
 const FIRST_FOOTFALL_BONUS: &str = "5";
 pub const SYSTEM_BODY_ROWS: usize = 12;
 const CARRIER_SAME_LY: &str = "0.5";
@@ -234,6 +235,7 @@ fn fragments() -> HashMap<&'static str, String> {
     f.insert("EXOBIO_MIN_BODIES", EXOBIO_MIN_BODIES.to_string());
     f.insert("GENUS_MIN_CHANCE", GENUS_MIN_CHANCE.to_string());
     f.insert("GENUS_ROWS", GENUS_ROWS.to_string());
+    f.insert("VARIANT_NEW_SHARE", VARIANT_NEW_SHARE.to_string());
     f.insert("FIRST_FOOTFALL_BONUS", FIRST_FOOTFALL_BONUS.to_string());
     f.insert("SYSTEM_BODY_ROWS", SYSTEM_BODY_ROWS.to_string());
     f.insert("MAX_POI_ROWS", MAX_POI_ROWS.to_string());

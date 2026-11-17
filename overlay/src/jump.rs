@@ -304,6 +304,7 @@ pub fn counts_line(info: Option<&SystemInfo>) -> HereLine {
 pub struct HereLine {
     pub bodies: String,
     pub bio: Option<String>,
+    pub bio_new: bool,
     pub geo: Option<String>,
     pub geo_new: bool,
     pub genera: Vec<(String, String, bool)>,
