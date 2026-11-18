@@ -400,7 +400,8 @@ Every body in the current system worth flying to, ranked for landing, in the sys
   A body whose genera are all logged leaves the list, so the pane only ever shows places worth flying to.
 - **Value**: the named, unlogged genera's values added up after a surface scan; before it, the unlogged signals times the cell's `cr_species`, or `p_bio × signals_bio × cr_species` when the signals are unknown; each times the first-footfall bonus where it applies.
   Base prices, before the first-log bonus.
-- **Order**, in the query: bodies with biology left first, then bodies whose biology is possible, then geology alone; within each, the higher value, then the more geology, then the nearer; at most `SYSTEM_BODY_ROWS` (12).
+- **Which bodies**, in the query: bodies with biology left first, then bodies whose biology is possible, then geology alone; within each, the higher value, then the more geology, then the nearer; the first `SYSTEM_BODY_ROWS` (12) are listed.
+- **Order** on the pane: by designation, lowest planet number first (`exobio::body_list()`); each space-separated part compares as a number where it is one, and numbers come before letters, so `1`, `1 a`, `2`, `10 a`, then `A 1`.
 - **Geology new to the codex**: the geology count is green when the body's geology is probably missing from the commander's codex, and white (`CLOCK_TEXT`) otherwise (`exobio::geo_rgb()`).
   - "In the codex" means a `CodexEntry` in any journal whose `Name` is that geology entry and whose `Region` is the region the system is in, because the codex records geology once per galactic region.
     The region is the region map's at the ship's position, or the current sector's without one (`sql/region_of.sql`), the same rule as the Codex tab.

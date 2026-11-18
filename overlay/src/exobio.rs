@@ -490,13 +490,18 @@ pub struct BodyList {
     pub lines: Vec<BodyLine>,
 }
 
+fn designation_order(body: &str) -> Vec<(bool, u64, String)> {
+    body.split_whitespace().map(|t| t.parse::<u64>().map_or_else(|_| (true, 0, t.to_lowercase()), |n| (false, n, String::new()))).collect()
+}
+
 pub fn body_list(system: Option<&str>, map: &SystemMap) -> Option<BodyList> {
     if map.bodies.is_empty() {
         return None;
     }
-    let lines = map
-        .bodies
-        .iter()
+    let mut ordered: Vec<&SystemBodyRow> = map.bodies.iter().collect();
+    ordered.sort_by_cached_key(|r| designation_order(&r.body));
+    let lines = ordered
+        .into_iter()
         .map(|r| BodyLine {
             family: family_of(&r.kind),
             name: r.body.to_uppercase(),
@@ -1009,6 +1014,13 @@ mod tests {
 
     fn target(body: &str) -> SystemBodyRow {
         SystemBodyRow { body: body.into(), kind: "Rocky".into(), ls: Some(1234.4), ..SystemBodyRow::default() }
+    }
+
+    #[test]
+    fn lists_the_bodies_by_designation_with_numbers_compared_as_numbers() {
+        let map = SystemMap { bodies: ["10 a", "2", "A 1", "1 b", "1", "1 a", "B 3"].map(target).to_vec(), pois: Vec::new() };
+        let names: Vec<String> = body_list(None, &map).unwrap().lines.into_iter().map(|l| l.name).collect();
+        assert_eq!(names, ["1", "1 A", "1 B", "2", "10 A", "A 1", "B 3"]);
     }
 
     #[test]
