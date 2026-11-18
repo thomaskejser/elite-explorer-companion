@@ -35,9 +35,9 @@ const TIP_ROW: i32 = 16;
 const TIP_PAD: i32 = 8;
 const DECADES: [i64; 5] = [0, 1, 10, 100, 1000];
 
-const TITLES: [&str; 2] = ["Objects visited per day", "Objects confirmed per day"];
+const TITLES: [&str; 2] = ["Finds visited per day", "Finds per day"];
 const NOTES: [&str; 2] = ["first arrival, UTC, log scale", "the day the arrival class was revealed, log scale"];
-const EMPTY: [&str; 2] = ["No dated visit to a confirmed object yet", "No dated find yet"];
+const EMPTY: [&str; 2] = ["No dated visit to a find yet", "No dated find yet"];
 
 pub struct StatsView {
     pub hwnd: HWND,

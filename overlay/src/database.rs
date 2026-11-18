@@ -201,7 +201,6 @@ fn fragments() -> HashMap<&'static str, String> {
     f.insert("CONF_COUNTS", KINDS.iter().enumerate().map(|(i, k)| format!("count(*) FILTER (WHERE c.kind = '{}') AS conf_{i}", k.key)).collect::<Vec<_>>().join(", "));
     f.insert("CONF_COLUMNS", (0..KINDS.len()).map(|i| format!("coalesce(f.conf_{i}, 0) AS conf_{i}")).collect::<Vec<_>>().join(", "));
     f.insert("CONF_ANY", (0..KINDS.len()).map(|i| format!("coalesce(any_value(f.conf_{i}), 0) AS conf_{i}")).collect::<Vec<_>>().join(", "));
-    f.insert("CONF_OPEN", "NOT c.visited AND c.system NOT IN (SELECT system FROM system_visited)".to_string());
     f.insert("P_MAX_BARE", cols.iter().map(|c| format!("max({c}) AS {c}")).collect::<Vec<_>>().join(", "));
     f.insert("PROCEDURAL", format!("'{}'", crate::names::PROCEDURAL));
     f.insert("SEEN_CLASS","coalesce(s.star_class, si.star_class, sa.star_class)".to_string());

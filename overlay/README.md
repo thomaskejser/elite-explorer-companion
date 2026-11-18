@@ -100,7 +100,7 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `win/sector_systems.rs` | the Map tab's list of the systems tracked in one sector, click to copy |
 | `win/settings.rs` | the Settings tab's key buttons, which rebind the navigation keys, and its summary of predictions against the outcomes of visited systems; settings are saved in the `setting` table |
 | `win/trade.rs` | the Trade tab: nearest tech brokers and material traders |
-| `win/stats.rs` | the Stats tab: confirmed objects visited and confirmed per day, one line per kind |
+| `win/stats.rs` | the Stats tab: finds visited and finds per day, one line per kind |
 | `win/carrier_card.rs`, `market.rs` | the Carrier tab's card, with the cheapest Tritium from Spansh |
 | `carriers.rs` | the HUD's Nearest carrier: the nearest carrier anyone may dock at, searched live on Spansh |
 | `sirius.rs`, `sirius_brokers.py` | the nearest Sirius tech broker, from the compiled-in `assets/sirius_brokers.csv`, and the one-time pull that wrote it |

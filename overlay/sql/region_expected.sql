@@ -1,8 +1,8 @@
-WITH conf AS (
+WITH {{CONFIRMED_CTE}},
+conf AS (
     SELECT sc.region_id, {{CONF_COUNTS}}
-    FROM system_confirmed c
+    FROM confirmed c
     JOIN {{MODEL}}.sector sc ON sc.sector = c.sector
-    WHERE {{CONF_OPEN}}
     GROUP BY 1
 ),
 predicted AS (

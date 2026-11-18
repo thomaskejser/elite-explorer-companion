@@ -33,7 +33,7 @@ A plot that adds rare arrival stars shows a popup for two seconds listing them.
 
 - **Sector table** (bottom left): your sector and the 26 around it, each with the expected number of undiscovered objects of each kind and how many heavy (mass code `h`, `g`, `f`, `e`) predicted systems it holds, plus the region's total.
   Moving the cursor onto a row copies the best system in that sector.
-- **Sector mini map** (above the sector table): the same block seen from above over the galaxy's star glow and region borders, with your plotted route, your carrier's route, your unvisited confirmed finds and your ship.
+- **Sector mini map** (above the sector table): the same block seen from above over the galaxy's star glow and region borders, with your plotted route, your carrier's route, your confirmed finds and your ship.
 - **Plan pane** (right edge):
   - the ten nearest unvisited points of interest (anomalies, notable stellar phenomena, Guardian and Thargoid sites, generation ships and more);
   - your carrier's next five stops towards the destination set on the Carrier tab;
@@ -76,7 +76,7 @@ A standard window beside the HUD, in the taskbar and Alt+Tab; closing it quits t
 | Guardian | the nearest site of each Guardian kind |
 | Thargoid | the nearest site of each Thargoid kind |
 | Carrier | your fleet carrier: where it is, its jump state, a destination with the planned route and Tritium needed, and the cheapest and bulk Tritium nearby |
-| Stats | confirmed objects found and visited per day, one line per kind |
+| Stats | finds and finds visited per day, one line per kind |
 | Settings | everything you choose about the HUD, the key bindings, and how the predictions fared in the systems you visited |
 | Log | the overlay's run log, live |
 

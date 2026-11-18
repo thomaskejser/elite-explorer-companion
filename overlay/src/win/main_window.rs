@@ -248,7 +248,7 @@ fn confirmed_heading(kind: usize) -> String {
 }
 
 pub fn show_confirmed_kind(rows: Vec<Row>) {
-    let total = rows.first().and_then(|r| r.kind_count);
+    let total = rows.first().map_or(Some(0), |r| r.kind_count);
     let mut cells: Vec<Vec<String>> = rows
         .iter()
         .map(|r| vec![r.system.clone().unwrap_or_default(), r.dist_ly.map(light_years).unwrap_or_default()])

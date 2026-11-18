@@ -1,7 +1,7 @@
-WITH conf AS (
+WITH {{CONFIRMED_CTE}},
+conf AS (
     SELECT c.sector, {{CONF_COUNTS}}
-    FROM system_confirmed c
-    WHERE {{CONF_OPEN}}
+    FROM confirmed c
     GROUP BY c.sector
 )
 SELECT p.sector, count(*) AS n, coalesce(any_value(k.systems), 0) AS known, {{P_SUMS}}, NULL::BIGINT AS id, {{CONF_ANY}}

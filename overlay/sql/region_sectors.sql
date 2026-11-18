@@ -1,4 +1,5 @@
-WITH runs AS (
+WITH {{CONFIRMED_CTE}},
+runs AS (
     SELECT floor(z_row * (4096.0 / 83) / 1280)::BIGINT AS z_lo,
            floor(((z_row + 1) * (4096.0 / 83) - 0.001) / 1280)::BIGINT AS z_hi,
            floor(x_start * (4096.0 / 83) / 1280)::BIGINT AS x_lo,
@@ -22,8 +23,7 @@ sectors AS (
 ),
 conf AS (
     SELECT c.sector, {{CONF_COUNTS}}
-    FROM system_confirmed c
-    WHERE {{CONF_OPEN}}
+    FROM confirmed c
     GROUP BY c.sector
 ),
 predicted AS (

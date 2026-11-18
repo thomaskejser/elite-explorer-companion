@@ -166,7 +166,7 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
   The glow is drawn at `MINIMAP_ALPHA` (0.55) of the pane's opacity and the region borders at `MINIMAP_REGION_ALPHA` (0.7), so the game shows through; text, grid lines and the route stay fully opaque except where they cross the fading edge.
   The ship's cell is tinted toward `CUBE_FOOTPRINT`.
 - The background is computed once per block and pane size and cached (`Overlay::backdrop()`), because it costs a log and an interpolation per pixel of a pane that can be a million pixels.
-- This commander's confirmed objects not yet visited (`sql/map_confirmed.sql`, the Map tab's dots) are `MINIMAP_DOT` (2) pixel squares in their kind's heading colour from the sector table (`theme::kind_colour()`, the header colour for a kind with none), under the route.
+- This commander's confirmed finds (`sql/map_confirmed.sql`, the Map tab's dots) are `MINIMAP_DOT` (2) pixel squares in their kind's heading colour from the sector table (`theme::kind_colour()`, the header colour for a kind with none), under the route.
   They are drawn in `theme::dot_rank()` order, so where dots overlap a Wolf-Rayet covers the rest and a black hole covers everything.
   A kind unticked on the Settings tab's Mini Map page is not drawn (`Prefs::draws_on_map()`); the Map tab's dots are unaffected.
   They are re-read with every table refresh, so a plot that confirms new ones shows them at once.
@@ -1060,15 +1060,15 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
   The list is exactly as tall as its rows, never scrolls, and is as wide as the panel; **Carrier Route** sits under it at the right; and the colour legend at the panel's bottom, captioned `Expected <kind> per region` or `per square`, centred over its bar, in the dialog font.
 - The region's name and its count of sectors (`sector.region_id`, read by `sql/region_expected.sql`) sit centred at the top of the map, outlined in the map's region-label colour: the hovered or selected region at the galaxy level and the zoomed region at the region, sector and square levels (`MapView::caption_region`).
 - Under **Carrier Route** sits the confirmed list, always shown on the Map tab: the panel keeps room for its six rows, so the sector lists shrink before it is pushed off the page.
-  It holds the five nearest confirmed finds of the chosen kind, headed `Confirmed <kind>`, each with its distance from the ship in `LY` (`sql/confirmed_kind.sql`, over the same finds as the HUD's Nearest: not visited and scanned by nobody), and a `Total` row counting every such find of the kind in the list's scope, not only the five shown.
+  It holds the five nearest confirmed finds of the chosen kind, headed `Confirmed <kind>`, each with its distance from the ship in `LY` (`sql/confirmed_kind.sql`, over `{{CONFIRMED_CTE}}`, the same finds as the HUD's Nearest), and a `Total` row counting every such find of the kind in the list's scope, not only the five shown.
   - The scope follows the zoom: the whole galaxy at the galaxy level, the zoomed region at the region level, and the picked sector at the sectors level.
   - A region holds the finds whose `sector` is filed under it (`sector.region_id`), as `Conf` counts them, so a find in a boundary column filed under a neighbour is that neighbour's.
   - It is asked when the tab opens, when the kind or the scope changes (`MainWindow::check_confirmed()`, after every map click and level change) and on every jump.
   - Clicking a system's row copies its name to the clipboard; the `Total` row copies nothing.
 - Both lists fill the panel's width: the first column takes the width the others leave, and the last runs to the border (`expected_table::stretch_first_column`).
   The region level's systems list is the same height, with the legend in the same place.
-- The list shows the sector, its expected count of the chosen kind, to one decimal, and `Conf`, its confirmed finds of the kind not yet visited; both headings follow the dropdown (`win/expected_table.rs`).
-  `Conf` counts `system_confirmed` rows by their `sector` (`CONF_COUNTS` in `database.rs`), the same not-yet-visited finds the map's dots show, so it replaces the dots' count line; the summary row's `Conf` is the region's, or the square's.
+- The list shows the sector, its expected count of the chosen kind, to one decimal, and `Conf`, its confirmed finds of the kind; both headings follow the dropdown (`win/expected_table.rs`).
+  `Conf` counts `{{CONFIRMED_CTE}}` by `sector` (`CONF_COUNTS` in `database.rs`), the finds the map's dots show and the confirmed list totals, so a region's `Conf` is always its confirmed list's `Total`; the summary row's `Conf` is the region's, or the square's.
 - The summary row's figure is the region's total for the kind, the same figure the map is shaded by, not the sum of the sectors shown.
 - A sector whose value rounds to 0.0 is left out; if none remains the list is a single `<none>` row with no total.
 - Clicking a sector in the list copies its most likely target to the clipboard: the unvisited, unrevealed, not-marked-wrong system with the highest probability of the chosen kind (`sql/sector_best.sql`), boxel-predicted only unless **Include plot only** is ticked.
@@ -1110,8 +1110,7 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
 
 #### At both levels
 
-- Every confirmed find of the chosen kind not yet visited is a 3 px light grey dot (`MAP_CONFIRMED`) with a 1 px `MAP_SPACE` rim, so it reads on every shade of the gradient; `sql/map_confirmed.sql` reads `system_confirmed`, leaves out a find whose row is `visited` or whose system is in `system_visited`, takes a position from `system_seen` where the find has none, and leaves out the finds with no position in either (about a tenth).
-  A find somebody else has already scanned is still drawn: the map is the find rows' pool before their `is_known` filter.
+- Every confirmed find of the chosen kind (`GLOSSARY.md`) is a 3 px light grey dot (`MAP_CONFIRMED`) with a 1 px `MAP_SPACE` rim, so it reads on every shade of the gradient; `sql/map_confirmed.sql` reads `{{CONFIRMED_CTE}}`, the same pool as the confirmed list, `Conf` and the HUD's Nearest, and leaves out the finds with no position (about a tenth).
   The finds are read at startup and again each time the tab is opened, so a find made in flight appears on the next visit.
   The dots sit under the region labels and the sector grid.
 - Every page window sits above the tab control in z-order, and the controls above the map: a sibling below a `WS_CLIPSIBLINGS` window it overlaps is painted over, and the map was invisible until the tab control was moved to the bottom.
@@ -1239,13 +1238,13 @@ Beside them, **To Shinrarta** and **To Colonia** make Shinrarta Dezhra or Coloni
 
 ### The Stats tab
 
-Two line charts, one above the other, painted with GDI (`win/stats.rs`): the confirmed objects visited per day, and the objects confirmed per day.
+Two line charts, one above the other, painted with GDI (`win/stats.rs`): finds visited per day, and finds per day (`GLOSSARY.md`: a find counts whoever scanned it and whether or not it was visited).
 
 - One line per kind in `kinds.rs` order, each in its own colour (`STATS_KIND` in `theme.rs`, the first seven categorical slots of the validated dark palette, checked against the map's `MAP_SPACE` background); a kind keeps its colour in both charts and on every day.
 - A legend above each chart names every kind with its total over the days shown; it is always there because colour alone never identifies a line.
 - Visited (`sql/stats_visited.sql`) is a `system_visited` row joined to `system_confirmed` by name and counted on the UTC day of `first_visited_utc`, so a revisit counts once, on the first day.
   Rows migrated from `visited.json` have no time and are left out.
-- Confirmed (`sql/stats_confirmed.sql`) counts `system_confirmed` on its `found_date`, the day Elite revealed the arrival class; rows with no `found_date` are left out.
+- Finds (`sql/stats_confirmed.sql`) counts `system_confirmed` on its `found_date`, the day Elite revealed the arrival class; rows with no `found_date` are left out.
 - Only days holding at least one counted row are on the x axis, evenly spaced, so a week away from the game is not a flat stretch; the axis labels are thinned to fit and read `MM-DD`.
 - The y axis is logarithmic, plotting `log10(n + 1)` with gridlines at 0, 1, 10, 100 and 1,000 up to the decade above the largest count: neutron stars run to hundreds a day while black holes and Wolf-Rayets stay in single figures, and on a linear axis every rare kind would lie flat on zero.
 - A kind with no count on a day sits on the zero line there; a marker is drawn only on a day it has a count, and a kind with no count on any day draws no line.

@@ -262,6 +262,7 @@ A change is checked by:
 | file | what |
 |---|---|
 | `ETL.md` | conventions (authoritative) |
+| `GLOSSARY.md` | what each term means (known, scanned, seen, visited, find, confirmed, ...); every usage follows it |
 | `README.md` | orientation and the database split |
 | `overlay/README.md` | overlay build, binary contents, where its state lives |
 | `overlay/DESIGN.md` | overlay design decisions |
