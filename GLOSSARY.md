@@ -37,7 +37,7 @@ Each term means exactly this in code, in SQL, on screen and in every `.md` file;
 |---|---|
 | **region** | One of the game's named galactic regions (Odin's Hold, Izanami, ...), from the region map. |
 | **sector** | A grid cell of the galaxy whose systems share a name (`Eol Prou`): procedural, or hand-named (crafted) where a sector name stands alone. |
-| **square** | A column of sectors on the Map tab's region level, picked by a click. |
+| **square** | One cell of the Map tab's region-level grid, picked by a click: the column of sectors stacked above and below the galactic plane at that point of the top-down map. |
 | **boxel** | A cube inside a sector at one mass code, named by the letters and number in a procedural system name (`AA-A h0`). |
 | **mass code** | The letter `a` to `h` in a procedural name: the boxel size, which bounds the mass of the primary star. |
 | **arrival star** | The star a jump drops the ship at; its class is what a route plot reveals. |
