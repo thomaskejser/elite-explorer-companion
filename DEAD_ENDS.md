@@ -115,3 +115,28 @@ Even then, resolve the ~8,500 in-game names against SIMBAD individually: a few t
   On a 20% hold-out of fully sampled boxels it beats a global mean by 1.1× (Herbig, Wolf-Rayet) to 2.4× (supergiant), but boxel-level rates stay noisy (±10–20 pp), and `scripts/refine_rare_rates.py` measures it without the loader applying it.
 
 **What could revisit it:** a name-to-coordinate generator for boxels nobody has visited, or a local estimator that beats the band rates on `scripts/score_predictions.py`.
+
+## The Stellar Forge's position generator (2026-11-21)
+
+**Status:** closed; no generator of a system's position from its id64 can be identified from the data.
+
+- **Target:** find the pseudorandom function the Stellar Forge uses to place a system inside its boxel, so a boxel-predicted system could be given its exact coordinates.
+- **Why it looked possible:** the id64 decodes exactly to sector, boxel, mass code and n2 (100% of 6,428,929 sampled systems match their names, 99.9999% sit inside the decoded boxel), and coordinates are stored to 1/32 ly, so each system carries 25–40 bits of the generator's output.
+  The right generator would reproduce millions of systems exactly, and a wrong one would match almost none.
+- **Why it is dead:** every fingerprint of a weak generator is absent, over the 8,043,750 systems with n2 ≥ 8 in the eight densest sectors.
+  - **Low bits:** the lowest bits of the 1/32-ly offset depend on neither n2, the boxel nor each other (24 contingency tests, one at p = 0.029, the rest 0.09–0.97).
+  - **Linear over GF(2)** (xorshift, LFSR, XOR hashes of the id64): a Walsh–Hadamard search over every XOR of the 22 id64 bits that vary inside a sector predicts the lowest offset bit no better than chance (best correlation 0.008–0.011 against a chance level of 0.008–0.011).
+    The top bit beats chance only through the boxel's own y bits, never n2: that is the galaxy's vertical density gradient, not the generator.
+  - **Linear in the seed** (LCG, Weyl): consecutive n2 differ by a constant in the id64, so their positions would differ by a constant step; the commonest step is only 1.5–1.8× the mean.
+  - **Seeded by boxel coordinates:** the same n2 in x-adjacent boxels shows no relation on x or z (correlation −0.002 to +0.005), and only the density gradient on y (+0.05 to +0.06).
+- **What points away from any per-system function:** consecutive n2 sit close together, with a memory that fades within three steps.
+  Position correlation is +0.21 to +0.28 at lag 1, +0.11 to +0.13 at lag 2, +0.05 to +0.08 at lag 3, and a flat +0.01 to +0.06 from lag 8, where a good hash of each id64 would give 0 and a weak one a constant step.
+  That is a sequential process per boxel, n2 being the order stars come out of it, so placing star n means replaying stars 0 to n−1, most of which are missing from the known systems.
+- **What the data does show, and stays usable:**
+  - The first system of a boxel (n2 = 0) lies about half the time (0.47–0.50 by mass code) uniformly in the cube [0, 3L) minus the cube [0, L) at the boxel's lowest corner, with L = 1, 2, 2, 5 and 10 ly for mass codes a to e, edges exact to the whole light year; the rest are uniform over the boxel.
+    The weight falls to about 0.09, 0.03, 0.013 and 0.007 for n2 = 1 to 4, and the class mix inside the shell equals the one outside it.
+  - A primary's mass is a whole number of 1/256 solar masses, near-uniform inside its mass code's band (b: 51–114, c: 115–229).
+  - Arrival class carries 2.78 bits with nothing known, 1.26 given the mass code and 1.20 adding height above the plane and galactocentric radius; n2, the shell and the position inside the boxel add nothing.
+- Method: ad-hoc queries; the id64 decode is the one `overlay/` and `etl/` use (mass code in bits 0–2, then z, y, x as sector-and-boxel combined coordinates, then n2).
+
+**What could revisit it:** nothing in this data; the generator's code is not public, and disassembling the game client is against Frontier's EULA.
