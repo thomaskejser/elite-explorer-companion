@@ -137,6 +137,6 @@ Even then, resolve the ~8,500 in-game names against SIMBAD individually: a few t
     The weight falls to about 0.09, 0.03, 0.013 and 0.007 for n2 = 1 to 4, and the class mix inside the shell equals the one outside it.
   - A primary's mass is a whole number of 1/256 solar masses, near-uniform inside its mass code's band (b: 51–114, c: 115–229).
   - Arrival class carries 2.78 bits with nothing known, 1.26 given the mass code and 1.20 adding height above the plane and galactocentric radius; n2, the shell and the position inside the boxel add nothing.
-- Method: ad-hoc queries; the id64 decode is the one `overlay/` and `etl/` use (mass code in bits 0–2, then z, y, x as sector-and-boxel combined coordinates, then n2).
+- Method: ad-hoc queries; the id64 decode reads the layout `sector_id_from_id64()` (`schema/macro/sector_id.sql`) reads: mass code in bits 0–2, then z, y and x as combined sector-and-boxel coordinates of 14, 13 and 14 bits less the mass code, then n2.
 
 **What could revisit it:** nothing in this data; the generator's code is not public, and disassembling the game client is against Frontier's EULA.
