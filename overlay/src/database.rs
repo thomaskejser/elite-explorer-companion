@@ -138,13 +138,13 @@ fn fragments() -> HashMap<&'static str, String> {
     let rare: Vec<&str> = KINDS.iter().filter(|k| k.rare).map(|k| k.column).collect();
     let cols: Vec<&str> = KINDS.iter().map(|k| k.column).collect();
     let prefixed = |p: &str, list: &[&str]| list.iter().map(|c| format!("{p}{c}")).collect::<Vec<_>>().join(", ");
-    let arrival = kinds::arrival_sql("star_class", "system");
-    let class_case = kinds::listed()
-        .map(|(key, _, classes)| {
-            format!("WHEN {arrival} IN ({}) THEN '{key}'", quoted(classes.iter().map(|c| c.to_string())))
-        })
+    let mut taken = HashSet::new();
+    let arrival_kind = kinds::listed()
+        .flat_map(|(key, _, classes)| classes.iter().map(move |c| (*c, key)))
+        .filter(|(class, _)| taken.insert(*class))
+        .map(|(class, key)| format!("({}, '{key}')", quoted([class.to_string()])))
         .collect::<Vec<_>>()
-        .join(" ");
+        .join(", ");
     let abbr_case =
         kinds::listed().map(|(key, abbr, _)| format!("WHEN kind = '{key}' THEN '{abbr}'")).collect::<Vec<_>>().join(" ");
     let rank_case = kinds::listed()
@@ -154,8 +154,7 @@ fn fragments() -> HashMap<&'static str, String> {
         .join(" ");
     let mut f = HashMap::new();
     f.insert("MODEL", MODEL.to_string());
-    f.insert("CLASS_CASE", class_case);
-    f.insert("ALL_CLASSES", quoted(kinds::all_classes().into_iter().map(String::from)));
+    f.insert("ARRIVAL_KIND", format!("(VALUES {arrival_kind}) AS ak(arrival, kind)"));
     f.insert("ARRIVAL_S", kinds::arrival_sql("s.star_class", "s.system"));
     f.insert("ARRIVAL_T", kinds::arrival_sql("t.star_class", "t.system"));
     f.insert("ABBR_CASE", abbr_case);

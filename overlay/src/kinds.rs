@@ -186,8 +186,8 @@ pub fn arrival_sql(class: &str, system: &str) -> String {
         .flat_map(|(long, masses)| masses.chars().map(move |m| format!(" WHEN '{}{m}' THEN '{long}'", letter_of(long))))
         .collect();
     format!(
-        "(CASE {class} || regexp_extract({system}, '{}', 2){whens} ELSE {class} END)",
-        crate::names::PROCEDURAL
+        "(CASE {class} || regexp_extract({system}, '{}', 1){whens} ELSE {class} END)",
+        crate::names::MASS_CODE
     )
 }
 

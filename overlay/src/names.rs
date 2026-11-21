@@ -10,6 +10,7 @@ fn is_boxel_token(part: &str) -> bool {
 }
 
 pub const PROCEDURAL: &str = r"^(.*) [A-Z][A-Z]-[A-Z] ([a-h])(\d+-)?(\d+)$";
+pub const MASS_CODE: &str = r" [A-Z][A-Z]-[A-Z] ([a-h])\d+(-\d+)?$";
 
 fn is_number(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())

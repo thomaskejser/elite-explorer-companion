@@ -13,11 +13,10 @@ SELECT src.system,
        src.is_known
 FROM (
     SELECT s.system, s.star_class, s.x, s.y, s.z, s.system_id, s.sector,
-           s.is_known, s.first_seen_utc,
-           CASE {{CLASS_CASE}} ELSE NULL END AS kind
+           s.is_known, s.first_seen_utc, ak.kind
     FROM system_seen s
-    WHERE {{ARRIVAL_S}} IN ({{ALL_CLASSES}})
-      AND NOT EXISTS (SELECT 1 FROM system_confirmed c WHERE c.system = s.system)
+    JOIN {{ARRIVAL_KIND}} ON ak.arrival = {{ARRIVAL_S}}
+    WHERE NOT EXISTS (SELECT 1 FROM system_confirmed c WHERE c.system = s.system)
       AND (? OR s.system IN (SELECT unnest(string_split(?, chr(31)))))
 ) src
 LEFT JOIN {{MODEL}}.system_predicted p

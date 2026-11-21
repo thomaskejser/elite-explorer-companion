@@ -458,10 +458,10 @@ pub fn read_navroute(dir: &Path, last: &mut Option<SystemTime>) -> Gated<Vec<Hop
     if last.is_some_and(|l| t <= l) {
         return Gated::Unchanged;
     }
-    *last = Some(t);
     let Some(data) = read_lossy(&path).and_then(|s| parse(&s)) else {
         return Gated::Unchanged;
     };
+    *last = Some(t);
     let hops = data
         .get("Route")
         .and_then(Value::as_array)

@@ -279,6 +279,8 @@ fn serve(db: &mut Database, req: &Request) -> Result<Results, String> {
     }
     let mut results = Results::new();
     for ask in &req.asks {
+        let timing = db.timing.clone();
+        let _p = timing.phase(ask.name());
         let answer = run(db, ask, &results).map_err(|e| format!("{}: {e}", ask.name()))?;
         results.insert(ask.name(), answer);
     }
