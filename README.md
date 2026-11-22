@@ -188,12 +188,59 @@ The project has two halves sharing one data contract:
 - **Read `ETL.md` before changing anything under `etl/`, `schema/` or `scripts/`**: merge-never-drop, natural keys and provenance rules are enforced by review, not by the database.
 - There is no test suite; `CLAUDE.md` (*Verification, in place of tests*) says how a change is checked.
 
+### Refresh the reference database
+
+The reference database, `elite_mapping.duckdb` (the model, `GLOSSARY.md`), holds only what the providers had published when it was last loaded, and the overlay sees it only through the mirror in the app-state database.
+A refresh brings both up to date.
+
+**Before**
+
+1. Back up `elite_mapping_current.duckdb`: the refresh rewrites its `model` schema, and its `main` schema is the commander's history, which nothing can rebuild.
+2. Close the overlay, or the mirror refresh and the commander-alias export cannot open the app-state database.
+   The reference database's own steps do not need it closed, since the overlay never opens that file.
+3. Close every other handle on `elite_mapping.duckdb`: a `duckdb` CLI, a notebook, or a script still running.
+   DuckDB allows one writer, and even a read-only handle in another process blocks it.
+4. To score the predictions afterwards, snapshot them first, because the refresh deletes the predictions it resolves.
+   With today's date in place of `<YYYYMMDD>`, in a `duckdb elite_mapping.duckdb` session:
+
+   ```sql
+   CREATE OR REPLACE TABLE staging.pred_snapshot_<YYYYMMDD>  AS SELECT * FROM system_predicted;
+   CREATE OR REPLACE TABLE staging.scanned_before_<YYYYMMDD> AS SELECT DISTINCT system_id FROM system_body;
+   ```
+
+**Run**
+
+```bash
+./build-data.sh                                   # every step, then the mirror and the seed
+python etl/<table>/refresh.py                     # or one table, e.g. etl/carrier/refresh.py
+python etl/refresh_current.py                     # after a single-table refresh: the mirror, about a minute
+```
+
+- `./build-data.sh` picks each provider's download window from the time since the last load, so a refresh a day later downloads a day of changes and takes about 75 minutes.
+- A single table can be refreshed alone, but in dependency order: a table that reads another needs that one refreshed first, which `build-data.sh` and `CLAUDE.md` list in order.
+  `system_predicted` needs `prediction_outcome` before it and `--refresh-value` after any `system_body` load.
+- After any single-table refresh of a table the overlay reads, run `etl/refresh_current.py` with the overlay closed, or the overlay keeps showing the old rows; `common/current.py:MODEL_TABLES` lists those tables.
+- `python etl/build_seed.py` rebuilds the installer seed from the reference database, needed only for a release.
+
+**If it stops**
+
+- Every merge matches on its key and resumes, so fix the cause and run the same command again: finished batches are skipped.
+- After an interrupted `system_known` load, pass the window it staged explicitly (`./build-data.sh --window 7days`), because the batches already merged make the automatic choice too narrow.
+- If a crash leaves an `elite_mapping.duckdb.wal` that stops the file opening, replay it without loss: attach the file from an in-memory DuckDB (`ATTACH 'elite_mapping.duckdb' AS m`) and run `CHECKPOINT m`.
+
+**After**
+
+- Every merge prints `merged <table>: I inserted, U updated, before -> after rows`; `python scripts/etl_report.py` lists each script's last run, its duration and the rows it changed, and `--history 20` the steps of recent runs.
+- A table refreshed twice in a row must report `0 inserted, 0 updated` the second time; anything else is a bug in its merge, not new data.
+- `python scripts/score_predictions.py` scores the newest snapshot against what the refresh revealed.
+- Start the overlay again and check that its log resolves the current system.
+
 ### The databases
 
 | file | what it is | written by |
 | --- | --- | --- |
-| `elite_mapping.duckdb` | **the model**, about 91 GiB: the galaxy per Spansh/EDSM/EDAstro/Canonn. `main` holds the model tables, `staging` the provider downloads, `transform` each load's reshaped input. | `etl/` |
-| `elite_mapping_current.duckdb` | **app state**: what this commander has seen, visited and found, and the overlay's settings (`main`), plus `model`, a mirror of the model tables the overlay reads. | the overlay (`main`); `etl/refresh_current.py` (`model`) |
+| `elite_mapping.duckdb` | **the reference database** (the model), about 91 GiB: the galaxy per Spansh/EDSM/EDAstro/Canonn. `main` holds the model tables, `staging` the provider downloads, `transform` each load's reshaped input. | `etl/` |
+| `elite_mapping_current.duckdb` | **the app-state database**: what this commander has seen, visited and found, and the overlay's settings (`main`), plus `model`, a mirror of the model tables the overlay reads. | the overlay (`main`); `etl/refresh_current.py` (`model`) |
 | `seed/elite_mapping_seed.duckdb` | **the installer seed**: the app-state tables empty plus the model mirror; a player's state file starts as a copy of it. | `etl/build_seed.py` |
 | `etl_log.duckdb` | **the run log**: how long each ETL script ran, its outcome, and the rows each stage and merge touched; read with `python scripts/etl_report.py`. | `common/runlog.py` |
 

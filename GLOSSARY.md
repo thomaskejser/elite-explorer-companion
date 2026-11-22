@@ -57,10 +57,15 @@ Each term means exactly this in code, in SQL, on screen and in every `.md` file;
 
 ## Data
 
+There are two kinds of database: the reference database, the galaxy as everybody reports it, and the app-state database, what this commander did.
+The first can always be rebuilt from the providers; the second cannot, so it is the one to back up.
+
 | term | means |
 |---|---|
-| **model** | `elite_mapping.duckdb`: the galaxy as the providers report it, rebuilt by `etl/`. |
-| **app state** | The `main` schema of `elite_mapping_current.duckdb`: what this commander has seen, visited and found, and the overlay's settings. It cannot be rebuilt. |
+| **reference database** | The **model**, `elite_mapping.duckdb`: the galaxy as Spansh, EDSM, EDAstro and Canonn report it, and the predictions derived from it, written only by `etl/` and refreshed with `./build-data.sh`. The same for every commander, rebuildable, and never opened by the overlay. |
+| **model** | The reference database: the short name the code and the other docs use. |
+| **app-state database** | `elite_mapping_current.duckdb` in the repo, or `%LOCALAPPDATA%\explorers-companion\state.duckdb` for an installed overlay: the **app state** in `main` and the **mirror** in `model`. The only file the overlay opens. |
+| **app state** | The `main` schema of the app-state database: what this commander has seen, visited and found, and the overlay's settings. It cannot be rebuilt. |
 | **mirror** | The `model` schema of the app-state file: a copy of the model tables the overlay reads, rebuilt by `etl/refresh_current.py`. |
 | **seed** | `seed/elite_mapping_seed.duckdb`: an empty app state plus the mirror, shipped with the installer. |
 | **raw source** | A staging table holding a provider download, costly to fetch again. |
