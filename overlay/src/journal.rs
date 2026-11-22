@@ -447,6 +447,12 @@ pub struct Hop {
     pub id64: Option<i64>,
 }
 
+impl Hop {
+    pub fn xyz(&self) -> Option<[f64; 3]> {
+        Some([self.x?, self.y?, self.z?])
+    }
+}
+
 pub enum Gated<T> {
     Unchanged,
     Changed(T),

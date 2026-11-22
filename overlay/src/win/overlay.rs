@@ -1334,7 +1334,7 @@ impl Overlay {
             tick(*y, leg.scoopable, jump::target_rgb(leg.class.as_deref(), &leg.system));
         }
         let row_y = top - b.row_h / 2 + 1 + BD;
-        let end = if first.ly > 0.0 { ly_at(row_y, first.ly) } else { right };
+        let end = p.next_ly.map_or(right, |ly| ly_at(row_y, ly));
         let next_name = self.clipped(f.row, &first.system, end - name_x - icon_w);
         let name_end = name_x + self.text_w(f.row, &next_name);
         text(dc, f.row, name_x, row_y, &next_name, ROUTE_NEXT);
@@ -1350,7 +1350,7 @@ impl Overlay {
         }
         if let Some(last) = jump::destination(p) {
             let row_y = b.height - b.row_h + 1 + BD;
-            let end = ly_at(row_y, jump::ahead_ly(p));
+            let end = p.dest_ly.map_or(right, |ly| ly_at(row_y, ly));
             text(dc, f.row, name_x, row_y, &self.clipped(f.row, &last.system, end - name_x), JUMP_ORANGE);
             text(dc, f.row, star_x, row_y, &self.clipped(f.row, &p.dest_star, end - star_x), p.dest_rgb);
         }

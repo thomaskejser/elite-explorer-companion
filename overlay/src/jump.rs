@@ -3,6 +3,7 @@ use crate::exobio::Sheet;
 use crate::journal::Hop;
 use crate::kinds;
 use crate::lookup::SystemInfo;
+use crate::route::dist;
 use crate::table::thousands;
 use crate::theme::{Rgb, Role, kind_colour, star_colour};
 
@@ -35,6 +36,8 @@ pub struct Panel {
     pub here_rgb: Rgb,
     pub dest_star: String,
     pub dest_rgb: Rgb,
+    pub next_ly: Option<f64>,
+    pub dest_ly: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -107,11 +110,6 @@ pub fn route_popup(route: &[Hop]) -> Option<RoutePopup> {
 
 pub fn scoopable(class: Option<&str>) -> bool {
     class.and_then(|c| c.chars().next()).is_some_and(|c| SCOOPABLE.contains(c))
-}
-
-fn dist(a: &Hop, b: &Hop) -> Option<f64> {
-    let d = [b.x? - a.x?, b.y? - a.y?, b.z? - a.z?];
-    Some((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt())
 }
 
 pub fn target_rgb(class: Option<&str>, system: &str) -> Rgb {
@@ -206,10 +204,12 @@ pub fn stay() -> Panel {
         here_rgb: class_rgb(None),
         dest_star: String::new(),
         dest_rgb: class_rgb(None),
+        next_ly: None,
+        dest_ly: None,
     }
 }
 
-pub fn build(route: &[Hop], target: &str, target_class: Option<&str>, max_jump: Option<f64>) -> Panel {
+pub fn build(route: &[Hop], target: &str, target_class: Option<&str>, max_jump: Option<f64>, from: Option<[f64; 3]>) -> Panel {
     let at = route.iter().skip(1).position(|h| h.system == target).map(|i| i + 1);
     let class = target_class.map(String::from).or_else(|| at.and_then(|i| route[i].star_class.clone()));
     let mut panel = Panel {
@@ -227,6 +227,8 @@ pub fn build(route: &[Hop], target: &str, target_class: Option<&str>, max_jump: 
         here_rgb: class_rgb(None),
         dest_star: String::new(),
         dest_rgb: class_rgb(None),
+        next_ly: None,
+        dest_ly: None,
     };
     let Some(at) = at else {
         panel.legs.push(Leg {
@@ -244,7 +246,7 @@ pub fn build(route: &[Hop], target: &str, target_class: Option<&str>, max_jump: 
         .windows(2)
         .enumerate()
         .filter_map(|(i, w)| {
-            let ly = dist(&w[0], &w[1])?;
+            let ly = dist(&w[0].xyz()?, &w[1].xyz()?);
             Some(Leg {
                 system: w[1].system.clone(),
                 class: w[1].star_class.clone(),
@@ -260,17 +262,20 @@ pub fn build(route: &[Hop], target: &str, target_class: Option<&str>, max_jump: 
         panel.dest_star = star_text(dest.class.as_deref(), &dest.system, None);
         panel.dest_rgb = target_rgb(dest.class.as_deref(), &dest.system);
     }
+    let from_here = |h: &Hop| from.zip(h.xyz()).map(|(a, b)| dist(&a, &b));
+    panel.next_ly = from_here(&route[at]);
+    panel.dest_ly = route.last().and_then(from_here);
     panel
 }
 
 pub fn map_route(route: &[Hop], here: Option<&str>, max_jump: Option<f64>) -> MapRoute {
-    let placed: Vec<(&Hop, [f64; 3])> = route.iter().filter_map(|h| Some((h, [h.x?, h.y?, h.z?]))).collect();
+    let placed: Vec<(&Hop, [f64; 3])> = route.iter().filter_map(|h| Some((h, h.xyz()?))).collect();
     let at = here.and_then(|s| placed.iter().position(|(h, _)| h.system == s)).map_or(1, |i| i + 1);
     let legs = placed
         .windows(2)
         .enumerate()
         .map(|(i, w)| {
-            let ly = crate::route::dist(&w[0].1, &w[1].1);
+            let ly = dist(&w[0].1, &w[1].1);
             Leg {
                 system: w[1].0.system.clone(),
                 class: w[1].0.star_class.clone(),
@@ -386,10 +391,6 @@ pub fn ahead(p: &Panel) -> &[Leg] {
     &p.legs[at.min(p.legs.len())..]
 }
 
-pub fn ahead_ly(p: &Panel) -> f64 {
-    ahead(p).iter().map(|l| l.ly).sum()
-}
-
 pub fn destination(p: &Panel) -> Option<&Leg> {
     ahead(p).get(1..).and_then(<[Leg]>::last)
 }
@@ -463,7 +464,7 @@ mod tests {
     #[test]
     fn places_the_target_and_marks_legs() {
         let route = vec![hop("A", "K", 0.0), hop("B", "N", 60.0), hop("C", "M", 300.0), hop("D", "L", 340.0)];
-        let p = build(&route, "C", None, Some(50.0));
+        let p = build(&route, "C", None, Some(50.0), None);
         assert_eq!(p.class.as_deref(), Some("M"));
         assert_eq!(p.legs.iter().map(|l| (l.flown, l.next, l.boosted, l.scoopable)).collect::<Vec<_>>(), vec![
             (true, false, true, false),
@@ -475,13 +476,22 @@ mod tests {
     #[test]
     fn ahead_starts_at_the_next_stop_and_measures_beyond_it() {
         let route: Vec<Hop> = (0..6).map(|i| hop(&format!("S{i}"), "K", i as f64 * 10.0)).collect();
-        let p = build(&route, "S2", None, None);
+        let p = build(&route, "S2", None, None, None);
         let names: Vec<&str> = ahead(&p).iter().map(|l| l.system.as_str()).collect();
         assert_eq!(names, ["S2", "S3", "S4", "S5"]);
-        assert_eq!(ahead_ly(&p), 40.0);
-        let p = build(&route, "S5", None, None);
+        let p = build(&route, "S5", None, None, None);
         assert_eq!(ahead(&p).len(), 1);
-        assert_eq!(ahead_ly(&p), 10.0);
+    }
+
+    #[test]
+    fn the_next_stop_and_the_destination_are_measured_straight_from_here() {
+        let mut route: Vec<Hop> = (0..4).map(|i| hop(&format!("S{i}"), "K", i as f64 * 10.0)).collect();
+        route[2].y = Some(10.0);
+        let here = [4.0, 3.0, 0.0];
+        let p = build(&route, "S2", None, None, Some(here));
+        assert_eq!((p.next_ly, p.dest_ly), (Some(dist(&here, &[20.0, 10.0, 0.0])), Some(dist(&here, &[30.0, 0.0, 0.0]))));
+        assert!(p.dest_ly.unwrap() < ahead(&p).iter().map(|l| l.ly).sum::<f64>());
+        assert_eq!(build(&route, "S2", None, None, None).dest_ly, None);
     }
 
     #[test]
@@ -534,7 +544,7 @@ mod tests {
 
     #[test]
     fn a_target_off_the_route_is_one_leg() {
-        let p = build(&[hop("A", "K", 0.0)], "Z", Some("H"), None);
+        let p = build(&[hop("A", "K", 0.0)], "Z", Some("H"), None, None);
         assert_eq!(p.legs.len(), 1);
         assert_eq!(p.class_rgb, crate::theme::STAR_BLACK_HOLE);
         assert_eq!(class_rgb(Some("Q")), Role::Warn.rgb());
@@ -557,11 +567,11 @@ mod tests {
     #[test]
     fn the_destination_carries_its_class() {
         let route = vec![hop("A", "K", 0.0), hop("B", "M", 40.0), hop("C", "K", 80.0), hop("Screakou AA-A h182", "N", 120.0)];
-        let p = build(&route, "B", None, None);
+        let p = build(&route, "B", None, None, None);
         assert_eq!(destination(&p).map(|l| l.system.as_str()), Some("Screakou AA-A h182"));
         assert_eq!(p.dest_star, "Neutron Star");
         assert_eq!(p.dest_rgb, target_rgb(Some("N"), "Screakou AA-A h182"));
-        let last = build(&route, "Screakou AA-A h182", None, None);
+        let last = build(&route, "Screakou AA-A h182", None, None, None);
         assert_eq!(destination(&last), None);
         assert_eq!(last.dest_star, "");
     }
@@ -572,7 +582,7 @@ mod tests {
         assert_eq!(class_text("B", "Screakou AA-A d9-8805"), "B (Blue-White) Star");
         assert_eq!(class_text("B_BlueWhiteSuperGiant", "Screakou AA-A h182"), "B (Blue-White super giant) Star");
         let route = vec![hop("A", "K", 0.0), hop("B", "M", 40.0), hop("Screakou AA-A h182", "B", 80.0)];
-        assert_eq!(build(&route, "B", None, None).dest_star, "~B (Blue-White super giant) Star");
+        assert_eq!(build(&route, "B", None, None, None).dest_star, "~B (Blue-White super giant) Star");
         let info = SystemInfo { main_star: Some("B (Blue-White) Star".into()), ..SystemInfo::default() };
         assert_eq!(star_text(Some("B"), "Screakou AA-A h182", Some(&info)), "B (Blue-White) Star");
     }
@@ -581,14 +591,14 @@ mod tests {
     fn the_star_column_clears_the_widest_name() {
         let measure = |s: &str| 7 * s.chars().count() as i32;
         let route = vec![hop("Screakou WY-I d9-880", "K", 0.0), hop("Screakou WY-I d9-8805", "M", 40.0), hop("Sol", "G", 80.0)];
-        let mut p = build(&route, "Screakou WY-I d9-8805", None, None);
+        let mut p = build(&route, "Screakou WY-I d9-8805", None, None, None);
         p.here = Some("Screakou WY-I d9-880".into());
         assert_eq!(star_column(&p, 30, measure), measure("Screakou WY-I d9-8805"));
         p.carrier = Some(true);
         assert_eq!(star_column(&p, 30, measure), measure("Screakou WY-I d9-8805") + 30);
         p.here = Some("Screakou WY-I d9-880 with a long tail".into());
         assert_eq!(star_column(&p, 30, measure), measure("Screakou WY-I d9-880 with a long tail"));
-        let lone = build(&route, "Sol", None, None);
+        let lone = build(&route, "Sol", None, None, None);
         assert_eq!(star_column(&lone, 30, measure), measure("Sol"));
     }
 }

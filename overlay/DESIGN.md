@@ -289,9 +289,10 @@ The right side of the top pane, modelled on SrvSurvey's `PlotJumpInfo`; its logi
   - **Top**: the system the ship is in, named in cyan and ticked in the arrow's light grey (`ROUTE_NEXT`), pulsing with it while the FSD charges, with its star spelled out and coloured as the next system's is (below), from the jump's `StarClass` or the arrival star's `Scan`, with Spansh's subtype once looked up.
   - **Under the top**: the system's line (see *The system line*), in the name column.
   - The leg from the top to the next system ends in a filled arrowhead `ROUTE_ARROW_H` (8) px tall and `2 × ROUTE_ARROW_HALF` (10) px wide, its point on the next system's tick, in the next system's light grey (`ROUTE_NEXT`): the direction of travel.
-  - **Next**: the system being jumped to, named and ticked in light grey (`ROUTE_NEXT`): its name, the carrier icon, its star and the jump's length right-aligned; under it, its counts as icons, starting where the system names start, as the current system's body icon does.
+  - **Next**: the system being jumped to, named and ticked in light grey (`ROUTE_NEXT`): its name, the carrier icon, its star and its distance from the ship right-aligned (`Panel::next_ly`); under it, its counts as icons, starting where the system names start, as the current system's body icon does.
     Cyan and light grey are the galaxy map's own colours for these two names.
-  - **Bottom**: the final destination in orange, its star from its `NavRoute.json` `StarClass` (`Panel::dest_star`, `jump::destination`), and the light years left from the ship right-aligned (`jump::ahead_ly`).
+  - **Bottom**: the final destination in orange, its star from its `NavRoute.json` `StarClass` (`Panel::dest_star`, `jump::destination`), and its distance from the ship right-aligned (`Panel::dest_ly`).
+    Both distances are the straight line from the ship's position (`route::dist`), the figure Nearest shows for the same system, not the sum of the legs between.
     Only the target is looked up, so the destination's star is its class spelled out, never Spansh's subtype.
   - The three stars share one column: `ROUTE_GAP_CHARS` (2) characters past the widest of the names shown, measured in the row font with GDI, the next system's counting its carrier icon (`jump::star_column`), so a name one digit longer than another does not shift its star.
   - Between them each hop is a tick, unnamed: 2 px tall (`ROUTE_TICK_H`), 19 px across for a scoopable star (`KGBFOAM`, `ROUTE_TICK`) and 13 px for any other (`ROUTE_TICK_SHORT`).

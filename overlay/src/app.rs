@@ -2261,7 +2261,7 @@ impl App {
 
     fn update_coords(&mut self) {
         let current = self.system.clone().zip(self.pos).map(|(system, pos)| jump::Coord { system, pos });
-        let destination = self.route_hops.last().and_then(|h| Some(jump::Coord { system: h.system.clone(), pos: [h.x?, h.y?, h.z?] }));
+        let destination = self.route_hops.last().and_then(|h| Some(jump::Coord { system: h.system.clone(), pos: h.xyz()? }));
         let sheets: Vec<Sheet> = jump::coords_sheet(current.as_ref(), destination.as_ref()).into_iter().collect();
         if sheets != self.coord_sheets {
             self.coord_sheets = sheets;
@@ -2618,7 +2618,7 @@ impl App {
                 self.infos.insert(target.clone(), None);
                 self.lookup.ask(&target, id64);
             }
-            let mut p = jump::build(&self.route_hops, &target, class.as_deref(), self.loadout.as_ref().and_then(ship::unboosted_ceiling));
+            let mut p = jump::build(&self.route_hops, &target, class.as_deref(), self.loadout.as_ref().and_then(ship::unboosted_ceiling), self.pos);
             let info = self.infos.get(&target).and_then(Option::as_ref);
             p.star = jump::star_text(p.class.as_deref(), &target, info);
             p.counts = jump::counts_line(info);
