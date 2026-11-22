@@ -472,6 +472,7 @@ pub const TOP_FONT_DROP: i32 = 2;
 
 pub const FONT_PT: i32 = 11;
 pub const CLOCK_FONT_RISE: i32 = 3;
+pub const CLOCK_GAP_CHARS: i32 = 2;
 pub const REFERENCE_HEIGHT: i32 = 1440;
 pub const MIN_AUTO_SCALE: f64 = 0.5;
 

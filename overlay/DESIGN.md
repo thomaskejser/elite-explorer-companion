@@ -260,7 +260,7 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
     It has rows only while a carrier destination is set and a known system within range gets closer to it, and moves with every carrier event.
   - The tables' first columns are all `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `LY`.
   - The nearby-biology sheet under them is stretched to their width: its `SYSTEM` column takes the difference (`MIN_FLEX_CHARS`, 8, at least), and a name too long for it ends with `…`.
-- **Clock** (`Pane::Clock`, in the primary screen's bottom-right corner, `EDGE_MARGIN` from the right and the bottom): the clock (see *The clock*), on the dark panel, in a font `theme::CLOCK_FONT_RISE` (3) points over `FONT_PT`, larger than any table's so it reads at a glance.
+- **Clock** (`Pane::Clock`, in the primary screen's bottom-right corner, `EDGE_MARGIN` from the right and the bottom): the session's pace and the clock (see *The clock*), on the dark panel, in a font `theme::CLOCK_FONT_RISE` (3) points over `FONT_PT`, larger than any table's so it reads at a glance.
   It is shown on every game screen, and hides only with the rest of the HUD when Elite loses focus.
   It keeps its bottom-right corner when it resizes, and dragging it moves that corner.
 - **Marks** (`Pane::Marks`, laid along the game's own spectrum bar, wherever the last reading found it): the predicted icons and warnings (see *Marks on the bar*); it cannot be dragged and moves with the bar.
@@ -1544,9 +1544,13 @@ GDI draws no anti-aliased lines, and at the HUD's 19 px a curve built from them 
 
 ### The clock
 
-- The clock (`hh:mm` local) is the clock pane's one line, in the screen's bottom-right corner on every game screen.
+- The clock pane's one line, in the screen's bottom-right corner on every game screen, reads left to right: the system icon and the systems visited this session, the systems visited per minute (`0.5/min`), and the clock (`hh:mm` local), `CLOCK_GAP_CHARS` (2) characters apart.
   It is near-white (`CLOCK_TEXT`), with the dark edge every HUD text has.
-- `App::update_clock()` redraws only when the minute turns.
+- A session is the run of journal entries, of any event, ending now with no gap longer than `session::GAP_S` (1 h) between two entries or between the last entry and now, so walking away for an hour starts the count again at 0.
+  - At start `journal::read_session` walks the journals back from the newest, across files, to the first such gap; from then on every line the reader reads extends it (`session::Session`).
+  - Systems visited are the distinct `StarSystem`s of the session's `FSDJump`s: a carrier jump is not flown, and a system jumped to twice counts once.
+  - The rate is that count over the minutes since the session's first entry, the first minute counting as a full one, so it does not start at an absurd figure.
+- `App::update_clock()` redraws only when the minute, the count or the rate's shown figure changes.
 
 ## The throttle LEDs
 

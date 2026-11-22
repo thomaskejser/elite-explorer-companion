@@ -166,6 +166,7 @@ macro_rules! scene {
             tour: &$s.tables[TOUR],
             tour_line: $s.tour_line.as_deref(),
             clock: &$s.clock_text,
+            pace: &$s.pace,
             carrier: &$s.carrier_state,
             carrier_role: $s.carrier_role,
             neutron_plot: $s.neutron_plot.as_deref(),
@@ -248,6 +249,7 @@ pub struct App {
     next_jump_id64: Option<i64>,
     tables: [TargetTable; CYCLE.len()],
     clock_text: String,
+    pace: (String, String),
     system: Option<String>,
     sector: Option<String>,
     crafted: bool,
@@ -399,6 +401,7 @@ impl App {
             next_jump_id64: None,
             tables,
             clock_text: String::new(),
+            pace: (String::new(), String::new()),
             system: None,
             sector: None,
             crafted: false,
@@ -1042,8 +1045,11 @@ impl App {
 
     fn update_clock(&mut self) {
         let text = local_hh_mm();
-        if text != self.clock_text {
+        let (visited, rate) = self.reader.session.view(now_secs());
+        let pace = (visited.to_string(), format!("{rate:.1}/min"));
+        if text != self.clock_text || pace != self.pace {
             self.clock_text = text;
+            self.pace = pace;
             self.redraw();
         }
         let now = now_secs();

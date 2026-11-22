@@ -7,6 +7,8 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
+use crate::session::{self, Session};
+
 pub const POS_EVENTS: [&str; 3] = ["FSDJump", "CarrierJump", "Location"];
 pub const CLASS_EVENTS: [&str; 2] = ["FSDTarget", "StartJump"];
 pub const SHIP_EVENTS: [&str; 1] = ["Loadout"];
@@ -31,6 +33,7 @@ const INTEREST_KEYS: [&str; 15] = [
     "\"CodexEntry\"",
 ];
 const CARRIER_FILES: usize = 60;
+const SESSION_FILES: usize = 60;
 pub const CARRIER_CAPACITY_T: f64 = 25_000.0;
 pub const CARRIER_COOLDOWN_S: i64 = 300;
 const CARRIER_JUMP_S: i64 = 60;
@@ -136,15 +139,17 @@ pub struct JournalReader {
     path: Option<PathBuf>,
     file: Option<File>,
     pending: Vec<u8>,
+    pub session: Session,
 }
 
 impl JournalReader {
     pub fn new(dir: PathBuf) -> JournalReader {
-        JournalReader { dir, path: None, file: None, pending: Vec::new() }
+        JournalReader { dir, path: None, file: None, pending: Vec::new(), session: Session::default() }
     }
 
     pub fn prime(&mut self) -> Option<Value> {
         self.path = latest_journal(&self.dir);
+        self.session = read_session(&self.dir);
         let path = self.path.clone()?;
         let text = read_lossy(&path).unwrap_or_default();
         let last = text
@@ -195,18 +200,44 @@ impl JournalReader {
         if let Some(end) = self.pending.iter().rposition(|&b| b == b'\n') {
             let complete: Vec<u8> = self.pending.drain(..=end).collect();
             let text = String::from_utf8_lossy(&complete);
+            text.lines().for_each(|l| self.session.line(l));
             events.extend(text.lines().filter_map(interesting));
         }
         let newest = latest_journal(&self.dir);
         if let Some(newest) = newest.filter(|n| Some(n) != self.path.as_ref()) {
             self.path = Some(newest.clone());
             if let Some(text) = read_lossy(&newest) {
+                text.lines().for_each(|l| self.session.line(l));
                 events.extend(text.lines().filter_map(interesting));
             }
             self.open_at_end(&newest);
         }
         events
     }
+}
+
+pub fn read_session(dir: &Path) -> Session {
+    let mut files = journals(dir);
+    files.sort_by_key(|f| std::cmp::Reverse(f.1));
+    let (mut first, mut last) = (None, None);
+    let mut jumps: Vec<String> = Vec::new();
+    'files: for (path, _) in files.into_iter().take(SESSION_FILES) {
+        let Some(text) = read_lossy(&path) else { continue };
+        for line in text.lines().rev() {
+            let Some(at) = session::stamp(line) else { continue };
+            if first.is_some_and(|newer: i64| newer - at > session::GAP_S) {
+                break 'files;
+            }
+            first = Some(at);
+            last = last.or(Some(at));
+            if session::is_jump(line) {
+                jumps.push(line.to_string());
+            }
+        }
+    }
+    let mut s = Session::default();
+    s.extend(first, jumps.iter().rev(), last);
+    s
 }
 
 #[derive(Clone, Debug, Default)]

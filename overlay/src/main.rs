@@ -31,6 +31,7 @@ mod prefs;
 mod neutron_route;
 mod route;
 mod row;
+mod session;
 mod ship;
 mod table;
 mod theme;

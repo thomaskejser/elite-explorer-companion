@@ -170,6 +170,7 @@ pub struct Scene<'a> {
     pub tour: &'a TargetTable,
     pub tour_line: Option<&'a str>,
     pub clock: &'a str,
+    pub pace: &'a (String, String),
     pub carrier: &'a str,
     pub carrier_role: Role,
     pub neutron_plot: Option<&'a str>,
@@ -646,7 +647,7 @@ impl Overlay {
             Pane::Plan => self.layout_plan(scene),
             Pane::Marks => self.layout_marks(scene),
             Pane::Giants => scene.giants.map_or(Layout::sized(1, 1), |g| Layout::sized(g.size.0, g.size.1)),
-            Pane::Clock => Layout::sized(self.text_w(self.fonts.row, scene.clock) + 2 * self.px(PAD_X), Self::label_h(self.fonts.row)),
+            Pane::Clock => Layout::sized(self.clock_parts(scene).last().map_or(0, |(x, _)| *x) + 2 * self.px(PAD_X), Self::label_h(self.fonts.row)),
         }
     }
 
@@ -1055,6 +1056,19 @@ impl Overlay {
         self.px(JUMP_PAD) + 2 * self.px(JUMP_TICK) + self.px(JUMP_PAD)
     }
 
+    fn clock_parts<'s>(&self, scene: &'s Scene) -> Vec<(i32, Option<&'s str>)> {
+        let f = self.fonts.row;
+        let gap = CLOCK_GAP_CHARS * f.char_w;
+        let mut x = f.line_h + self.px(JUMP_PAD);
+        let mut parts = Vec::new();
+        for (i, s) in [scene.pace.0.as_str(), scene.pace.1.as_str(), scene.clock].into_iter().enumerate() {
+            parts.push((x, Some(s)));
+            x += self.text_w(f, s) + if i < 2 { gap } else { 0 };
+        }
+        parts.push((x, None));
+        parts
+    }
+
     fn layout_top(&self, scene: &Scene) -> Layout {
         let f = &self.fonts;
         let table = self.table_box(scene.nearest);
@@ -1249,7 +1263,12 @@ impl Overlay {
             }
         }
         if self.pane == Pane::Clock {
-            text(dc, f.row, self.px(PAD_X), 1 + BD, scene.clock, CLOCK_TEXT);
+            let icon = f.row.line_h;
+            let parts = self.clock_parts(scene);
+            system_icon(dc, POINT { x: self.px(PAD_X) + icon / 2, y: Self::label_h(f.row) / 2 }, icon, CLOCK_TEXT);
+            for (x, s) in parts.iter().filter_map(|(x, s)| Some((x, (*s)?))) {
+                text(dc, f.row, self.px(PAD_X) + x, 1 + BD, s, CLOCK_TEXT);
+            }
         }
         if let (Pane::Top, Some(cy)) = (self.pane, l.carrier_y) {
             if !Self::here_in_route(scene) {
