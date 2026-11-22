@@ -59,7 +59,7 @@ use crate::args::Args;
 use crate::dbworker::DbWorker;
 use crate::fss::Fss;
 use crate::win::main_window::MainWindow;
-use crate::win::overlay::{HYPER_TIMER, Overlay, PULSE_TIMER, Pane, Style, TICK_TIMER};
+use crate::win::overlay::{HYPER_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Pane, Style, TICK_TIMER};
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -91,6 +91,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     a.step_pulse();
                 } else if wparam.0 == HYPER_TIMER {
                     a.step_hyper();
+                } else if wparam.0 == PLAN_TIMER {
+                    a.step_plan();
                 } else {
                     a.step_flash();
                 }

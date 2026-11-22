@@ -30,7 +30,7 @@ use crate::trace;
 use crate::win::hotkeys::{self, Action};
 use crate::jump::{self, HereLine, Panel, RoutePopup};
 use crate::lookup::{Locate, Lookup, SystemInfo};
-use crate::win::overlay::{FLASH_TIMER, HYPER_TIMER, Overlay, PULSE_TIMER, Scene, Style, pulse_radius, standby_glow};
+use crate::win::overlay::{FLASH_TIMER, HYPER_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Scene, Style, pulse_radius, standby_glow};
 use crate::prefs::{self, Prefs};
 use crate::win::screen;
 use crate::win::carrier_card::{Field, Section};
@@ -60,6 +60,7 @@ pub const UNFOUND_ROWS: i64 = 3;
 const SECTOR_ROWS: usize = 27;
 const FSD_CHARGING: u64 = 1 << 17;
 const ROUTE_POPUP: Duration = Duration::from_millis(2000);
+const ROUTE_PLAN_MAX: Duration = Duration::from_secs(60);
 const GUI_STATION: u64 = 5;
 const GUI_GALAXY_MAP: u64 = 6;
 const GUI_SYSTEM_MAP: u64 = 7;
@@ -228,6 +229,7 @@ pub struct App {
     pub surface_pane: Overlay,
     pub clock_pane: Overlay,
     route_popup: Option<(RoutePopup, Instant)>,
+    route_planning: bool,
     here: Here,
     exo_target: Option<ExoSystemRow>,
     exo_target_for: Option<String>,
@@ -377,6 +379,7 @@ impl App {
             surface_pane,
             clock_pane,
             route_popup: None,
+            route_planning: false,
             galaxy: Galaxy::start(crate::paths::screenshot_dir().join("galaxy")),
             galaxy_hidden: false,
             giants: None,
@@ -652,7 +655,12 @@ impl App {
         for (req_id, payload) in self.worker.drain() {
             let Some(then) = self.pending.remove(&req_id) else { continue };
             match payload {
-                Err(e) => self.note(&format!("database error: {e}")),
+                Err(e) => {
+                    if matches!(then, Then::Routed { .. }) {
+                        self.end_planning(Some("Neutron route failed".into()));
+                    }
+                    self.note(&format!("database error: {e}"));
+                }
                 Ok(r) => {
                     let _p = self.timing.phase("db_result");
                     self.dispatch(then, r);
@@ -1705,8 +1713,42 @@ impl App {
     }
 
     fn flash(&mut self, title: String) {
-        self.route_popup = Some((RoutePopup { title, rows: Vec::new() }, Instant::now() + ROUTE_POPUP));
+        self.route_popup = Some((RoutePopup { title, rows: Vec::new(), neutron: None }, Instant::now() + ROUTE_POPUP));
         self.redraw();
+    }
+
+    fn start_planning(&mut self, dest: &str) {
+        let title = format!("Plotting a neutron route to {dest}");
+        self.route_popup = Some((RoutePopup { title, rows: Vec::new(), neutron: Some(true) }, Instant::now() + ROUTE_PLAN_MAX));
+        if !self.route_planning {
+            self.popup.start_timer(PLAN_TIMER, theme::NEUTRON_PLAN_BLINK_MS);
+            self.route_planning = true;
+        }
+        self.redraw();
+    }
+
+    fn end_planning(&mut self, result: Option<String>) {
+        if !self.route_planning {
+            return;
+        }
+        self.popup.stop_timer(PLAN_TIMER);
+        self.route_planning = false;
+        self.route_popup = result.map(|title| (RoutePopup { title, rows: Vec::new(), neutron: Some(true) }, Instant::now() + ROUTE_POPUP));
+        self.redraw();
+    }
+
+    pub fn step_plan(&mut self) {
+        let blinking = self.route_planning && self.route_popup.as_mut().is_some_and(|(p, _)| {
+            p.neutron = p.neutron.map(|lit| !lit);
+            p.neutron.is_some()
+        });
+        if !blinking {
+            self.popup.stop_timer(PLAN_TIMER);
+            self.route_planning = false;
+            return;
+        }
+        let scene = scene!(self);
+        self.popup.refresh(&scene);
     }
 
     fn capture_galaxy(&mut self) {
@@ -2016,6 +2058,7 @@ impl App {
             );
             return;
         }
+        self.start_planning(&dest);
         self.route_attempt(dest, dest_xyz, vec![600.0, 2500.0]);
     }
 
@@ -2032,10 +2075,16 @@ impl App {
     }
 
     fn routed(&mut self, mut r: Results, dest: String, dest_xyz: [f64; 3], rest: Vec<f64>) {
-        let (Some(pos), Some(jump)) = (self.pos, self.jump_range) else { return };
+        let (Some(pos), Some(jump)) = (self.pos, self.jump_range) else {
+            self.end_planning(None);
+            return;
+        };
         let boosted = jump * ship::neutron_boost(self.loadout.as_ref());
         let direct = dist(&pos, &dest_xyz);
-        let Some(Answer::Points(names, xyz)) = r.remove("neutron_corridor") else { return };
+        let Some(Answer::Points(names, xyz)) = r.remove("neutron_corridor") else {
+            self.end_planning(None);
+            return;
+        };
         let hops = {
             let _p = self.timing.phase("route_search");
             route::plan(&xyz, &pos, &dest_xyz, jump, boosted)
@@ -2045,6 +2094,7 @@ impl App {
                 self.route_attempt(dest, dest_xyz, rest);
                 return;
             }
+            self.end_planning(Some(format!("No neutron route to {dest}")));
             self.note(
                 &format!(
                     "no neutron route to {dest} ({} ly) at {} ly ({} ly boosted) -- nothing \
@@ -2062,6 +2112,7 @@ impl App {
         self.route = Some(route);
         self.route_dest = Some(dest.clone());
         self.set_neutron_plot();
+        self.end_planning(self.neutron_plot.clone());
         self.copy_next_hop(&format!("neutron route to {dest}: {n} jump(s)"));
         self.refresh(false);
     }

@@ -335,6 +335,9 @@ A plot that rewrites `NavRoute.json` puts a box in the lower half of the screen 
 - A route with no target shows nothing, and neither does the route already in `NavRoute.json` when the overlay starts.
 - It lists what the plot revealed, so a system somebody has already scanned is listed too; Nearest's find rows leave those out.
 - The logic is `jump::route_popup`, unit-tested; the pane only draws it.
+- **Neutron planning**: while the `SHIFT+N` planner runs, the same box says `Plotting a neutron route to <destination>` with the neutron icon before it, blinking every `NEUTRON_PLAN_BLINK_MS` (400 ms) on the popup's `PLAN_TIMER`, so a planner that takes seconds does not look like a key that did nothing.
+  - When it finishes, the box shows the result for `ROUTE_POPUP` with the icon lit: `N jumps to <destination>`, `No neutron route to <destination>`, or `Neutron route failed` on a database error.
+  - A planner that never answers stops blinking after `ROUTE_PLAN_MAX` (60 s), when the box expires.
 
 ## Exobiology
 

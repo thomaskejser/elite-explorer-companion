@@ -50,6 +50,7 @@ pub struct MapRoute {
 pub struct RoutePopup {
     pub title: String,
     pub rows: Vec<(String, String, Rgb)>,
+    pub neutron: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -105,7 +106,7 @@ pub fn route_popup(route: &[Hop]) -> Option<RoutePopup> {
         1 => "1 target on this route".to_string(),
         n => format!("{n} targets on this route"),
     };
-    Some(RoutePopup { title, rows })
+    Some(RoutePopup { title, rows, neutron: None })
 }
 
 pub fn scoopable(class: Option<&str>) -> bool {

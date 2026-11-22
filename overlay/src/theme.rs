@@ -393,6 +393,7 @@ pub const HYPER_REST: f64 = 0.6;
 pub const HYPER_STEPS: f64 = 20.0;
 pub const HYPER_STEP_MS: u32 = 40;
 pub const HYPER_MAX_S: u64 = 90;
+pub const NEUTRON_PLAN_BLINK_MS: u32 = 400;
 pub const MINIMAP_REGION_BORDER: Rgb = Rgb::hex(0x9a7a50);
 pub const MINIMAP_REGION_ALPHA: f64 = 0.7;
 pub const MINIMAP_STRETCH: [f64; 2] = [0.02, 0.99];
