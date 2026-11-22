@@ -441,7 +441,7 @@ Every model table follows sections 1–5, and each `refresh.py` is the complete 
 | `carrier_position` | derived | `etl/carrier_position/refresh.py` (re-run after every `carrier` load) |
 | `station` | downloaded (Spansh's `galaxy_stations` dump, ~4.5 GB): stations offering Universal Cartographics, Vista Genomics, or large-pad repair and rearm | `etl/station/refresh.py` — never deletes, flags `is_listed`; a fleet carrier's position is only as fresh as `last_reported` |
 | `station_service` | downloaded (Spansh station search, Material Trader + Technology Broker) | `etl/station_service/refresh.py` — pulls the API before it opens the database; never deletes, flags `is_listed` |
-| `system_poi` | derived | `etl/system_poi/refresh.py` (re-run after either POI link) |
+| `system_poi` | derived: every (system, POI kind) pair the catalogue observations resolve to, not the one rarest kind the `poi_id` columns hold | `etl/system_poi/refresh.py` (re-run after a POI catalogue stage; it resolves the observations itself) |
 | `body_poi` | derived: the body-level POIs with their body, plus GEC write-ups naming a body `system_body` holds | `etl/body_poi/refresh.py` (re-run after `etl/system_body/poi.py` or an EDAstro POI stage) |
 | `system_catalog_alias` | hand-editable `input/system_catalog_alias.parquet`, **deletes** | `etl/system_catalog_alias/refresh.py`; `seed.py` (**network**) wrote the file once |
 | `system_catalog` | hand-editable `input/system_catalog.parquet`, plus the commander's `input/commander_alias.parquet` | `etl/system_catalog/refresh.py`, after the aliases; `seed.py` (**network**) wrote the catalogue once; `scripts/export_commander_aliases.py` extends the commander file from app-state `system_alias` (overlay stopped), and a commander alias sets `system_id` only for a catalogue name nothing else resolved, from the id64 its route reported |
@@ -460,7 +460,7 @@ Every model table follows sections 1–5, and each `refresh.py` is the complete 
 
 ### If it adds no facts, ask whether the model should hold it at all
 
-`system_neutron`, `carrier_position` and `system_poi` add no facts: every value is copied from `system_known`, `system_body`, `carrier` or `sector`.
+`system_neutron`, `carrier_position` and `system_poi` add no facts: every value is copied from `system_known`, `carrier`, `sector` or the staged POI observations.
 The overlay reads them from the mirror `etl/refresh_current.py` writes, so a model-side copy is an intermediate between two derivations and one more thing that drifts.
 
 - **`system_neutron` is derived into the mirror at refresh time and is not held in the model.**
@@ -469,7 +469,7 @@ The overlay reads them from the mirror `etl/refresh_current.py` writes, so a mod
   `etl/refresh_current.py` creates every mirror table from that file after dropping and CHECKPOINTing, so a missing file fails at `CREATE TABLE` and leaves the app-state database with no neutrons, no carriers and no predictions.
   To move a table out of the model: drop the model table, delete the builder, remove its `common.db.REFERENCES` entries, and say in the schema file that the table is mirror-only.
 - **`carrier_position` and `system_poi` stay materialised because the HUD asks their question on every jump and DuckDB has nothing to probe on.**
-  2,524 carriers resolved through `system_known` scan all 200,676,922 rows (1,440 ms warm, 5,224 cold), and the 10,023 `system_body` rows carrying an `poi_id` scan all 577,639,044; materialised, 1.8 ms and 1.6 ms.
+  2,524 carriers resolved through `system_known` scan all 200,676,922 rows (1,440 ms warm, 5,224 cold), and `system_poi` resolves 388,028 catalogue observations from three staged feeds; materialised, 1.8 ms and 1.6 ms.
   They are snapshots of a join and go stale silently (a carrier that jumped keeps its old position), so re-run each after its source loads; both are merge-only, so a no-op run looks like one.
   Measure before assuming they are worth their rows.
 - **`body_type_census` is a view.**

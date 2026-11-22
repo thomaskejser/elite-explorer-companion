@@ -2,27 +2,22 @@ import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent))
 from common.db import (check_references, connect, merge_counts, prepare_table,
                        report_merge, run_sql_file, table_count, transform_file)
+from common.poi_link import stage_poi_events
 
 HERE = pathlib.Path(__file__).resolve().parent
 TABLE = "system_poi"
-SOURCE = "main.system_known + main.system_body"
+SOURCE = "staging.poi_event"
 
 
 def load(con):
     before = prepare_table(con, TABLE, SOURCE)
 
-    print("  unioning the two POI attributions "
-          "(scans system_body -- minutes, not seconds)...", flush=True)
+    stage_poi_events(con)
     run_sql_file(con, transform_file(TABLE))
 
-    n_src, n_sys, n_level, n_body = con.execute("""
-        SELECT (SELECT count(*) FROM transform.system_poi),
-               (SELECT count(DISTINCT system_id) FROM transform.system_poi),
-               (SELECT count(*) FROM main.system_known WHERE poi_id IS NOT NULL),
-               (SELECT count(*) FROM main.system_body  WHERE poi_id IS NOT NULL)
-        """).fetchone()
+    n_src, n_sys = con.execute("""
+        SELECT count(*), count(DISTINCT system_id) FROM transform.system_poi""").fetchone()
     print(f"transform.system_poi: {n_src:,} (system, POI) pair(s) over {n_sys:,} system(s)")
-    print(f"  from {n_level:,} system-level and {n_body:,} body-level attribution(s)")
 
     inserted, updated = merge_counts(con, HERE / "counts.sql")
     run_sql_file(con, HERE / "load.sql")

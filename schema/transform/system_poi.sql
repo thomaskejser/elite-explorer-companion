@@ -14,37 +14,27 @@ CREATE TABLE transform.system_poi (
 );
 
 INSERT INTO transform.system_poi (system_id, poi_id, system, sector, x, y, z)
-SELECT k.system_id, k.poi_id,
+SELECT DISTINCT k.system_id, e.poi_id,
        CASE WHEN k.sector_id = 0 THEN k.system_in_sector
             ELSE sc.sector || ' ' || k.system_in_sector END,
        sc.sector, k.x, k.y, k.z
-FROM main.system_known k
-JOIN main.sector sc ON sc.sector_id = k.sector_id
-WHERE k.poi_id IS NOT NULL
-UNION
-SELECT k.system_id, sb.poi_id,
-       CASE WHEN k.sector_id = 0 THEN k.system_in_sector
-            ELSE sc.sector || ' ' || k.system_in_sector END,
-       sc.sector, k.x, k.y, k.z
-FROM main.system_body sb
-JOIN main.system_known k ON k.system_id = sb.system_id
-JOIN main.sector sc      ON sc.sector_id = k.sector_id
-WHERE sb.poi_id IS NOT NULL;
+FROM staging.poi_event e
+JOIN main.system_known k ON k.system_id = e.system_id
+JOIN main.sector sc      ON sc.sector_id = k.sector_id;
+
 
 COMMENT ON TABLE transform.system_poi IS
-'TRANSFORM: the union of the model''s two POI attributions, shaped exactly as main.system_poi merges it. Rebuilt on every load -- derived, never edited, safe to drop.
+'TRANSFORM: every (system, POI kind) pair a catalogue observation resolves to, shaped exactly as main.system_poi merges it. Rebuilt on every load -- derived, never edited, safe to drop.
 
-*** IT READS main, NOT staging. *** main.system_poi adds no facts; it is a SNAPSHOT that exists only so the overlay does not pay for this query, which reaches 10,023 body-level rows by scanning system_body''s 577.6M. Everything it needs already lives in main, so there is no feed to stage and etl/system_poi has no stage.py.
+*** IT READS staging.poi_event, NOT THE poi_id COLUMNS. *** system_known.poi_id and system_body.poi_id each hold ONE kind, the rarest (common/poi_link.py), so a system with a K10 anomaly and a green gas giant shows only the anomaly there. Built from those columns this table held 68,470 of the 181,702 pairs the observations resolve to, and the overlay never offered the giant. etl/system_poi/load.py rebuilds staging.poi_event itself, so the pairs are as fresh as the staged catalogues.
 
-The UNION is a deduplicating one on purpose: a system whose own poi_id and one of whose bodies name the SAME kind must yield one row, and two bodies naming one kind likewise. The primary key holds that to account.
-
-Run it AFTER both --poi phases. It copies poi_id as it finds it, so a half-linked model produces a half-populated snapshot with no complaint.';
+DISTINCT on purpose: many reports of one kind in one system, system-level or on several bodies, yield one row. The primary key holds that to account.';
 
 COMMENT ON COLUMN transform.system_poi.system_id IS
 'Copied from main.system_known.system_id, never reallocated. Not the game''s id64.';
 
 COMMENT ON COLUMN transform.system_poi.poi_id IS
-'The POI kind, from system_known.poi_id or system_body.poi_id. Part of the key: one system can hold several kinds, each its own row.';
+'The POI kind, from staging.poi_event. Part of the key: one system can hold several kinds, each its own row.';
 
 COMMENT ON COLUMN transform.system_poi.system IS
 'The FULL, PASTEABLE system name, composed HERE and nowhere else. *** THIS IS THE ONE PLACE ETL.md''S BAN ON CONCATENATING SECTOR IS LIFTED *** -- the overlay needs a name a commander can paste into the galaxy map. sector_id = 0 is handled explicitly, because blind concatenation yields "crafted Charick Drift", which the map rejects, and 581 POI systems were hit by exactly that.';

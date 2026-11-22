@@ -894,7 +894,7 @@ It reads a mirror in the `model` schema of its own app-state file, so `etl/` can
 | `system_predicted` | 2,607,665 |
 | `system_known_probe` | 7,004,030 |
 | `carrier` / `carrier_position` | 90,364 / 90,297 |
-| `system_poi` / `poi` | 67,544 / 260 |
+| `system_poi` / `poi` | 181,702 / 260 |
 | `station_service` | 4,279 |
 | `sector` / `region` | 12,110 / 42 |
 | `system_unfound` | 236 |
