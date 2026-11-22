@@ -19,6 +19,7 @@ Positions are shares of the bar, 0 at LOW and 1 at HIGH; L is the bar's length.
 - Asteroid clusters light slots 62 to 68 (0.314 to 0.344), reaching a slot below their published range; the game resolves them on the honk, yet their wave stays on the bar in about two systems of three that have them.
 - Sudarsky class V lights slots 173 and 174 (0.876 and 0.881), learned from two systems.
 - Sudarsky class IV lights slots 165 to 170; one giant lit 168, 169 or both in four systems, and two giants lit 167 to 169 in the one system holding two, so a third neighbouring spike may mean a second giant.
+- Ammonia worlds light slots 109 to 113 (0.552 to 0.572); 110 and 111 were filled from a single system whose ammonia world lit them, three votes each.
 - Classes with no slot yet: helium-rich gas giant.
 
 ## Waves
@@ -66,7 +67,7 @@ The `calibrate-fss` skill runs the whole procedure.
 - `python scripts/fss_wavelets.py` rebuilds the single-body template and its shape statistics.
 - `python scripts/fss_bands.py` summarises where each class's icons land, from `tuned.csv`.
 
-Last score, 218 systems, each left out of the table it is scored with: 621 classes right, 171 false, 59 missed, 27 unknown slots.
+Last score, 287 systems, each left out of the table it is scored with: 791 classes right, 233 false, 90 missed, 41 unknown slots.
 
 ## Open questions
 
