@@ -9,7 +9,7 @@ WITH landed AS MATERIALIZED (
         FROM staging.spansh_galaxy_body b
         WHERE (b.sub_type ILIKE '%gas giant%' OR b.sub_type = 'Water giant')
           AND b.surface_temp_k IS NOT NULL
-          AND b.surface_temp_k <> round(b.surface_temp_k)
+          AND (b.surface_temp_k <> round(b.surface_temp_k) OR b.update_time >= '2024-02-01')
           AND b.earth_masses > 0
           AND b.radius > 0)
   WHERE kind IS NOT NULL
@@ -28,4 +28,4 @@ JOIN main.sector sc ON sc.sector_id = k.sector_id
 WHERE g.verdict IN ('GREEN', 'GREEN_LOW_CONFIDENCE')
 QUALIFY row_number() OVER (PARTITION BY g.system_id, g.body ORDER BY g.verdict) = 1;
 
-COMMENT ON TABLE transform.system_green_giant IS 'TRANSFORM: the gas giants of staging.spansh_galaxy_body that ggg_verdict calls green, leaving out every whole-number surface_temp_k because Spansh rounds some temperatures to whole kelvins and the cracks sit on whole numbers, named and placed through main.system_known, shaped exactly as main.system_green_giant merges it. Rebuilt on every load, safe to drop.';
+COMMENT ON TABLE transform.system_green_giant IS 'TRANSFORM: the gas giants of staging.spansh_galaxy_body that ggg_verdict calls green, leaving out a whole-number surface_temp_k on a body last updated before 2024-02-01, when Spansh truncated temperatures to whole kelvins and the cracks sit on whole numbers, named and placed through main.system_known, shaped exactly as main.system_green_giant merges it. Rebuilt on every load, safe to drop.';
