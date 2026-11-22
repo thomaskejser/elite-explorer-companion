@@ -1,6 +1,6 @@
 use crate::bands::Slot;
 
-pub const SLOTS: [Slot; 87] = [
+pub const SLOTS: [Slot; 88] = [
     Slot { slot: 62, class: "Asteroid cluster", atmosphere: false },
     Slot { slot: 63, class: "Asteroid cluster", atmosphere: false },
     Slot { slot: 64, class: "Asteroid cluster", atmosphere: false },
@@ -64,6 +64,7 @@ pub const SLOTS: [Slot; 87] = [
     Slot { slot: 138, class: "Gas giant with water based life", atmosphere: false },
     Slot { slot: 142, class: "Gas giant with ammonia based life", atmosphere: false },
     Slot { slot: 143, class: "Gas giant with ammonia based life", atmosphere: false },
+    Slot { slot: 144, class: "Gas giant with ammonia based life", atmosphere: false },
     Slot { slot: 145, class: "Sudarsky class I gas giant", atmosphere: false },
     Slot { slot: 146, class: "Sudarsky class I gas giant", atmosphere: false },
     Slot { slot: 147, class: "Sudarsky class I gas giant", atmosphere: false },
