@@ -65,6 +65,14 @@ pub fn name_centre(system: &str, sector_id: i64) -> Option<([f64; 3], f64)> {
 }
 
 pub const SECTOR_LY: f64 = 1280.0;
+const VOID_CROSS_COLUMNS: (f64, f64) = (38.0, 40.0);
+const VOID_CROSS_ROWS: (f64, f64) = (18.0, 19.0);
+
+pub fn in_void_cross(x: f64, z: f64) -> bool {
+    let column = ((x + 49985.0) / SECTOR_LY).floor();
+    let row = ((z + 24105.0) / SECTOR_LY).floor();
+    (VOID_CROSS_COLUMNS.0..=VOID_CROSS_COLUMNS.1).contains(&column) || (VOID_CROSS_ROWS.0..=VOID_CROSS_ROWS.1).contains(&row)
+}
 
 pub fn sector_cell(sector_id: i64) -> [i64; 3] {
     [sector_id % 128, (sector_id / 128) % 128, sector_id / 16384]
@@ -82,6 +90,24 @@ pub fn boxel_index(system: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cross_agrees_with_the_etl_macro() {
+        let con = duckdb::Connection::open_in_memory().unwrap();
+        con.execute_batch(include_str!("../../schema/macro/void_cross.sql")).unwrap();
+        let mut stmt = con.prepare("SELECT void_cross(?, ?)").unwrap();
+        let edges = [-49985.0, -1345.0, 2495.0, -1065.0, 1495.0, 0.0];
+        for &x in edges.iter().chain(&[-20000.0, 10000.0]) {
+            for &z in edges.iter().chain(&[-20000.0, 30000.0]) {
+                for (dx, dz) in [(0.0, 0.0), (-0.01, 0.0), (0.0, -0.01), (0.01, 0.01)] {
+                    let (x, z) = (x + dx, z + dz);
+                    let sql: bool = stmt.query_row(duckdb::params![x, z], |r| r.get(0)).unwrap();
+                    assert_eq!(in_void_cross(x, z), sql, "x {x} z {z}");
+                }
+            }
+        }
+        assert!(in_void_cross(0.0, 0.0) && !in_void_cross(-20000.0, 30000.0));
+    }
 
     #[test]
     fn boxel_centre_holds_the_system() {

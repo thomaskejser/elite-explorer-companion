@@ -151,15 +151,16 @@ The other targets gate the same way:
 - **Open: catalogued Wolf-Rayets beyond the budget.**
   All 14 Wolf-Rayets in the random plots were catalogued unscanned names, most in sectors whose budget looks spent (Juenoe: 5 found, 0.2 expected), so the budget does not yet rank Wolf-Rayets among random names.
 
-## The Stellar Forge cross (confidence A)
+## The void cross (confidence A)
 
-- Rare objects are suppressed in two slabs straddling the x = 0 and z = 0 planes, a plus sign through Sol on a top-down map.
+- The void cross is a plus sign of sector strips through Sol on a top-down map, the macro `void_cross`, where the Stellar Forge suppresses mass-h systems and the rare objects they hold (GLOSSARY.md).
+- Within it, rare objects are also suppressed in two slabs straddling the x = 0 and z = 0 planes, by distance from the plane.
   - Players report it as a Stellar Forge suppression of black holes, neutron stars, white dwarfs, Wolf-Rayets, blue and large stars near the galaxy's axes, an 800 ly gap on EDAstro's star-type maps ([Scott Manley, 2019](https://x.com/DJSnM/status/1166234048919822336), [Stellar Forge wiki](https://elite-dangerous.fandom.com/wiki/Stellar_Forge)).
   - No source found gives its edges, so the edges below are this project's measurements.
   - The 800 ly gap is the core within about 400 ly of a plane, where black holes, neutrons and supergiants are near 0.
   - It is a slab, not an axis: at |x| < 300 the core is near 0 at every height, |y| < 300 through |y| > 1,500, and the Wolf-Rayet strip holds none at any height.
-- Wolf-Rayets are absent in whole sector cells, not within a distance of the planes: sector columns 38–40 (x = −1,345 to +2,495) and rows 18–19 (z = −1,065 to +1,495), the macro `wr_cross`.
-  - The cross is not centred on Sol: it reaches 2,495 ly on +x and only 1,065 ly on −z.
+- Wolf-Rayets are absent in whole sector cells, not within a distance of the planes: sector columns 38–40 (x = −1,345 to +2,495) and rows 18–19 (z = −1,065 to +1,495), the void cross.
+  - The void cross is not centred on Sol: it reaches 2,495 ly on +x and only 1,065 ly on −z.
   - 0 of 3,882 scanned mass-h systems inside hold a Wolf-Rayet, 1,368 of them beyond 1,200 ly of either plane.
   - Outside, the share is about 19%, and it jumps to that within 20 ly of the x edges at −1,345 and +2,495.
   - The z edges rest on fewer systems: none of 81 scanned mass-h systems inside the z strip and outside the x strip holds one, where about 15 are expected.
@@ -184,10 +185,10 @@ The other targets gate the same way:
   - O-types step down at x = −1,345, and on +x recover near 1,700 ly rather than at the edge.
   - Near the planes the suppression follows distance, not the grid: black holes, neutrons and supergiants are near 0 within about 350 ly of x = 0 and about half-rate out to about 900 ly.
   - Check: observed / expected per 160 ly bin of x for scanned e–h systems with |z| > 2,600, and of z for systems outside the x strip, measured 2026-11-06.
-- `pred_cross` keys every factor by distance band and by `wr_cross`, so each target is measured separately inside and outside the strips; inside them a factor may exceed 1.
-- Wolf-Rayet takes 0 in every cell inside `wr_cross` because none is observed there, not because it is assumed.
+- `pred_cross` keys every factor by distance band and by `void_cross`, so each target is measured separately inside and outside the strips; inside them a factor may exceed 1.
+- Wolf-Rayet takes 0 in every cell inside `void_cross` because none is observed there, not because it is assumed.
 - A mass-h name priced from its sector's budget takes the factor capped at 1, since the sector's own count already carries the rise.
-- `pred_rate` fits its base rates outside the slabs and outside `wr_cross`, so the effect is not counted twice.
+- `pred_rate` fits its base rates outside the slabs and outside `void_cross`, so the effect is not counted twice.
 - The cross is measured, not assumed, and is re-measured on every load.
 
 ## No procedural O-type supergiants (confidence B)

@@ -165,6 +165,7 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
 - It fades to nothing over the last third of a cell's width at the pane's edges (`MINIMAP_MARGIN_DIV`), round at the corners.
   The glow is drawn at `MINIMAP_ALPHA` (0.55) of the pane's opacity and the region borders at `MINIMAP_REGION_ALPHA` (0.7), so the game shows through; text, grid lines and the route stay fully opaque except where they cross the fading edge.
   The ship's cell is tinted toward `CUBE_FOOTPRINT`.
+  - The void cross (GLOSSARY.md, `names::in_void_cross`) is drawn darker: its glow mixed `MINIMAP_CROSS_DIM` (0.35) toward `MAP_SPACE` and laid at `MINIMAP_CROSS_ALPHA` (0.7) in place of `MINIMAP_ALPHA`, so the game behind shows through less and the strips read as the empty space they are for rare finds.
 - The background is computed once per block and pane size and cached (`Overlay::backdrop()`), because it costs a log and an interpolation per pixel of a pane that can be a million pixels.
 - This commander's confirmed finds (`sql/map_confirmed.sql`, the Map tab's dots) are `MINIMAP_DOT` (2) pixel squares in their kind's heading colour from the sector table (`theme::kind_colour()`, the header colour for a kind with none), under the route.
   They are drawn in `theme::dot_rank()` order, so where dots overlap a Wolf-Rayet covers the rest and a black hole covers everything.

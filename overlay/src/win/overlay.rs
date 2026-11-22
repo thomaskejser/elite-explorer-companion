@@ -1563,10 +1563,15 @@ impl Overlay {
                     return (dib_rgb(MINIMAP_REGION_BORDER), MINIMAP_REGION_ALPHA, fade);
                 }
                 let mut c = mix(MAP_SPACE, MAP_STARS, ((glow[i as usize] - lo) / range).clamp(0.0, 1.0).powf(1.4));
+                let (.., u, v) = place(i);
+                let crossed = density.is_some_and(|d| crate::names::in_void_cross(d.origin[0] + u, d.origin[1] + v));
+                if crossed {
+                    c = mix(c, MAP_SPACE, MINIMAP_CROSS_DIM);
+                }
                 if (side..2 * side).contains(&x) && (side..2 * side).contains(&y) {
                     c = mix(c, CUBE_FOOTPRINT, MINIMAP_HERE_TINT);
                 }
-                (dib_rgb(c), MINIMAP_ALPHA, fade)
+                (dib_rgb(c), if crossed { MINIMAP_CROSS_ALPHA } else { MINIMAP_ALPHA }, fade)
             })
             .collect();
         Backdrop { pixels }
