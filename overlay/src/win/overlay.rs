@@ -123,6 +123,7 @@ pub enum Pane {
     Coords,
     Giants,
     Surface,
+    Clock,
 }
 
 impl Pane {
@@ -144,13 +145,14 @@ impl Style {
         let drop = match pane {
             Pane::Left => SECTOR_FONT_DROP,
             Pane::Popup => 0,
+            Pane::Clock => -CLOCK_FONT_RISE,
             _ => TOP_FONT_DROP,
         };
         Style {
             font_pt: FONT_PT - drop,
             scale: hud_scale(game_h, prefs.size),
             opacity: if matches!(pane, Pane::Marks | Pane::Giants) { 1.0 } else { prefs.opacity as f64 / 100.0 },
-            draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Top | Pane::System | Pane::Coords | Pane::Surface),
+            draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Clock),
         }
     }
 }
@@ -393,11 +395,11 @@ impl Overlay {
         let centred = matches!(self.pane, Pane::Top | Pane::System | Pane::Coords | Pane::Surface);
         let default_x = match self.pane {
             _ if centred => screen_w / 2,
-            Pane::Plan => screen_w - margin,
+            Pane::Plan | Pane::Clock => screen_w - margin,
             _ => margin,
         };
         let default_y = match self.pane {
-            Pane::Left | Pane::Surface => screen_h - margin,
+            Pane::Left | Pane::Surface | Pane::Clock => screen_h - margin,
             Pane::System => game_h * SYSTEM_MAP_TOP / REFERENCE_HEIGHT,
             Pane::Coords => game_h * GALAXY_MAP_TOP / REFERENCE_HEIGHT,
             _ => margin,
@@ -406,8 +408,8 @@ impl Overlay {
             .filter(|(x, y)| (0..screen_w).contains(x) && (0..screen_h).contains(y))
             .unwrap_or((default_x, default_y));
         self.centre_x = centred.then_some(x);
-        self.right_x = (self.pane == Pane::Plan).then_some(x);
-        self.bottom_y = matches!(self.pane, Pane::Left | Pane::Surface).then_some(y);
+        self.right_x = matches!(self.pane, Pane::Plan | Pane::Clock).then_some(x);
+        self.bottom_y = matches!(self.pane, Pane::Left | Pane::Surface | Pane::Clock).then_some(y);
         let m = self.halo();
         unsafe {
             let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x - m, y - m, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
@@ -644,6 +646,7 @@ impl Overlay {
             Pane::Plan => self.layout_plan(scene),
             Pane::Marks => self.layout_marks(scene),
             Pane::Giants => scene.giants.map_or(Layout::sized(1, 1), |g| Layout::sized(g.size.0, g.size.1)),
+            Pane::Clock => Layout::sized(self.text_w(self.fonts.row, scene.clock) + 2 * self.px(PAD_X), Self::label_h(self.fonts.row)),
         }
     }
 
@@ -1159,7 +1162,7 @@ impl Overlay {
     }
 
     fn on_panel(&self) -> bool {
-        matches!(self.pane, Pane::Left | Pane::Plan | Pane::Top | Pane::System | Pane::Coords | Pane::Surface)
+        matches!(self.pane, Pane::Left | Pane::Plan | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Clock)
     }
 
     fn draw(&self, dc: HDC, l: &Layout, scene: &Scene) {
@@ -1245,9 +1248,10 @@ impl Overlay {
                 text(dc, f.row, rx + self.stop_name_x(), cy + 1 + BD, line, TOUR_RGB);
             }
         }
+        if self.pane == Pane::Clock {
+            text(dc, f.row, self.px(PAD_X), 1 + BD, scene.clock, CLOCK_TEXT);
+        }
         if let (Pane::Top, Some(cy)) = (self.pane, l.carrier_y) {
-            let cw = self.text_w(f.row, scene.clock);
-            text(dc, f.row, l.width - self.px(JUMP_PAD) - cw, cy + 1 + BD, scene.clock, CLOCK_TEXT);
             if !Self::here_in_route(scene) {
                 let w = self.here_info_w(&scene.here_line).min(l.width / 3);
                 self.here_info(dc, (l.width - w) / 2, cy, l.width / 3, &scene.here_line, None);

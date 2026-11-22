@@ -1,6 +1,6 @@
 # Explorers Companion — sector-ranked rare-object HUD
 
-`explorers-companion.exe`: a HUD of ten panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
+`explorers-companion.exe`: a HUD of eleven panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
 `README.md` covers the build, where the state lives and the flags; this file is why it behaves as it does.
 
 ```
@@ -260,12 +260,17 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
     It has rows only while a carrier destination is set and a known system within range gets closer to it, and moves with every carrier event.
   - The tables' first columns are all `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `LY`.
   - The nearby-biology sheet under them is stretched to their width: its `SYSTEM` column takes the difference (`MIN_FLEX_CHARS`, 8, at least), and a name too long for it ends with `…`.
+- **Clock** (`Pane::Clock`, in the primary screen's bottom-right corner, `EDGE_MARGIN` from the right and the bottom): the clock (see *The clock*), on the dark panel, in a font `theme::CLOCK_FONT_RISE` (3) points over `FONT_PT`, larger than any table's so it reads at a glance.
+  It is shown on every game screen, and hides only with the rest of the HUD when Elite loses focus.
+  It keeps its bottom-right corner when it resizes, and dragging it moves that corner.
 - **Marks** (`Pane::Marks`, laid along the game's own spectrum bar, wherever the last reading found it): the predicted icons and warnings (see *Marks on the bar*); it cannot be dragged and moves with the bar.
 - The marks pane is drawn fully opaque, whatever the HUD opacity, because the game's icons are: at the default 0.85 the background tinted its grey-white icons blue.
   It shows in screen captures, its own included, which is safe: the prediction's one reading is taken as the FSS opens, before any mark is drawn, a labelling scan reads only the icon row below the line, and the marks sit 0.029 to 0.055 of the bar above the line, beyond the spikes' 0.026.
 - Each pane is shown or hidden by the game screen, read from `Status.json`'s `GuiFocus` (`GUI_SHOWS_PLANNING` / `GUI_HIDES_TOP` / `GUI_SYSTEM_MAP` in `src/app.rs`), and all hide when Elite loses focus.
   The left, map and plan panes are for choosing where to go, so they appear only on the galaxy map, whether opened from the ship or from carrier management.
   The system pane shows on the system map, for choosing which body to fly to, and the coords pane on the galaxy map, for where the destination is; each only while it has a row:
+
+  The clock pane shows on every screen, so the table leaves it out.
 
   | screen (`GuiFocus`) | left | top | system | coords | map | plan |
   | --- | --- | --- | --- | --- | --- | --- |
@@ -581,7 +586,7 @@ What the system the ship is in holds, in the tables' font: under the system's na
 
 ## The carrier line
 
-The top pane's last line, always present, in the tables' font: the carrier icon and the carrier's state at the left, the clock at the right (see *Width and the clock*).
+The top pane's last line, always present, in the tables' font: the carrier icon and the carrier's state at the left.
 Where the carrier is and where it is going are on the plan pane and the Carrier tab.
 
 - The state is `journal::carrier_state`, the Carrier tab's, counting down every second: `Ready`, `Jumping in m:ss`, `Jumping now` or `Cooling down m:ss`.
@@ -1532,11 +1537,14 @@ GDI draws no anti-aliased lines, and at the HUD's 19 px a curve built from them 
 - It paints after the alpha pass, straight into the premultiplied pixels, so an edge pixel fades into whatever is beneath it, the dark panel or the game, instead of being given one of `apply_alpha`'s fixed alphas.
 - The DNA, volcano and body icons are drawn this way; `cargo test --release preview_icons -- --include-ignored` with `ICON_PREVIEW=<png>` (and `ICON_ZOOM`, default 8) writes each at 19 and 48 px for a look.
 
-### Width and the clock
+### Width
 
 - The left pane is sized from its table alone.
   A clipped hint is recoverable from this file; a window covering the canopy is not.
-- The clock (`hh:mm` local) sits at the right end of the carrier line, which is always drawn to hold it.
+
+### The clock
+
+- The clock (`hh:mm` local) is the clock pane's one line, in the screen's bottom-right corner on every game screen.
   It is near-white (`CLOCK_TEXT`), with the dark edge every HUD text has.
 - `App::update_clock()` redraws only when the minute turns.
 

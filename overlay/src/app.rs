@@ -225,6 +225,7 @@ pub struct App {
     pub coords_pane: Overlay,
     pub giants_pane: Overlay,
     pub surface_pane: Overlay,
+    pub clock_pane: Overlay,
     route_popup: Option<(RoutePopup, Instant)>,
     here: Here,
     exo_target: Option<ExoSystemRow>,
@@ -310,8 +311,8 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(args: Args, worker: DbWorker, fss: Fss, game_h: i32, panes: [Overlay; 10]) -> App {
-        let [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane] = panes;
+    pub fn new(args: Args, worker: DbWorker, fss: Fss, game_h: i32, panes: [Overlay; 11]) -> App {
+        let [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane, clock_pane] = panes;
         let tables = [
             TargetTable::new(
                 theme::nearest_columns(),
@@ -372,6 +373,7 @@ impl App {
             coords_pane,
             giants_pane,
             surface_pane,
+            clock_pane,
             route_popup: None,
             galaxy: Galaxy::start(crate::paths::screenshot_dir().join("galaxy")),
             galaxy_hidden: false,
@@ -468,11 +470,11 @@ impl App {
         scene!(self)
     }
 
-    fn panes(&self) -> [&Overlay; 10] {
-        [&self.ui, &self.top, &self.map, &self.plan, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.giants_pane, &self.surface_pane]
+    fn panes(&self) -> [&Overlay; 11] {
+        [&self.ui, &self.top, &self.map, &self.plan, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.giants_pane, &self.surface_pane, &self.clock_pane]
     }
 
-    fn panes_mut(&mut self) -> [&mut Overlay; 10] {
+    fn panes_mut(&mut self) -> [&mut Overlay; 11] {
         [
             &mut self.ui,
             &mut self.top,
@@ -484,6 +486,7 @@ impl App {
             &mut self.coords_pane,
             &mut self.giants_pane,
             &mut self.surface_pane,
+            &mut self.clock_pane,
         ]
     }
 
@@ -493,7 +496,7 @@ impl App {
 
     pub fn pane_mut(&mut self, hwnd: windows::Win32::Foundation::HWND) -> &mut Overlay {
         let at = self.panes().iter().position(|p| p.hwnd == hwnd).unwrap_or(0);
-        self.panes_mut().into_iter().nth(at).expect("ten panes")
+        self.panes_mut().into_iter().nth(at).expect("eleven panes")
     }
 
     pub fn dropped(&mut self, hwnd: windows::Win32::Foundation::HWND) {
@@ -511,6 +514,7 @@ impl App {
         self.system_pane.refresh(&scene);
         self.coords_pane.refresh(&scene);
         self.surface_pane.refresh(&scene);
+        self.clock_pane.refresh(&scene);
         if scene.popup.is_some() {
             self.popup.refresh(&scene);
         }
@@ -2306,6 +2310,7 @@ impl App {
         self.system_pane.set_visible(shown && gui == GUI_SYSTEM_MAP && (self.system_list.is_some() || !self.system_sheets.is_empty()));
         self.coords_pane.set_visible(shown && gui == GUI_GALAXY_MAP && !self.coord_sheets.is_empty());
         self.surface_pane.set_visible(shown && !GUI_HIDES_TOP.contains(&gui) && !self.surface_sheets.is_empty());
+        self.clock_pane.set_visible(shown && !self.clock_text.is_empty());
         if self.route_popup.as_ref().is_some_and(|(_, until)| Instant::now() >= *until) {
             self.route_popup = None;
         }
