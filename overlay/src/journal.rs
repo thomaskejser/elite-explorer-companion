@@ -13,9 +13,9 @@ pub const POS_EVENTS: [&str; 3] = ["FSDJump", "CarrierJump", "Location"];
 pub const CLASS_EVENTS: [&str; 2] = ["FSDTarget", "StartJump"];
 pub const SHIP_EVENTS: [&str; 1] = ["Loadout"];
 pub const OUTCOME_EVENTS: [&str; 2] = ["Scan", "FSSAllBodiesFound"];
-pub const EXOBIO_EVENTS: [&str; 5] = ["FSSBodySignals", "SAASignalsFound", "ScanOrganic", "FSSDiscoveryScan", "CodexEntry"];
+pub const EXOBIO_EVENTS: [&str; 6] = ["FSSBodySignals", "SAASignalsFound", "SAAScanComplete", "ScanOrganic", "FSSDiscoveryScan", "CodexEntry"];
 pub const CARRIER_EVENTS: [&str; 4] = ["CarrierLocation", "CarrierStats", "CarrierJumpRequest", "CarrierJumpCancelled"];
-const INTEREST_KEYS: [&str; 15] = [
+const INTEREST_KEYS: [&str; 16] = [
     "\"BodyCount\"",
     "\"StarPos\"",
     "\"StarClass\"",
@@ -29,6 +29,7 @@ const INTEREST_KEYS: [&str; 15] = [
     "\"PlanetClass\"",
     "\"FSSBodySignals\"",
     "\"SAASignalsFound\"",
+    "\"SAAScanComplete\"",
     "\"ScanOrganic\"",
     "\"CodexEntry\"",
 ];
@@ -602,6 +603,12 @@ pub fn position_of(e: &Value) -> Position {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_surface_scan_reaches_the_system_fold() {
+        let line = r#"{ "timestamp":"2026-11-22T22:23:28Z", "event":"SAAScanComplete", "BodyName":"Test 7", "SystemAddress":7, "BodyID":18, "ProbesUsed":4, "EfficiencyTarget":7 }"#;
+        assert_eq!(interesting(line).as_ref().map(event_name), Some("SAAScanComplete"));
+    }
 
     #[test]
     fn a_pending_jump_counts_down_and_a_login_at_the_origin_does_not_end_it() {
