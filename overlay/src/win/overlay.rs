@@ -401,9 +401,8 @@ impl Overlay {
             _ => margin,
         };
         let default_y = match self.pane {
-            Pane::Left | Pane::Surface | Pane::Clock => screen_h - margin,
+            Pane::Left | Pane::Surface | Pane::Coords | Pane::Clock => screen_h - margin,
             Pane::System => game_h * SYSTEM_MAP_TOP / REFERENCE_HEIGHT,
-            Pane::Coords => game_h * GALAXY_MAP_TOP / REFERENCE_HEIGHT,
             _ => margin,
         };
         let (x, y) = prefs::place(&self.pane.name())
@@ -411,7 +410,7 @@ impl Overlay {
             .unwrap_or((default_x, default_y));
         self.centre_x = centred.then_some(x);
         self.right_x = matches!(self.pane, Pane::Plan | Pane::Clock).then_some(x);
-        self.bottom_y = matches!(self.pane, Pane::Left | Pane::Surface | Pane::Clock).then_some(y);
+        self.bottom_y = matches!(self.pane, Pane::Left | Pane::Surface | Pane::Coords | Pane::Clock).then_some(y);
         let m = self.halo();
         unsafe {
             let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x - m, y - m, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);

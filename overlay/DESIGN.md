@@ -244,7 +244,7 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
   - Its font is `theme::TOP_FONT_DROP` (2) points under `FONT_PT`; it keeps its centre when it resizes, and dragging it moves that centre.
 - **System** (`Pane::System`, centred across the primary screen, its top `SYSTEM_MAP_TOP` pixels down at a 1440 px game height and scaled with it, below the system map's system name): every body in the system the commander is in worth flying to and the system's points of interest (see *The system map pane*), in the top pane's font, on the dark panel.
   It keeps its centre when it resizes, and dragging it moves that centre.
-- **Coords** (`Pane::Coords`, centred across the primary screen, its top `GALAXY_MAP_TOP` pixels down at a 1440 px game height and scaled with it, below the galaxy map's search bar): the coordinates of the current system and the plotted route's destination (see *Coordinates on the galaxy map*), in the top pane's font, on the dark panel.
+- **Coords** (`Pane::Coords`, centred across the primary screen, its bottom `EDGE_MARGIN` above the screen's bottom edge): the coordinates of the current system and the plotted route's destination (see *Coordinates on the galaxy map*), in the top pane's font, on the dark panel.
   It keeps its centre when it resizes, and dragging it moves that centre.
 - **Popup** (`Pane::Popup`, centred across the primary screen, its middle three quarters of the way down so it clears the galaxy map's centre): the route popup (see *Route popup*), in `FONT_PT`; it cannot be dragged.
 - **Map** (`Pane::Map`, above the left pane up to the screen's top): the sector mini map (see *The sector mini map*), in the top pane's font.

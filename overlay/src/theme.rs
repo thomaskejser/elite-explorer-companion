@@ -483,7 +483,6 @@ pub const PAD_X: i32 = 6;
 pub const FOOTER_GAP: i32 = 7;
 pub const EDGE_MARGIN: i32 = 8;
 pub const SYSTEM_MAP_TOP: i32 = 150;
-pub const GALAXY_MAP_TOP: i32 = 240;
 
 pub const MIN_SHOWN_PROBABILITY: f64 = 0.01;
 
