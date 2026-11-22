@@ -20,7 +20,7 @@ Positions are shares of the bar, 0 at LOW and 1 at HIGH; L is the bar's length.
 - Sudarsky class V lights slots 173 and 174 (0.876 and 0.881), learned from two systems.
 - Sudarsky class IV lights slots 165 to 170; one giant lit 168, 169 or both in four systems, and two giants lit 167 to 169 in the one system holding two, so a third neighbouring spike may mean a second giant.
 - Ammonia worlds light slots 109 to 113 (0.552 to 0.572); 110 and 111 were filled from a single system whose ammonia world lit them, three votes each.
-- Gas giants with ammonia-based life light slots 142 to 144 (0.714 to 0.724); 144 was filled from a single system on one vote, whose giant also lit 145, which stays Sudarsky class I.
+- Gas giants with ammonia-based life light slots 142 to 144 (0.719 to 0.729); 144 was filled from a single system on one vote, whose giant also lit 145, which stays Sudarsky class I.
 - Classes with no slot yet: helium-rich gas giant.
 
 ## Waves
