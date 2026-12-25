@@ -48,7 +48,7 @@ pub fn description(action: Action) -> &'static str {
         Action::NeutronRoute => "neutron route to the selected row (again to clear)",
         Action::AliasRouted => "the selected row is the plotted route's destination, renamed",
         Action::GalaxyCapture => "capture the galaxy map",
-        Action::Tour => "tour every ticked destination within 1,000 ly (again to clear)",
+        Action::Tour => "tour every ticked destination within 1,000 Ly (again to clear)",
     }
 }
 
@@ -207,6 +207,8 @@ struct Slots {
     chords: [Vec<Key>; BINDINGS.len()],
     capture: Option<Action>,
     rebound: Option<Rebound>,
+    camera: bool,
+    game: Vec<(Vec<Key>, Camera)>,
 }
 
 impl Slots {
@@ -222,6 +224,8 @@ impl Slots {
             chords: [const { Vec::new() }; BINDINGS.len()],
             capture: None,
             rebound: None,
+            camera: false,
+            game: Vec::new(),
         }
     }
 
@@ -273,7 +277,12 @@ fn still_down(k: Key) -> bool {
 }
 
 fn on_key(vk: u16, down: bool) {
-    record(&mut SLOTS.lock().unwrap(), normalise(vk), down, still_down);
+    let mut s = SLOTS.lock().unwrap();
+    let capturing = s.capture.is_some();
+    record(&mut s, normalise(vk), down, still_down);
+    if down && !capturing && super::focus::is_foreground() {
+        track_camera(&mut s);
+    }
 }
 
 fn record(s: &mut Slots, key: Key, down: bool, held: fn(Key) -> bool) {
@@ -404,6 +413,135 @@ pub fn unregister() {
         }
         *h = 0;
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Camera {
+    Toggle,
+    Quit,
+}
+
+const GAME_CAMERA: [(&str, Camera); 4] = [
+    ("PhotoCameraToggle", Camera::Toggle),
+    ("PhotoCameraToggle_Buggy", Camera::Toggle),
+    ("PhotoCameraToggle_Humanoid", Camera::Toggle),
+    ("QuitCamera", Camera::Quit),
+];
+
+const GAME_KEYS: [(&str, u16); 35] = [
+    ("Space", 0x20),
+    ("Backspace", 0x08),
+    ("Tab", 0x09),
+    ("Enter", 0x0D),
+    ("Escape", 0x1B),
+    ("PageUp", 0x21),
+    ("PageDown", 0x22),
+    ("End", 0x23),
+    ("Home", 0x24),
+    ("LeftArrow", 0x25),
+    ("UpArrow", 0x26),
+    ("RightArrow", 0x27),
+    ("DownArrow", 0x28),
+    ("Insert", 0x2D),
+    ("Delete", 0x2E),
+    ("Numpad_Multiply", 0x6A),
+    ("Numpad_Add", 0x6B),
+    ("Numpad_Enter", 0x0D),
+    ("Numpad_Subtract", 0x6D),
+    ("Numpad_Decimal", 0x6E),
+    ("Numpad_Divide", 0x6F),
+    ("SemiColon", 0xBA),
+    ("Equals", 0xBB),
+    ("Comma", 0xBC),
+    ("Minus", 0xBD),
+    ("Period", 0xBE),
+    ("Slash", 0xBF),
+    ("Grave", 0xC0),
+    ("LeftBracket", 0xDB),
+    ("BackSlash", 0xDC),
+    ("RightBracket", 0xDD),
+    ("Apostrophe", 0xDE),
+    ("CapsLock", 0x14),
+    ("ScrollLock", 0x91),
+    ("Pause", 0x13),
+];
+
+fn game_key(name: &str) -> Option<Key> {
+    let name = name.strip_prefix("Key_")?;
+    match name {
+        "LeftShift" | "RightShift" => return Some(Key::Shift),
+        "LeftControl" | "RightControl" => return Some(Key::Ctrl),
+        "LeftAlt" | "RightAlt" => return Some(Key::Alt),
+        "LeftWin" | "RightWin" => return Some(Key::Win),
+        _ => {}
+    }
+    if let Some((_, vk)) = GAME_KEYS.iter().find(|(n, _)| *n == name) {
+        return Some(Key::Vk(*vk));
+    }
+    let b = name.as_bytes();
+    if b.len() == 1 && (b[0].is_ascii_uppercase() || b[0].is_ascii_digit()) {
+        return Some(Key::Vk(b[0] as u16));
+    }
+    if let Some(n) = name.strip_prefix("Numpad_").and_then(|n| n.parse::<u16>().ok()).filter(|n| *n <= 9) {
+        return Some(Key::Vk(0x60 + n));
+    }
+    name.strip_prefix('F').and_then(|n| n.parse::<u16>().ok()).filter(|n| (1..=24).contains(n)).map(|n| Key::Vk(0x6F + n))
+}
+
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let at = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+    tag[at..].split('"').next()
+}
+
+fn keyboard_key(tag: &str) -> Option<Key> {
+    (attr(tag, "Device")? == "Keyboard").then_some(())?;
+    game_key(attr(tag, "Key")?)
+}
+
+fn game_chords(binds: &str, action: &str) -> Vec<Vec<Key>> {
+    let open = format!("<{action}>");
+    let Some(start) = binds.find(&open).map(|i| i + open.len()) else { return Vec::new() };
+    let Some(len) = binds[start..].find(&format!("</{action}>")) else { return Vec::new() };
+    let block = &binds[start..start + len];
+    ["Primary", "Secondary"]
+        .iter()
+        .filter_map(|slot| {
+            let at = block.find(&format!("<{slot} "))?;
+            let tag_end = block[at..].find('>')? + at;
+            let tag = &block[at..tag_end];
+            let mut chord = vec![keyboard_key(tag)?];
+            if !tag.ends_with('/') {
+                let close = block[tag_end..].find(&format!("</{slot}>")).map_or(block.len(), |i| i + tag_end);
+                for m in block[tag_end..close].split("<Modifier").skip(1) {
+                    chord.push(keyboard_key(m.split('>').next()?)?);
+                }
+            }
+            Some(chord)
+        })
+        .collect()
+}
+
+fn track_camera(s: &mut Slots) {
+    let fired = s.game.iter().find(|(c, _)| c.len() == s.pressed.len() && c.iter().all(|k| s.pressed.contains(k)));
+    match fired.map(|(_, what)| *what) {
+        Some(Camera::Toggle) => s.camera = !s.camera,
+        Some(Camera::Quit) => s.camera = false,
+        None => {}
+    }
+}
+
+pub fn load_game_bindings(binds: &str) -> Vec<String> {
+    let mut s = SLOTS.lock().unwrap();
+    s.game = GAME_CAMERA.iter().flat_map(|(action, what)| game_chords(binds, action).into_iter().map(move |c| (c, *what))).collect();
+    s.game.iter().map(|(c, what)| format!("{} -> {}", chord_name(c), if *what == Camera::Toggle { "camera on/off" } else { "leave the camera" })).collect()
+}
+
+pub fn in_camera() -> bool {
+    SLOTS.lock().unwrap().camera
+}
+
+pub fn leave_camera() {
+    SLOTS.lock().unwrap().camera = false;
 }
 
 pub fn take() -> Option<Action> {
@@ -573,6 +711,59 @@ mod tests {
         assert!(parse_chord("shift").is_none());
         assert!(parse_chord("a+b").is_none());
         assert!(parse_chord("hyperspace").is_none());
+    }
+
+    const BINDS: &str = r#"<Root>
+	<PhotoCameraToggle>
+		<Primary Device="Keyboard" Key="Key_Space">
+			<Modifier Device="Keyboard" Key="Key_LeftShift" />
+		</Primary>
+		<Secondary Device="231D0200" Key="Joy_5" />
+	</PhotoCameraToggle>
+	<PhotoCameraToggle_Buggy>
+		<Primary Device="Keyboard" Key="Key_Space">
+			<Modifier Device="Keyboard" Key="Key_LeftControl" />
+		</Primary>
+		<Secondary Device="{NoDevice}" Key="" />
+	</PhotoCameraToggle_Buggy>
+	<QuitCamera>
+		<Primary Device="Keyboard" Key="Key_Backspace" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</QuitCamera>
+</Root>"#;
+
+    #[test]
+    fn the_game_camera_keys_come_from_the_binds_file_keyboard_only() {
+        assert_eq!(game_chords(BINDS, "PhotoCameraToggle"), vec![vec![Key::Vk(0x20), Key::Shift]]);
+        assert_eq!(game_chords(BINDS, "QuitCamera"), vec![vec![Key::Vk(0x08)]]);
+        assert!(game_chords(BINDS, "PhotoCameraToggle_Humanoid").is_empty());
+        assert_eq!(game_key("Key_Numpad_7"), Some(Key::Vk(0x67)));
+        assert_eq!(game_key("Key_F11"), Some(Key::Vk(0x7A)));
+        assert_eq!(game_key("Joy_5"), None);
+    }
+
+    #[test]
+    fn the_camera_toggles_on_its_chord_and_quits_on_its_key() {
+        let mut s = slots();
+        s.game = GAME_CAMERA.iter().flat_map(|(a, w)| game_chords(BINDS, a).into_iter().map(move |c| (c, *w))).collect();
+        let tap = |s: &mut Slots, keys: &[u16]| {
+            for &k in keys {
+                press(s, k);
+            }
+            track_camera(s);
+            for &k in keys.iter().rev() {
+                release(s, k);
+            }
+        };
+        tap(&mut s, &[0x20]);
+        assert!(!s.camera);
+        tap(&mut s, &[VK_LSHIFT.0, 0x20]);
+        assert!(s.camera);
+        tap(&mut s, &[VK_LCONTROL.0, 0x20]);
+        assert!(!s.camera);
+        tap(&mut s, &[VK_LCONTROL.0, 0x20]);
+        tap(&mut s, &[VK_BACK.0]);
+        assert!(!s.camera);
     }
 
     #[test]

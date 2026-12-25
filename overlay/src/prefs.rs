@@ -10,6 +10,10 @@ const ALWAYS_VISIBLE: &str = "hud.always_visible";
 const DRAGGABLE: &str = "hud.draggable";
 const OPACITY: &str = "hud.opacity_pct";
 const SIZE: &str = "hud.size_pct";
+const DSS_MIN: &str = "hud.dss_min_kcr";
+const ROUTE_WIDTH: &str = "hud.route_width_pct";
+const PUBLISH_EDSM: &str = "publish.edsm";
+const PUBLISH_NEUTRONS: &str = "publish.eddn_neutrons";
 const PLACE_PREFIX: &str = "hud.place.";
 const MAP_KIND_PREFIX: &str = "hud.map_kind.";
 const TOUR_KIND_PREFIX: &str = "hud.tour_kind.";
@@ -19,6 +23,8 @@ const TOUR_OFF: [&str; 2] = ["NEUTRON", "WHT DWRF"];
 
 pub const OPACITY_CHOICES: [u32; 7] = [50, 60, 70, 80, 85, 90, 100];
 pub const SIZE_CHOICES: [u32; 9] = [70, 80, 90, 100, 110, 120, 135, 150, 175];
+pub const DSS_CHOICES: [u32; 7] = [250, 500, 1000, 2000, 3000, 5000, 10000];
+pub const ROUTE_WIDTH_CHOICES: [u32; 8] = [30, 40, 50, 60, 70, 80, 90, 100];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Prefs {
@@ -29,6 +35,10 @@ pub struct Prefs {
     pub draggable: bool,
     pub opacity: u32,
     pub size: u32,
+    pub dss_min: u32,
+    pub route_width: u32,
+    pub publish_edsm: bool,
+    pub publish_neutrons: bool,
     pub map_kinds: [bool; KINDS.len()],
     pub tour_kinds: [bool; TOUR_CHOICES],
 }
@@ -41,6 +51,10 @@ pub const DEFAULT: Prefs = Prefs {
     draggable: true,
     opacity: 85,
     size: 100,
+    dss_min: 1000,
+    route_width: 50,
+    publish_edsm: false,
+    publish_neutrons: false,
     map_kinds: [true; KINDS.len()],
     tour_kinds: tour_defaults(),
 };
@@ -129,6 +143,8 @@ impl Prefs {
             (HOTKEYS.to_string(), &mut self.hotkeys),
             (ALWAYS_VISIBLE.to_string(), &mut self.always_visible),
             (DRAGGABLE.to_string(), &mut self.draggable),
+            (PUBLISH_EDSM.to_string(), &mut self.publish_edsm),
+            (PUBLISH_NEUTRONS.to_string(), &mut self.publish_neutrons),
         ];
         out.extend(KINDS.iter().zip(self.map_kinds.iter_mut()).map(|(k, on)| (format!("{MAP_KIND_PREFIX}{}", k.key), on)));
         out.extend(self.tour_kinds.iter_mut().enumerate().map(|(i, on)| (format!("{TOUR_KIND_PREFIX}{}", tour_key(i)), on)));
@@ -143,8 +159,17 @@ impl Prefs {
         KINDS.iter().position(|k| k.key == kind).is_none_or(|i| self.map_kinds[i])
     }
 
-    fn levels(&mut self) -> [(&'static str, &mut u32, &'static [u32]); 2] {
-        [(OPACITY, &mut self.opacity, &OPACITY_CHOICES), (SIZE, &mut self.size, &SIZE_CHOICES)]
+    fn levels(&mut self) -> [(&'static str, &mut u32, &'static [u32]); 4] {
+        [
+            (OPACITY, &mut self.opacity, &OPACITY_CHOICES),
+            (SIZE, &mut self.size, &SIZE_CHOICES),
+            (DSS_MIN, &mut self.dss_min, &DSS_CHOICES),
+            (ROUTE_WIDTH, &mut self.route_width, &ROUTE_WIDTH_CHOICES),
+        ]
+    }
+
+    pub fn dss_min_cr(&self) -> i64 {
+        i64::from(self.dss_min) * 1000
     }
 
     pub fn from_settings(saved: &HashMap<String, String>) -> (Prefs, Vec<String>) {
@@ -181,7 +206,7 @@ mod tests {
 
     #[test]
     fn saved_settings_round_trip_and_bad_values_keep_the_default() {
-        let chosen = Prefs { sound: false, draggable: false, opacity: 60, size: 135, ..DEFAULT };
+        let chosen = Prefs { sound: false, draggable: false, publish_edsm: true, opacity: 60, size: 135, dss_min: 5000, route_width: 70, ..DEFAULT };
         let saved: HashMap<String, String> = chosen.settings().into_iter().collect();
         assert_eq!(Prefs::from_settings(&saved), (chosen, Vec::new()));
 

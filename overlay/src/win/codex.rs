@@ -21,7 +21,7 @@ use super::expected_table::{
 use super::main_window::{send, wide};
 
 const COLUMNS: [(&str, bool); 4] =
-    [("Entry", false), ("Systems reported", true), ("Nearest reported", false), ("Distance (ly)", true)];
+    [("Entry", false), ("Systems reported", true), ("Nearest reported", false), ("Distance (Ly)", true)];
 const NONE_REPORTED: &str = "<none reported in this region>";
 const MIN_ROWS: usize = 3;
 

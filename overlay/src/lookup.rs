@@ -23,8 +23,6 @@ pub struct SystemInfo {
     pub stations: usize,
     pub carriers: usize,
     pub open_carriers: usize,
-    pub main_star: Option<String>,
-    pub spectral: Option<String>,
     pub targets: Vec<KnownBody>,
     pub body_ids: BTreeSet<i64>,
 }
@@ -186,14 +184,6 @@ pub fn merge(edsm: Option<&Value>, spansh: Option<&Value>) -> SystemInfo {
         let d = &b["discovery"];
         Some((d["commander"].as_str()?.to_string(), d["date"].as_str()?.chars().take(10).collect()))
     });
-    let main = e_bodies
-        .iter()
-        .find(|b| b["isMainStar"].as_bool() == Some(true))
-        .or_else(|| s_bodies.iter().find(|b| b["mainStar"].as_bool() == Some(true)));
-    let spectral = main.and_then(|b| {
-        let parts: Vec<&str> = [b["spectralClass"].as_str(), b["luminosity"].as_str()].into_iter().flatten().collect();
-        (!parts.is_empty()).then(|| parts.join(" "))
-    });
     let signals = |key: &str| s_bodies.iter().map(|b| b["signals"]["signals"][key].as_u64().unwrap_or(0) as usize).sum();
     let stations = spansh.and_then(|v| v["stations"].as_array()).unwrap_or(&empty);
     let is_carrier = |s: &&Value| s["type"].as_str().is_some_and(|t| t.contains("Carrier"));
@@ -209,8 +199,6 @@ pub fn merge(edsm: Option<&Value>, spansh: Option<&Value>) -> SystemInfo {
         stations: stations.len() - carriers,
         carriers,
         open_carriers,
-        main_star: main.and_then(|b| b["subType"].as_str()).map(String::from),
-        spectral,
         targets: s_bodies.iter().filter_map(known_body).collect(),
         body_ids: e_bodies.iter().chain(s_bodies).filter_map(|b| b["bodyId"].as_i64()).collect(),
     }
@@ -237,8 +225,6 @@ mod tests {
         assert_eq!(i.bodies, 3);
         assert_eq!(i.discovered_by, Some(("harryboa".into(), "2021-04-22".into())));
         assert_eq!((i.bio, i.bio_bodies, i.geo, i.stations, i.carriers, i.open_carriers), (2, 1, 1, 2, 2, 1));
-        assert_eq!(i.main_star.as_deref(), Some("A (Blue-White) Star"));
-        assert_eq!(i.spectral.as_deref(), Some("A9 VI"));
         assert_eq!(i.targets.len(), 1);
         let t = &i.targets[0];
         assert_eq!((t.id, t.bio, t.geo, t.known), (4, 2, 1, true));

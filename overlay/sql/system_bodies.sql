@@ -1,5 +1,5 @@
 WITH b AS (
-  SELECT unnest(from_json(?, '[{"body":"VARCHAR","cls":"VARCHAR","atmo":"VARCHAR","temp":"DOUBLE","ls":"DOUBLE","landable":"BOOLEAN","volcanism":"VARCHAR","known":"BOOLEAN","bio":"INTEGER","geo":"INTEGER","genera":["VARCHAR"],"logged":"INTEGER","logged_genera":["VARCHAR"],"footfalled":"BOOLEAN","parent_star":"VARCHAR","variants":["VARCHAR"]}]'), recursive := true)
+  SELECT unnest(from_json(?, '[{"body":"VARCHAR","cls":"VARCHAR","atmo":"VARCHAR","temp":"DOUBLE","ls":"DOUBLE","landable":"BOOLEAN","volcanism":"VARCHAR","known":"BOOLEAN","bio":"INTEGER","geo":"INTEGER","genera":["VARCHAR"],"logged":"INTEGER","logged_genera":["VARCHAR"],"footfalled":"BOOLEAN","parent_star":"VARCHAR","variants":["VARCHAR"],"dss":"DOUBLE","mapped":"BOOLEAN"}]'), recursive := true)
 ),
 logged AS (
   SELECT unnest(from_json(?, '["VARCHAR"]')) AS codex
@@ -161,7 +161,8 @@ poi_on AS (
   GROUP BY body
 ),
 valued AS (
-  SELECT k.body, k.body_type, k.ls, k.bio, k.logged, k.geo,
+  SELECT k.body, k.body_type, k.ls, k.bio, k.logged, k.geo, k.dss,
+         coalesce(k.mapped, false) AS mapped,
          coalesce(po.pois, 0) AS pois,
          k.bonus > 1 AS first_footfall,
          CASE WHEN k.unknown_bio THEN c.p_bio END AS chance,
@@ -182,6 +183,7 @@ worth AS (
   SELECT *
   FROM valued
   WHERE genera_left OR bio_left OR (chance > 0 AND cr > 0) OR (geo > 0 AND geo_new) OR pois > 0
+     OR (dss >= ? AND NOT mapped)
 )
 SELECT body,
        CASE body_type WHEN 'Earth-like world' THEN 'Earth-like'
@@ -191,8 +193,8 @@ SELECT body,
                       WHEN 'Icy body' THEN 'Icy'
                       WHEN 'Metal-rich body' THEN 'Metal-rich'
                       ELSE coalesce(body_type, '') END AS kind,
-       ls, bio, logged, geo, first_footfall, chance, round(cr) AS cr, genera, geo_new, pois
+       ls, bio, logged, geo, first_footfall, chance, round(cr) AS cr, genera, geo_new, pois, dss
 FROM worth
 ORDER BY CASE WHEN genera_left OR bio_left THEN 0 WHEN chance > 0 THEN 1 ELSE 2 END,
-         cr DESC NULLS LAST, geo DESC, ls NULLS LAST, body
+         cr DESC NULLS LAST, dss DESC NULLS LAST, geo DESC, ls NULLS LAST, body
 LIMIT {{SYSTEM_BODY_ROWS}};

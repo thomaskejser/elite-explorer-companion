@@ -9,8 +9,8 @@ SELECT row_number() OVER (ORDER BY u.band, u.nearest_ly NULLS LAST, u.system) AS
        printf('%-4s %-9s  %s',
               upper(u.band), coalesce(u.sp_type, ''),
               CASE WHEN u.nearest IS NULL
-                   THEN 'no hand-named system within 20 ly'
-                   ELSE printf('fly to %s  (%.2f ly)', u.nearest, u.nearest_ly)
+                   THEN 'no hand-named system within 20 Ly'
+                   ELSE printf('fly to %s  (%.2f Ly)', u.nearest, u.nearest_ly)
               END) AS wide_text,
        u.nearest AS detail,
        NULL::VARCHAR AS mass_code, NULL::VARCHAR AS boxel,

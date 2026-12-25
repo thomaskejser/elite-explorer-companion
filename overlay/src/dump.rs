@@ -50,7 +50,7 @@ fn system_map_json(here: &Here, map: &SystemMap) -> Value {
         })
         .collect();
     let list = exobio::body_list(here.system.as_deref(), map).map(|l| {
-        let lines: Vec<Value> = l.lines.iter().map(|b| json!({"name": b.name, "family": format!("{:?}", b.family), "flag": b.flag, "genera": b.genera, "bio": b.bio, "geo": b.geo.as_ref().map(|g| &g.0), "pois": b.pois, "value": b.value})).collect();
+        let lines: Vec<Value> = l.lines.iter().map(|b| json!({"name": b.name, "family": format!("{:?}", b.family), "flag": b.flag, "genera": b.genera, "bio": b.bio, "geo": b.geo.as_ref().map(|g| &g.0), "pois": b.pois, "dss": b.dss, "value": b.value})).collect();
         json!({"title": l.title, "total": l.total, "lines": lines})
     });
     let sheets: Vec<Value> = exobio::system_sheets(map)
@@ -143,7 +143,7 @@ pub fn run(args: &Args, state: &Path) -> Result<(), String> {
     let here = here_of(args)?;
     if here.system.is_some() {
         let codex = crate::journal::read_codex(&args.journal_dir);
-        let map = db.system_map(&here.json(), here.star.as_deref(), here.address, here.system.as_deref(), sector.as_deref(), pos, &codex)?;
+        let map = db.system_map(&here.json(), here.star.as_deref(), here.address, here.system.as_deref(), sector.as_deref(), pos, &codex, crate::prefs::get().dss_min_cr())?;
         out.insert("system_map".into(), system_map_json(&here, &map));
     }
     out.insert("foreground".into(), json!(crate::win::focus::is_foreground()));

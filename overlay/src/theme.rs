@@ -27,7 +27,6 @@ pub enum Role {
     Carrier,
     Neutron,
     Unfound,
-    Catalog,
     Region,
     GreenGiant,
 }
@@ -48,7 +47,6 @@ impl Role {
             Role::Carrier => Rgb::hex(0xffb347),
             Role::Neutron => STAR_NEUTRON,
             Role::Unfound => Rgb::hex(0xff7ba8),
-            Role::Catalog => Rgb::hex(0x5f7f8f),
             Role::Region => Rgb::hex(0xffe9a8),
         }
     }
@@ -228,7 +226,7 @@ fn prob(column: &'static str, role: Role) -> Column {
 
 const SYSTEM: Column = col("system", "SYSTEM", 24, Anchor::W, Role::Fg, CellKind::Text);
 const TYPE: Column = col("type_label", "TYPE", 8, Anchor::W, Role::Dim, CellKind::Text);
-const LY: Column = col("dist_ly", "LY", 8, Anchor::E, Role::Dim, CellKind::Dist);
+const LY: Column = col("dist_ly", "Ly", 8, Anchor::E, Role::Dim, CellKind::Dist);
 
 pub fn columns() -> Vec<Column> {
     vec![
@@ -254,10 +252,10 @@ pub fn sector_columns() -> Vec<Column> {
 }
 
 const MASS_COLUMNS: [Column; 4] = [
-    col("n_h", "Σ H", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
-    col("n_g", "Σ G", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
-    col("n_f", "Σ F", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
-    col("n_e", "Σ E", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_h", "Î£ H", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_g", "Î£ G", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_f", "Î£ F", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_e", "Î£ E", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
 ];
 
 pub const MASS_W: usize = 5;
@@ -267,13 +265,13 @@ pub const CUBE_LAYER: Rgb = Rgb::hex(0x3170cc);
 pub const TABLE_RULE: Rgb = Rgb::hex(0x4d2605);
 pub const TABLE_RULE_STEP: i32 = 3;
 
-pub const TALLY: Column = col("kind_count", "Σ", 5, Anchor::E, Role::Dim, CellKind::Tally);
+pub const TALLY: Column = col("kind_count", "Î£", 5, Anchor::E, Role::Dim, CellKind::Tally);
 
 pub fn nearest_columns() -> Vec<Column> {
     vec![
         col("type_label", "NEAREST", 8, Anchor::W, Role::Dim, CellKind::Text),
         col("system", "SYSTEM", 26, Anchor::W, Role::Fg, CellKind::Text),
-        col("dist_ly", "LY", 6, Anchor::E, Role::Dim, CellKind::Dist),
+        col("dist_ly", "Ly", 6, Anchor::E, Role::Dim, CellKind::Dist),
     ]
 }
 
@@ -281,7 +279,7 @@ pub fn poi_columns() -> Vec<Column> {
     vec![
         col("detail", "POI", POI_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
         col("system", "SYSTEM", 26, Anchor::W, Role::Fg, CellKind::Text),
-        col("dist_ly", "LY", 6, Anchor::E, Role::Dim, CellKind::Dist),
+        col("dist_ly", "Ly", 6, Anchor::E, Role::Dim, CellKind::Dist),
     ]
 }
 
@@ -292,7 +290,7 @@ pub fn plan_nearest_columns() -> Vec<Column> {
     vec![
         col("type_label", "NEAREST", POI_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
         col("system", "SYSTEM", 26, Anchor::W, Role::Fg, CellKind::Text),
-        col("dist_ly", "LY", 6, Anchor::E, Role::Dim, CellKind::Dist),
+        col("dist_ly", "Ly", 6, Anchor::E, Role::Dim, CellKind::Dist),
     ]
 }
 
@@ -300,7 +298,7 @@ pub fn carrier_jump_columns() -> Vec<Column> {
     vec![
         col("type_label", "CARRIER", POI_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
         col("system", "SYSTEM", 26, Anchor::W, Role::Carrier, CellKind::Text),
-        col("dist_ly", "LY", 6, Anchor::E, Role::Dim, CellKind::Dist),
+        col("dist_ly", "Ly", 6, Anchor::E, Role::Dim, CellKind::Dist),
     ]
 }
 
@@ -308,7 +306,7 @@ pub fn tour_columns() -> Vec<Column> {
     vec![
         col("type_label", "TOUR", POI_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
         col("system", "SYSTEM", 26, Anchor::W, Role::Fg, CellKind::Text),
-        col("dist_ly", "LY", 6, Anchor::E, Role::Dim, CellKind::Dist),
+        col("dist_ly", "Ly", 6, Anchor::E, Role::Dim, CellKind::Dist),
     ]
 }
 
@@ -347,22 +345,27 @@ pub const CARRIER_ICON_RING: (f64, f64, f64) = (0.0, 7.0, 37.0);
 pub const CARRIER_ICON_BAR: f64 = 15.0;
 pub const CARRIER_ICON_RING_STEPS: usize = 16;
 pub const CARRIER_ICON_PEN_DIV: i32 = 12;
-pub const ROUTE_LINE_MIN_ROWS: i32 = 3;
+pub const LOOKAHEAD_SYSTEMS: usize = 3;
 pub const ROUTE_TICK: i32 = 9;
 pub const ROUTE_NEXT: Rgb = Rgb::hex(0xebebeb);
 pub const CLOCK_TEXT: Rgb = Rgb::hex(0xf4f4f4);
 pub const TEXT_EDGE: Rgb = Rgb::hex(0x0a0a0a);
-pub const ROUTE_CHARS: i32 = 54;
-pub const ROUTE_GAP_CHARS: i32 = 2;
+pub const ROUTE_COLUMN_CHARS: i32 = 26;
+pub const ROUTE_STAR_PCT: i32 = 140;
+pub const ROUTE_STAR_PAD: i32 = 4;
+pub const ROUTE_SECTOR_LINE: i32 = 2;
+pub const ROUTE_SECTOR_CAP: i32 = 6;
+pub const ROUTE_SECTOR: Rgb = Rgb::hex(0x8f8f8f);
+pub const ROUTE_SECTOR_RULE: Rgb = Rgb::hex(0x5c5c5c);
 pub const ROUTE_TICK_SHORT: i32 = 6;
 pub const ROUTE_TICK_H: i32 = 2;
 pub const ROUTE_ARROW_H: i32 = 8;
 pub const ROUTE_ARROW_HALF: i32 = 5;
 pub const JUMP_GAP: i32 = 4;
 pub const JUMP_PAD: i32 = 8;
-pub const JUMP_TICK: i32 = 6;
 pub const JUMP_BAR: i32 = 4;
 pub const TOP_TABLE_GAP: i32 = 4;
+pub const STATUS_GAP_CHARS: i32 = 3;
 pub const SHEET_GAP: i32 = 8;
 pub const MINIMAP_ALPHA: f64 = 0.55;
 pub const MINIMAP_HERE_TINT: f64 = 0.45;
@@ -407,6 +410,8 @@ pub const FSS_ICON_ICE: Rgb = Rgb::hex(0x00ffff);
 pub const FSS_ICON_GAS: Rgb = Rgb::hex(0xffe600);
 pub const GREEN_GAS_GIANT: Rgb = Rgb::hex(0x3fd94a);
 pub const POI_PIN: Rgb = Rgb::hex(0xc78fff);
+pub const DSS_WORLD: Rgb = Rgb::hex(0x8fb8d8);
+pub const DSS_DART: Rgb = Rgb::hex(0xffb347);
 pub const STATION: Rgb = Rgb::hex(0x9fc4e8);
 pub const FSS_ICON_EARTH: Rgb = Rgb::hex(0x00ff00);
 pub const FSS_ICON_AMMONIA: Rgb = Rgb::hex(0x849e9e);
@@ -439,6 +444,9 @@ pub const FIRST_FOOTFALL: Rgb = Rgb::hex(0x3cff6e);
 pub const GEO_VOLCANO: Rgb = Rgb::hex(0xff7a33);
 pub const GEO_CONE: Rgb = Rgb::hex(0x8a7866);
 pub const HERE_ICON_PCT: i32 = 95;
+pub const SURVEY_STAR: f64 = 0.32;
+pub const STAR_SPIKES: usize = 8;
+pub const STAR_SPIKE_INNER: f64 = 0.6;
 pub const HERE_ICON_GAP_PCT: i32 = 30;
 pub const SYSTEM_ROW_PCT: i32 = 150;
 
@@ -474,8 +482,9 @@ pub const SIGNAL_PEN_DIV: i32 = 4;
 pub const TOP_FONT_DROP: i32 = 2;
 
 pub const FONT_PT: i32 = 11;
-pub const CLOCK_FONT_RISE: i32 = 3;
+pub const BAR_FONT_RISE: i32 = 3;
 pub const CLOCK_GAP_CHARS: i32 = 2;
+pub const RANGE_LABEL: &str = "Jump";
 pub const REFERENCE_HEIGHT: i32 = 1440;
 pub const MIN_AUTO_SCALE: f64 = 0.5;
 

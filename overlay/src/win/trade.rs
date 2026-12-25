@@ -15,7 +15,7 @@ use crate::win::clipboard;
 use super::expected_table::{autosize_columns, colour_row, highlight_selection, insert_columns, redraw, set_cells, style_list};
 
 const COLUMNS: [(&str, bool); 5] =
-    [("Type", false), ("System", false), ("Station", false), ("Distance (ly)", true), ("Note", false)];
+    [("Type", false), ("System", false), ("Station", false), ("Distance (Ly)", true), ("Note", false)];
 
 pub struct TradeTable {
     pub list: HWND,

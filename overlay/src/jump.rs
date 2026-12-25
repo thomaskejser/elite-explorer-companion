@@ -1,11 +1,12 @@
 use crate::bands::Family;
-use crate::exobio::Sheet;
+use crate::database::SystemLocal;
+use crate::exobio::{self, Sheet};
 use crate::journal::Hop;
 use crate::kinds;
 use crate::lookup::SystemInfo;
 use crate::route::dist;
 use crate::table::thousands;
-use crate::theme::{Rgb, Role, kind_colour, star_colour};
+use crate::theme::{LOOKAHEAD_SYSTEMS, Rgb, Role, kind_colour, star_colour};
 
 const SCOOPABLE: &str = "KGBFOAM";
 
@@ -18,26 +19,29 @@ pub struct Leg {
     pub boosted: bool,
     pub flown: bool,
     pub next: bool,
+    pub from_ship: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lookahead {
+    pub system: String,
+    pub id64: Option<i64>,
+    pub class: Option<String>,
+    pub counts: HereLine,
+    pub discoverer: Option<(String, String)>,
+    pub bio: Option<(String, Role)>,
+    pub at: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
     pub target: String,
-    pub class: Option<String>,
-    pub class_rgb: Rgb,
-    pub star: String,
-    pub counts: HereLine,
     pub legs: Vec<Leg>,
-    pub discoverer: Option<String>,
-    pub bio: Option<(String, Role)>,
-    pub carrier: Option<bool>,
+    pub lookahead: Vec<Lookahead>,
     pub here: Option<String>,
-    pub here_star: String,
-    pub here_rgb: Rgb,
-    pub dest_star: String,
-    pub dest_rgb: Rgb,
-    pub next_ly: Option<f64>,
-    pub dest_ly: Option<f64>,
+    pub here_class: Option<String>,
+    pub here_discoverer: Option<(String, String)>,
+    pub here_bio: Option<(String, Role)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -85,8 +89,6 @@ pub fn coords_sheet(current: Option<&Coord>, destination: Option<&Coord>) -> Opt
         right: vec![false, false, true, true, true],
         rows,
         tints: Vec::new(),
-        icon: None,
-        row_icons: Vec::new(),
     })
 }
 
@@ -173,66 +175,67 @@ pub fn star_name(class: &str) -> String {
     named.to_string()
 }
 
-pub fn class_text(class: &str, system: &str) -> String {
-    match kinds::arrival_class(class, system) {
-        c if c == class => star_name(class),
-        c => format!("~{}", star_name(c)),
-    }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StarShape {
+    Dwarf(f64),
+    Giant,
+    Brown,
+    Young,
+    WolfRayet,
+    Carbon,
+    White,
+    Neutron,
+    BlackHole,
+    Unknown,
 }
 
-pub fn star_text(class: Option<&str>, system: &str, info: Option<&SystemInfo>) -> String {
-    let name = info.and_then(|i| i.main_star.clone()).or_else(|| class.map(|c| class_text(c, system))).unwrap_or_default();
-    let text = match info.and_then(|i| i.spectral.as_deref()) {
-        Some(s) => format!("{name} {s}"),
-        None => name,
-    };
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+pub fn star_shape(class: Option<&str>, system: &str) -> StarShape {
+    let Some(class) = class else { return StarShape::Unknown };
+    match kinds::arrival_class(class, system) {
+        "N" => StarShape::Neutron,
+        "H" | "SupermassiveBlackHole" => StarShape::BlackHole,
+        "TTS" | "AeBe" => StarShape::Young,
+        "W" | "WN" | "WNC" | "WC" | "WO" => StarShape::WolfRayet,
+        "C" | "CN" | "CJ" | "CH" | "CHd" | "CS" | "MS" | "S" => StarShape::Carbon,
+        "L" | "T" | "Y" => StarShape::Brown,
+        "O" => StarShape::Dwarf(0.40),
+        "B" => StarShape::Dwarf(0.38),
+        "A" => StarShape::Dwarf(0.35),
+        "F" => StarShape::Dwarf(0.33),
+        "G" => StarShape::Dwarf(0.32),
+        "K" => StarShape::Dwarf(0.30),
+        "M" => StarShape::Dwarf(0.27),
+        c if c.contains("Giant") => StarShape::Giant,
+        c if c.starts_with('D') => StarShape::White,
+        _ => StarShape::Unknown,
+    }
 }
 
 pub fn stay() -> Panel {
     Panel {
         target: String::new(),
-        class: None,
-        class_rgb: class_rgb(None),
-        star: String::new(),
-        counts: HereLine::default(),
         legs: Vec::new(),
-        discoverer: None,
-        bio: None,
-        carrier: None,
+        lookahead: Vec::new(),
         here: None,
-        here_star: String::new(),
-        here_rgb: class_rgb(None),
-        dest_star: String::new(),
-        dest_rgb: class_rgb(None),
-        next_ly: None,
-        dest_ly: None,
+        here_class: None,
+        here_discoverer: None,
+        here_bio: None,
     }
+}
+
+pub fn lookahead(ahead: usize) -> Vec<usize> {
+    if ahead <= LOOKAHEAD_SYSTEMS {
+        return (0..ahead).collect();
+    }
+    (0..LOOKAHEAD_SYSTEMS - 1).chain([ahead - 1]).collect()
 }
 
 pub fn build(route: &[Hop], target: &str, target_class: Option<&str>, max_jump: Option<f64>, from: Option<[f64; 3]>) -> Panel {
     let at = route.iter().skip(1).position(|h| h.system == target).map(|i| i + 1);
-    let class = target_class.map(String::from).or_else(|| at.and_then(|i| route[i].star_class.clone()));
-    let mut panel = Panel {
-        target: target.to_string(),
-        class_rgb: target_rgb(class.as_deref(), target),
-        star: star_text(class.as_deref(), target, None),
-        counts: HereLine::default(),
-        class,
-        legs: Vec::new(),
-        discoverer: None,
-        bio: None,
-        carrier: None,
-        here: None,
-        here_star: String::new(),
-        here_rgb: class_rgb(None),
-        dest_star: String::new(),
-        dest_rgb: class_rgb(None),
-        next_ly: None,
-        dest_ly: None,
-    };
-    let Some(at) = at else {
-        panel.legs.push(Leg {
+    let mut panel = stay();
+    panel.target = target.to_string();
+    panel.legs = match at {
+        None => vec![Leg {
             system: target.to_string(),
             class: target_class.map(String::from),
             ly: 0.0,
@@ -240,33 +243,64 @@ pub fn build(route: &[Hop], target: &str, target_class: Option<&str>, max_jump: 
             boosted: false,
             flown: false,
             next: true,
-        });
-        return panel;
-    };
-    panel.legs = route
-        .windows(2)
-        .enumerate()
-        .filter_map(|(i, w)| {
-            let ly = dist(&w[0].xyz()?, &w[1].xyz()?);
-            Some(Leg {
-                system: w[1].system.clone(),
-                class: w[1].star_class.clone(),
-                ly,
-                scoopable: scoopable(w[1].star_class.as_deref()),
-                boosted: max_jump.is_some_and(|m| ly > m + 0.01),
-                flown: i + 1 < at,
-                next: i + 1 == at,
+            from_ship: None,
+        }],
+        Some(at) => route
+            .windows(2)
+            .enumerate()
+            .filter_map(|(i, w)| {
+                let ly = dist(&w[0].xyz()?, &w[1].xyz()?);
+                Some(Leg {
+                    system: w[1].system.clone(),
+                    class: w[1].star_class.clone(),
+                    ly,
+                    scoopable: scoopable(w[1].star_class.as_deref()),
+                    boosted: max_jump.is_some_and(|m| ly > m + 0.01),
+                    flown: i + 1 < at,
+                    next: i + 1 == at,
+                    from_ship: from.zip(w[1].xyz()).map(|(a, b)| dist(&a, &b)),
+                })
             })
+            .collect(),
+    };
+    let ahead = ahead(&panel);
+    panel.lookahead = lookahead(ahead.len())
+        .into_iter()
+        .map(|i| {
+            let leg = &ahead[i];
+            let hop = route.iter().skip(1).find(|h| h.system == leg.system);
+            let class = if i == 0 { target_class.map(String::from).or_else(|| leg.class.clone()) } else { leg.class.clone() };
+            Lookahead {
+                system: leg.system.clone(),
+                id64: hop.and_then(|h| h.id64),
+                class,
+                counts: HereLine::default(),
+                discoverer: None,
+                bio: None,
+                at: i,
+            }
         })
         .collect();
-    if let Some(dest) = panel.legs.last().filter(|l| !l.next) {
-        panel.dest_star = star_text(dest.class.as_deref(), &dest.system, None);
-        panel.dest_rgb = target_rgb(dest.class.as_deref(), &dest.system);
-    }
-    let from_here = |h: &Hop| from.zip(h.xyz()).map(|(a, b)| dist(&a, &b));
-    panel.next_ly = from_here(&route[at]);
-    panel.dest_ly = route.last().and_then(from_here);
     panel
+}
+
+pub fn dress(stop: &mut Lookahead, info: Option<&SystemInfo>, local: Option<&SystemLocal>) {
+    stop.counts = lookahead_counts(info, local);
+    stop.discoverer = discoverer(info);
+    stop.bio = bio(local);
+}
+
+pub fn bio(local: Option<&SystemLocal>) -> Option<(String, Role)> {
+    local.and_then(|l| l.exo.as_ref()).map(exobio::target_value)
+}
+
+pub fn lookahead_counts(info: Option<&SystemInfo>, local: Option<&SystemLocal>) -> HereLine {
+    let mut line = counts_line(info);
+    if let Some(l) = local {
+        line.green = green_giants((0, l.green));
+        line.pois = (l.pois > 0).then(|| l.pois.to_string());
+    }
+    line
 }
 
 pub fn map_route(route: &[Hop], here: Option<&str>, max_jump: Option<f64>) -> MapRoute {
@@ -285,25 +319,33 @@ pub fn map_route(route: &[Hop], here: Option<&str>, max_jump: Option<f64>) -> Ma
                 boosted: max_jump.is_some_and(|m| ly > m + 0.01),
                 flown: i + 1 < at,
                 next: i + 1 == at,
+                from_ship: None,
             }
         })
         .collect();
     MapRoute { stops: placed.iter().map(|(_, p)| [p[0], p[2]]).collect(), legs }
 }
 
-pub fn discoverer(info: Option<&SystemInfo>) -> Option<String> {
-    let info = info.filter(|i| i.bodies > 0)?;
-    info.discovered_by.as_ref().map(|(cmdr, date)| format!("{cmdr} {date}"))
+pub fn discovered_text(cmdr: &str, date: &str) -> String {
+    match date.get(2..4) {
+        Some(yy) => format!("{cmdr} '{yy}"),
+        None => cmdr.to_string(),
+    }
 }
 
-pub fn carrier(info: Option<&SystemInfo>) -> Option<bool> {
-    info.filter(|i| i.carriers > 0).map(|i| i.open_carriers > 0)
+pub fn discoverer(info: Option<&SystemInfo>) -> Option<(String, String)> {
+    info.filter(|i| i.bodies > 0)?.discovered_by.clone()
 }
+
 
 pub fn counts_line(info: Option<&SystemInfo>) -> HereLine {
     let Some(info) = info else { return HereLine::default() };
-    let counts = HereCounts { bodies: info.bodies, bio_bodies: info.bio_bodies, geo: info.geo, stations: info.stations, ..HereCounts::default() };
-    HereLine { star_discovered: Some(info.bodies > 0), ..here_line(counts, worlds(&[], info.worlds, [0; 3], info.worlds, false)) }
+    let counts = HereCounts { bodies: info.bodies, bio_bodies: info.bio_bodies, geo: info.geo, stations: info.stations, carriers: info.carriers, ..HereCounts::default() };
+    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(&[], info.worlds, [0; 3], info.worlds, false, None)) }
+}
+
+pub fn carriers_shut(info: &SystemInfo) -> bool {
+    info.carriers > 0 && info.open_carriers == 0
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -323,6 +365,9 @@ pub struct HereLine {
     pub pois: Option<String>,
     pub stations: Option<String>,
     pub carriers: Option<String>,
+    pub carriers_shut: bool,
+    pub survey: Vec<(Option<Family>, usize)>,
+    pub surveyed: bool,
 }
 
 impl HereLine {
@@ -343,7 +388,7 @@ pub struct HereCounts {
 
 pub const WORLDS: [Family; 3] = [Family::EarthLike, Family::Water, Family::Ammonia];
 
-pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], mapped: [usize; 3], complete: bool) -> Vec<(Family, String, bool)> {
+pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], mapped: [usize; 3], complete: bool, signals: Option<i64>) -> Vec<(Family, String, bool)> {
     let mut out: Vec<(Family, String, bool)> = WORLDS
         .iter()
         .enumerate()
@@ -356,8 +401,10 @@ pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], map
             }
         })
         .collect();
-    if predicted.contains(&Family::Signal) {
-        out.push((Family::Signal, String::new(), false));
+    match signals {
+        Some(n) if n > 0 => out.push((Family::Signal, n.to_string(), false)),
+        None if predicted.contains(&Family::Signal) => out.push((Family::Signal, String::new(), false)),
+        _ => {}
     }
     out
 }
@@ -390,17 +437,6 @@ pub fn here_line(c: HereCounts, worlds: Vec<(Family, String, bool)>) -> HereLine
 pub fn ahead(p: &Panel) -> &[Leg] {
     let at = p.legs.iter().position(|l| l.next).unwrap_or(0);
     &p.legs[at.min(p.legs.len())..]
-}
-
-pub fn destination(p: &Panel) -> Option<&Leg> {
-    ahead(p).get(1..).and_then(<[Leg]>::last)
-}
-
-pub fn star_column(p: &Panel, icon_w: i32, measure: impl Fn(&str) -> i32) -> i32 {
-    let next = ahead(p).first().map(|l| measure(&l.system) + if p.carrier.is_some() { icon_w } else { 0 });
-    let here = p.here.as_deref().map(&measure);
-    let dest = destination(p).map(|l| measure(&l.system));
-    [here, next, dest].into_iter().flatten().max().unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -466,7 +502,7 @@ mod tests {
     fn places_the_target_and_marks_legs() {
         let route = vec![hop("A", "K", 0.0), hop("B", "N", 60.0), hop("C", "M", 300.0), hop("D", "L", 340.0)];
         let p = build(&route, "C", None, Some(50.0), None);
-        assert_eq!(p.class.as_deref(), Some("M"));
+        assert_eq!(p.lookahead[0].class.as_deref(), Some("M"));
         assert_eq!(p.legs.iter().map(|l| (l.flown, l.next, l.boosted, l.scoopable)).collect::<Vec<_>>(), vec![
             (true, false, true, false),
             (false, true, true, true),
@@ -485,39 +521,85 @@ mod tests {
     }
 
     #[test]
-    fn the_next_stop_and_the_destination_are_measured_straight_from_here() {
+    fn every_hop_is_measured_straight_from_here() {
         let mut route: Vec<Hop> = (0..4).map(|i| hop(&format!("S{i}"), "K", i as f64 * 10.0)).collect();
         route[2].y = Some(10.0);
         let here = [4.0, 3.0, 0.0];
         let p = build(&route, "S2", None, None, Some(here));
-        assert_eq!((p.next_ly, p.dest_ly), (Some(dist(&here, &[20.0, 10.0, 0.0])), Some(dist(&here, &[30.0, 0.0, 0.0]))));
-        assert!(p.dest_ly.unwrap() < ahead(&p).iter().map(|l| l.ly).sum::<f64>());
-        assert_eq!(build(&route, "S2", None, None, None).dest_ly, None);
+        let ly: Vec<Option<f64>> = ahead(&p).iter().map(|l| l.from_ship).collect();
+        assert_eq!(ly, [Some(dist(&here, &[20.0, 10.0, 0.0])), Some(dist(&here, &[30.0, 0.0, 0.0]))]);
+        assert!(ly[1].unwrap() < ahead(&p).iter().map(|l| l.ly).sum::<f64>());
+        assert_eq!(ahead(&build(&route, "S2", None, None, None))[1].from_ship, None);
+    }
+
+    #[test]
+    fn every_star_class_has_an_icon() {
+        let shape = |c: &str| star_shape(Some(c), "Sol");
+        assert_eq!([shape("N"), shape("H"), shape("SupermassiveBlackHole")], [StarShape::Neutron, StarShape::BlackHole, StarShape::BlackHole]);
+        assert_eq!([shape("TTS"), shape("AeBe"), shape("WC"), shape("CN"), shape("MS")], [StarShape::Young, StarShape::Young, StarShape::WolfRayet, StarShape::Carbon, StarShape::Carbon]);
+        assert_eq!([shape("T"), shape("DAV"), shape("M_RedGiant"), shape("K")], [StarShape::Brown, StarShape::White, StarShape::Giant, StarShape::Dwarf(0.30)]);
+        assert_eq!(star_shape(Some("B"), "Screakou AA-A h182"), StarShape::Giant);
+        assert_eq!([star_shape(None, "Sol"), shape("X")], [StarShape::Unknown, StarShape::Unknown]);
+        for c in ["O", "B", "A", "F", "G", "K", "M", "L", "Y", "W", "WN", "WNC", "WO", "C", "CJ", "CH", "CHd", "CS", "S", "DA", "B_BlueWhiteSuperGiant", "F_WhiteSuperGiant"] {
+            assert_ne!(shape(c), StarShape::Unknown, "{c}");
+        }
+    }
+
+    #[test]
+    fn the_lookahead_systems_are_the_next_two_and_the_destination() {
+        assert_eq!(lookahead(0), Vec::<usize>::new());
+        assert_eq!(lookahead(2), [0, 1]);
+        assert_eq!(lookahead(3), [0, 1, 2]);
+        assert_eq!(lookahead(9), [0, 1, 8]);
+        let route: Vec<Hop> = (0..8).map(|i| hop(&format!("S{i}"), "K", i as f64 * 10.0)).collect();
+        let p = build(&route, "S2", None, None, None);
+        let names: Vec<(&str, usize)> = p.lookahead.iter().map(|s| (s.system.as_str(), s.at)).collect();
+        assert_eq!(names, [("S2", 0), ("S3", 1), ("S7", 5)]);
+    }
+
+    #[test]
+    fn a_lookahead_system_reads_the_web_counts_and_the_local_model() {
+        let route = vec![hop("A", "K", 0.0), hop("B", "M", 40.0)];
+        let mut stop = build(&route, "B", None, None, None).lookahead.remove(0);
+        let info = SystemInfo { bodies: 12, carriers: 1, discovered_by: Some(("x".into(), "2020-01-02".into())), ..SystemInfo::default() };
+        let exo = crate::database::ExoSystemRow {
+            system: "B".into(),
+            ly: None,
+            cr: 4_000_000,
+            candidates: 2,
+            unmapped: 2,
+            worked: 0,
+            reported: None,
+        };
+        let local = SystemLocal { exo: Some(exo), green: 1, pois: 3 };
+        dress(&mut stop, Some(&info), Some(&local));
+        assert_eq!((stop.counts.bodies.as_str(), stop.counts.green.as_deref(), stop.counts.pois.as_deref()), ("12", Some("~1"), Some("3")));
+        assert_eq!((stop.counts.carriers.as_deref(), stop.counts.carriers_shut), (Some("1"), true));
+        assert_eq!(stop.discoverer, Some(("x".into(), "2020-01-02".into())));
+        assert!(stop.bio.is_some());
+        dress(&mut stop, None, None);
+        assert!(stop.counts.is_empty() && stop.bio.is_none());
     }
 
     #[test]
     fn marks_a_carrier_by_its_access() {
-        let carrier = |carriers, open_carriers| carrier(Some(&SystemInfo { carriers, open_carriers, ..SystemInfo::default() }));
-        assert_eq!(carrier(0, 0), None);
-        assert_eq!(carrier(2, 0), Some(false));
-        assert_eq!(carrier(2, 1), Some(true));
-        assert_eq!(super::carrier(None), None);
+        let shut = |carriers, open_carriers| carriers_shut(&SystemInfo { carriers, open_carriers, ..SystemInfo::default() });
+        assert!(!shut(0, 0));
+        assert!(shut(2, 0));
+        assert!(!shut(2, 1));
     }
 
     #[test]
     fn spells_out_the_star() {
         assert_eq!(star_name("DA"), "White Dwarf (DA) Star");
         assert_eq!(star_name("AeBe"), "Herbig Ae/Be Star");
-        assert_eq!(star_text(Some("K"), "Sol", None), "K (Yellow-Orange) Star");
-        let info = SystemInfo { spectral: Some("A9 VI".into()), ..SystemInfo::default() };
-        assert_eq!(star_text(Some("N"), "Sol", Some(&info)), "Neutron Star A9 VI");
     }
 
     #[test]
-    fn the_next_system_counts_read_like_the_system_line_without_its_carriers() {
+    fn the_next_system_counts_read_like_the_system_line() {
         let info = SystemInfo { bodies: 24, bio_bodies: 3, bio: 7, geo: 2, worlds: [1, 0, 0], carriers: 4, ..SystemInfo::default() };
         let l = counts_line(Some(&info));
-        assert_eq!((l.bodies.as_str(), l.bio.as_deref(), l.geo.as_deref(), l.carriers.as_deref()), ("24", Some("3"), Some("2"), None));
+        assert_eq!((l.bodies.as_str(), l.bio.as_deref(), l.geo.as_deref(), l.carriers.as_deref()), ("24", Some("3"), Some("2"), Some("4")));
         assert_eq!(l.worlds, [(Family::EarthLike, "1".to_string(), false)]);
         assert!(counts_line(None).is_empty());
     }
@@ -534,7 +616,7 @@ mod tests {
     #[test]
     fn a_predicted_world_reads_more_than_none_until_it_is_counted() {
         let seen = [Family::Water, Family::EarthLike, Family::Signal];
-        let w = |spansh, scanned, mapped, complete| worlds(&seen, spansh, scanned, mapped, complete);
+        let w = |spansh, scanned, mapped, complete| worlds(&seen, spansh, scanned, mapped, complete, None);
         assert_eq!(
             w([0, 0, 0], [0, 0, 0], [0, 0, 0], false),
             [(Family::EarthLike, ">0".into(), true), (Family::Water, ">0".into(), true), (Family::Signal, String::new(), false)]
@@ -544,10 +626,20 @@ mod tests {
     }
 
     #[test]
+    fn the_honk_counts_signal_sources_over_the_prediction() {
+        let signal = |predicted: &[Family], honk| worlds(predicted, [0; 3], [0; 3], [0; 3], true, honk);
+        assert_eq!(signal(&[Family::Signal], Some(4)), [(Family::Signal, "4".into(), false)]);
+        assert_eq!(signal(&[], Some(2)), [(Family::Signal, "2".into(), false)]);
+        assert!(signal(&[Family::Signal], Some(0)).is_empty());
+        assert_eq!(signal(&[Family::Signal], None), [(Family::Signal, String::new(), false)]);
+    }
+
+    #[test]
     fn a_target_off_the_route_is_one_leg() {
         let p = build(&[hop("A", "K", 0.0)], "Z", Some("H"), None, None);
         assert_eq!(p.legs.len(), 1);
-        assert_eq!(p.class_rgb, crate::theme::STAR_BLACK_HOLE);
+        assert_eq!(p.lookahead[0].class.as_deref(), Some("H"));
+        assert_eq!(target_rgb(Some("H"), "Z"), crate::theme::STAR_BLACK_HOLE);
         assert_eq!(class_rgb(Some("Q")), Role::Warn.rgb());
         assert_eq!(target_rgb(Some("WC"), "Z"), crate::theme::STAR_WOLF_RAYET);
         assert_eq!(target_rgb(Some("K"), "Z"), class_rgb(Some("K")));
@@ -560,7 +652,9 @@ mod tests {
         assert_eq!((unseen.star_discovered, unseen.is_empty()), (Some(false), false));
         let seen = SystemInfo { bodies: 5, discovered_by: Some(("x".into(), "2021-04-22".into())), ..SystemInfo::default() };
         assert_eq!(counts_line(Some(&seen)).star_discovered, Some(true));
-        assert_eq!(discoverer(Some(&seen)).as_deref(), Some("x 2021-04-22"));
+        assert_eq!(discoverer(Some(&seen)), Some(("x".into(), "2021-04-22".into())));
+        assert_eq!(discovered_text("x", "2021-04-22"), "x '21");
+        assert_eq!(discovered_text("x", ""), "x");
         assert_eq!(discoverer(Some(&SystemInfo { bodies: 5, ..SystemInfo::default() })), None);
         assert_eq!(discoverer(None), None);
     }
@@ -569,37 +663,10 @@ mod tests {
     fn the_destination_carries_its_class() {
         let route = vec![hop("A", "K", 0.0), hop("B", "M", 40.0), hop("C", "K", 80.0), hop("Screakou AA-A h182", "N", 120.0)];
         let p = build(&route, "B", None, None, None);
-        assert_eq!(destination(&p).map(|l| l.system.as_str()), Some("Screakou AA-A h182"));
-        assert_eq!(p.dest_star, "Neutron Star");
-        assert_eq!(p.dest_rgb, target_rgb(Some("N"), "Screakou AA-A h182"));
+        let dest = p.lookahead.last().expect("a destination");
+        assert_eq!((dest.system.as_str(), dest.class.as_deref()), ("Screakou AA-A h182", Some("N")));
         let last = build(&route, "Screakou AA-A h182", None, None, None);
-        assert_eq!(destination(&last), None);
-        assert_eq!(last.dest_star, "");
+        assert_eq!(last.lookahead.len(), 1);
     }
 
-    #[test]
-    fn a_class_read_from_the_mass_code_is_marked_inferred() {
-        assert_eq!(class_text("B", "Screakou AA-A h182"), "~B (Blue-White super giant) Star");
-        assert_eq!(class_text("B", "Screakou AA-A d9-8805"), "B (Blue-White) Star");
-        assert_eq!(class_text("B_BlueWhiteSuperGiant", "Screakou AA-A h182"), "B (Blue-White super giant) Star");
-        let route = vec![hop("A", "K", 0.0), hop("B", "M", 40.0), hop("Screakou AA-A h182", "B", 80.0)];
-        assert_eq!(build(&route, "B", None, None, None).dest_star, "~B (Blue-White super giant) Star");
-        let info = SystemInfo { main_star: Some("B (Blue-White) Star".into()), ..SystemInfo::default() };
-        assert_eq!(star_text(Some("B"), "Screakou AA-A h182", Some(&info)), "B (Blue-White) Star");
-    }
-
-    #[test]
-    fn the_star_column_clears_the_widest_name() {
-        let measure = |s: &str| 7 * s.chars().count() as i32;
-        let route = vec![hop("Screakou WY-I d9-880", "K", 0.0), hop("Screakou WY-I d9-8805", "M", 40.0), hop("Sol", "G", 80.0)];
-        let mut p = build(&route, "Screakou WY-I d9-8805", None, None, None);
-        p.here = Some("Screakou WY-I d9-880".into());
-        assert_eq!(star_column(&p, 30, measure), measure("Screakou WY-I d9-8805"));
-        p.carrier = Some(true);
-        assert_eq!(star_column(&p, 30, measure), measure("Screakou WY-I d9-8805") + 30);
-        p.here = Some("Screakou WY-I d9-880 with a long tail".into());
-        assert_eq!(star_column(&p, 30, measure), measure("Screakou WY-I d9-880 with a long tail"));
-        let lone = build(&route, "Sol", None, None, None);
-        assert_eq!(star_column(&lone, 30, measure), measure("Sol"));
-    }
 }

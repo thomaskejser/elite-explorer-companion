@@ -26,20 +26,20 @@ dotnet build -c Release installer      # in overlay/: the MSI, target/dist/insta
 |---|---|---|
 | the program | `explorers-companion.exe` | `cargo build` |
 | the seed: the app-state tables empty, the model mirror, `model.seed_info` | `elite_mapping_seed.duckdb` beside the exe | `etl/build_seed.py` |
-| the commander's state, the model mirror and the settings (key bindings, keeping FSS screenshots) | `%LOCALAPPDATA%\explorers-companion\state.duckdb`, or the file `--state` names | the overlay; the mirror by the seed install |
-| the run log | `%LOCALAPPDATA%\explorers-companion\log\explorers-companion.log`, or `--log` | the overlay |
+| the commander's state, the model mirror and the settings (key bindings, keeping FSS screenshots) | the file `--state` names, else the nearest `elite_mapping_current.duckdb` in the exe's folder or one above it, else `%LOCALAPPDATA%\explorers-companion\state.duckdb` | the overlay; the mirror by the seed install |
+| the run log | the file `--log` names, else `log\explorers-companion.log` beside that `elite_mapping_current.duckdb`, else `%LOCALAPPDATA%\explorers-companion\log\explorers-companion.log` | the overlay |
 | galaxy map captures, one per `SHIFT+S`, with `captures.csv` naming the system each was taken from | `screenshots\galaxy\` beside the exe | the overlay |
 | FSS screenshots, only with `calibrate` | `screenshots\` beside the exe: `last.png` alone, or every capture when the Settings tab keeps them | the overlay |
 
 - **Installing and updating.**
-  At start, with no `--state`, the overlay reads the seed beside the exe (else `elite_mapping_seed.duckdb` in the data directory):
+  At start, with no `--state` and no `elite_mapping_current.duckdb` above the exe, the overlay reads the seed beside the exe (else `elite_mapping_seed.duckdb` in the data directory):
   - no state file yet: the seed is copied in as `state.duckdb`;
   - the state file holds the same seed (`model.seed_info.id`): nothing happens;
   - a different seed: the state file is renamed `state-<UTC stamp>.duckdb` and kept, the seed is copied in, and every `main` table is migrated across by column name (`id64` becomes `system_id`), then `is_known` is re-derived against the new mirror.
     A failed migration puts the old file back.
   An installer therefore only places the exe and the seed; the next start does the rest.
-- **A file named with `--state` is never replaced.**
-  `explorers-companion.cmd` and `explorers-companion.sh` pass `--state elite_mapping_current.duckdb`, so the overlay and the ETL share the one irreplaceable file, whose mirror `etl/refresh_current.py` refreshes.
+- **A file named with `--state`, or found as `elite_mapping_current.duckdb` above the exe, is never replaced.**
+  In a checkout the exe in `overlay\target\release` finds the repo's `elite_mapping_current.duckdb` with no flags, so a pinned shortcut, `explorers-companion.cmd` and `explorers-companion.sh` all open the one irreplaceable file the ETL shares, whose mirror `etl/refresh_current.py` refreshes, and log to the repo's `log\`.
 - On first start the data directory of an earlier build, `%LOCALAPPDATA%\ed-overlay`, is renamed `explorers-companion`, its unpacked-model caches are deleted, and the key bindings in its `keybindings.json` are imported into the `setting` table once.
 - The journal is found through Windows' Saved Games known folder, so a moved or redirected Saved Games still works.
 - Only one overlay may hold a state file at a time: DuckDB allows one writer per file.
@@ -68,7 +68,7 @@ explorers-companion.exe --sector "Eol Prou" --trace
 ```
 
 - `explorers-companion.exe --help` lists every flag; they are for development: where the files are, a forced sector, tracing and timing.
-- Everything a player chooses is on the Settings tab, saved in the `setting` table: sounds, throttle lights, navigation keys, showing the HUD when Elite is not in front, dragging, HUD size and opacity, and, with `calibrate`, keeping FSS screenshots.
+- Everything a player chooses is on the Settings tab, saved in the `setting` table: sounds, throttle lights, navigation keys, showing the HUD when Elite is not in front, dragging, HUD size and opacity, the DSS value from which the system map lists a body, and, with `calibrate`, keeping FSS screenshots.
   A new choice belongs there, not in a new flag.
 - The HUD sizes itself to the game window's height, 100% at 1440 px; see `DESIGN.md`, *Size follows the game*.
 - Launched from a terminal it prints to it as well as to the log; double-clicked it opens no console.
@@ -94,7 +94,7 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `journal.rs`, `ship.rs`, `route.rs`, `names.rs` | the journal and `NavRoute.json`, jump range, stored routes, procedural names |
 | `neutron_route.rs`, `kdtree.rs` | fewest-jump neutron chains |
 | `lights.rs`, `timing.rs`, `trace.rs`, `log.rs` | what the throttle LEDs mean, slow-read timing, tracing, the run log |
-| `win/overlay.rs` | the HUD window, drawn with GDI |
+| `win/overlay/` | the HUD window, drawn with GDI: `mod.rs` the window, one file per pane |
 | `win/main_window.rs` | the application window and its tabs: Log streams the run log |
 | `win/expected_table.rs` | the sortable expected-objects table: the Map tab's list of a region's top sectors |
 | `win/sector_systems.rs` | the Map tab's list of the systems tracked in one sector, click to copy |
@@ -102,6 +102,7 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `win/trade.rs` | the Trade tab: nearest tech brokers and material traders |
 | `win/stats.rs` | the Stats tab: finds visited and finds per day, one line per kind |
 | `win/carrier_card.rs`, `market.rs` | the Carrier tab's card, with the cheapest Tritium from Spansh |
+| `publish.rs` | the Publish settings: discovered systems to EDSM on each sale, neutron stars to EDDN as they are scanned |
 | `carriers.rs` | the HUD's Nearest carrier: the nearest carrier anyone may dock at, searched live on Spansh |
 | `sirius.rs`, `sirius_brokers.py` | the nearest Sirius tech broker, from the compiled-in `assets/sirius_brokers.csv`, and the one-time pull that wrote it |
 | `engineers.rs`, `engineers.py`, `odyssey_engineers.py` | the Engineers tab: the nearest grade-5 engineer per module type and the nearest Odyssey engineer per suit or weapon modification, from the compiled-in `assets/engineers.csv` and `assets/odyssey_engineers.csv`, and the one-time pulls that wrote them |

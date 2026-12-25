@@ -14,8 +14,11 @@ pub const CLASS_EVENTS: [&str; 2] = ["FSDTarget", "StartJump"];
 pub const SHIP_EVENTS: [&str; 1] = ["Loadout"];
 pub const OUTCOME_EVENTS: [&str; 2] = ["Scan", "FSSAllBodiesFound"];
 pub const EXOBIO_EVENTS: [&str; 6] = ["FSSBodySignals", "SAASignalsFound", "SAAScanComplete", "ScanOrganic", "FSSDiscoveryScan", "CodexEntry"];
-pub const CARRIER_EVENTS: [&str; 4] = ["CarrierLocation", "CarrierStats", "CarrierJumpRequest", "CarrierJumpCancelled"];
-const INTEREST_KEYS: [&str; 16] = [
+pub const SALE_EVENTS: [&str; 2] = ["MultiSellExplorationData", "SellExplorationData"];
+pub const CARRIER_EVENTS: [&str; 5] = ["CarrierLocation", "CarrierStats", "CarrierJumpRequest", "CarrierJumpCancelled", "CarrierDepositFuel"];
+const INTEREST_KEYS: [&str; 19] = [
+    "\"MultiSellExplorationData\"",
+    "\"SellExplorationData\"",
     "\"BodyCount\"",
     "\"StarPos\"",
     "\"StarClass\"",
@@ -26,6 +29,7 @@ const INTEREST_KEYS: [&str; 16] = [
     "\"CarrierStats\"",
     "\"CarrierJumpRequest\"",
     "\"CarrierJumpCancelled\"",
+    "\"CarrierDepositFuel\"",
     "\"PlanetClass\"",
     "\"FSSBodySignals\"",
     "\"SAASignalsFound\"",
@@ -38,6 +42,7 @@ const SESSION_FILES: usize = 60;
 pub const CARRIER_CAPACITY_T: f64 = 25_000.0;
 pub const CARRIER_COOLDOWN_S: i64 = 300;
 const CARRIER_JUMP_S: i64 = 60;
+const CARRIER_LOCKDOWN_S: i64 = 180;
 
 const NAVROUTE_FILE: &str = "NavRoute.json";
 const STATUS_FILE: &str = "Status.json";
@@ -54,7 +59,7 @@ fn mtime(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-fn journals(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
+pub fn journals(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
     let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
     entries
         .filter_map(Result::ok)
@@ -70,11 +75,11 @@ pub fn latest_journal(dir: &Path) -> Option<PathBuf> {
     journals(dir).into_iter().max_by_key(|(_, t)| *t).map(|(p, _)| p)
 }
 
-fn read_lossy(path: &Path) -> Option<String> {
+pub fn read_lossy(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
-fn parse(line: &str) -> Option<Value> {
+pub fn parse(line: &str) -> Option<Value> {
     serde_json::from_str(line).ok()
 }
 
@@ -89,6 +94,7 @@ fn interesting(line: &str) -> Option<Value> {
         || SHIP_EVENTS.contains(&name)
         || OUTCOME_EVENTS.contains(&name)
         || CARRIER_EVENTS.contains(&name)
+        || SALE_EVENTS.contains(&name)
         || EXOBIO_EVENTS.contains(&name);
     if !wanted {
         return None;
@@ -250,10 +256,21 @@ pub struct Carrier {
     pub located_at: Option<String>,
     pub pos: Option<[f64; 3]>,
     pub fuel: Option<i64>,
+    pub fuel_read: Option<i64>,
+    pub fuel_read_at: Option<String>,
+    pub burned: Vec<(Waypoint, Waypoint)>,
+    pub burned_t: i64,
     pub used_t: Option<i64>,
     pub stats_at: Option<String>,
     pub pending: Option<(String, Option<i64>)>,
     pub arrived_at: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waypoint {
+    pub system: String,
+    pub address: Option<i64>,
+    pub pos: Option<[f64; 3]>,
 }
 
 fn star_pos(e: &Value) -> Option<[f64; 3]> {
@@ -284,9 +301,9 @@ pub fn read_carrier(dir: &Path, now: i64) -> Carrier {
     let mut files = journals(dir);
     files.sort_by_key(|f| std::cmp::Reverse(f.1));
     let mut c = Carrier::default();
-    let mut request: Option<Request> = None;
-    let mut cancelled_at: Option<String> = None;
-    let mut locations: Vec<(String, String)> = Vec::new();
+    let mut requests: Vec<Request> = Vec::new();
+    let mut cancels: Vec<String> = Vec::new();
+    let mut locations: Vec<(String, String, Option<i64>)> = Vec::new();
     let mut seen: std::collections::HashMap<i64, [f64; 3]> = std::collections::HashMap::new();
     for (path, _) in files.into_iter().take(CARRIER_FILES) {
         let Some(text) = read_lossy(&path) else { continue };
@@ -300,20 +317,29 @@ pub fn read_carrier(dir: &Path, now: i64) -> Carrier {
                         c.located_at = at.clone();
                     }
                     if let (Some(at), Some(system)) = (at, str_field(&e, "StarSystem")) {
-                        locations.push((at, system.to_string()));
+                        locations.push((at, system.to_string(), as_i64(&e["SystemAddress"])));
                     }
                 }
-                "CarrierStats" if c.stats_at.is_none() => {
-                    c.callsign = str_field(&e, "Callsign").map(String::from);
-                    c.name = str_field(&e, "Name").map(String::from);
-                    c.fuel = as_i64(&e["FuelLevel"]);
-                    let usage = &e["SpaceUsage"];
-                    c.used_t = as_i64(&usage["TotalCapacity"]).zip(as_i64(&usage["FreeSpace"])).map(|(t, f)| t - f);
-                    c.stats_at = at;
+                "CarrierStats" => {
+                    if c.fuel_read_at.is_none() {
+                        c.fuel_read = as_i64(&e["FuelLevel"]);
+                        c.fuel_read_at = at.clone();
+                    }
+                    if c.stats_at.is_none() {
+                        c.callsign = str_field(&e, "Callsign").map(String::from);
+                        c.name = str_field(&e, "Name").map(String::from);
+                        let usage = &e["SpaceUsage"];
+                        c.used_t = as_i64(&usage["TotalCapacity"]).zip(as_i64(&usage["FreeSpace"])).map(|(t, f)| t - f);
+                        c.stats_at = at;
+                    }
                 }
-                "CarrierJumpRequest" if request.is_none() => {
+                "CarrierDepositFuel" if c.fuel_read_at.is_none() => {
+                    c.fuel_read = as_i64(&e["Total"]);
+                    c.fuel_read_at = at;
+                }
+                "CarrierJumpRequest" => {
                     if let (Some(system), Some(at)) = (str_field(&e, "SystemName"), at) {
-                        request = Some(Request {
+                        requests.push(Request {
                             at,
                             system: system.to_string(),
                             address: as_i64(&e["SystemAddress"]),
@@ -321,7 +347,7 @@ pub fn read_carrier(dir: &Path, now: i64) -> Carrier {
                         });
                     }
                 }
-                "CarrierJumpCancelled" if cancelled_at.is_none() => cancelled_at = at,
+                "CarrierJumpCancelled" => cancels.extend(at),
                 _ => {}
             }
             if let (Some(address), Some(pos)) = (as_i64(&e["SystemAddress"]), star_pos(&e)) {
@@ -329,14 +355,17 @@ pub fn read_carrier(dir: &Path, now: i64) -> Carrier {
             }
         }
         let located = c.address.is_some_and(|a| seen.contains_key(&a));
-        if c.system.is_some() && c.stats_at.is_some() && located && request.is_some() {
+        let origin = c.fuel_read_at.as_ref().is_some_and(|r| locations.iter().any(|(at, ..)| at <= r));
+        if c.system.is_some() && c.stats_at.is_some() && located && !requests.is_empty() && origin {
             break;
         }
     }
-    if let Some(r) = request
-        && cancelled_at.as_ref().is_none_or(|x| *x < r.at)
+    c.fuel = c.fuel_read;
+    c.burned = burned_since(c.fuel_read_at.as_deref(), &requests, &cancels, &locations, &seen, now);
+    if let Some(r) = requests.into_iter().next()
+        && cancels.first().is_none_or(|x| *x < r.at)
     {
-        let arrival = locations.iter().filter(|(at, s)| *s == r.system && *at > r.at).map(|(at, _)| at).min();
+        let arrival = locations.iter().filter(|(at, s, _)| *s == r.system && *at > r.at).map(|(at, ..)| at).min();
         match (arrival.and_then(|a| iso_secs(a)), r.departs) {
             (Some(arrived), _) => c.arrived_at = Some(arrived),
             (None, Some(departs)) if now > departs + CARRIER_JUMP_S => {
@@ -349,6 +378,35 @@ pub fn read_carrier(dir: &Path, now: i64) -> Carrier {
     }
     c.pos = c.address.and_then(|a| seen.get(&a).copied());
     c
+}
+
+fn burned_since(
+    read_at: Option<&str>,
+    requests: &[Request],
+    cancels: &[String],
+    locations: &[(String, String, Option<i64>)],
+    seen: &HashMap<i64, [f64; 3]>,
+    now: i64,
+) -> Vec<(Waypoint, Waypoint)> {
+    let Some(read) = read_at.and_then(iso_secs) else { return Vec::new() };
+    let point = |system: &str, address: Option<i64>| Waypoint {
+        system: system.to_string(),
+        address,
+        pos: address.and_then(|a| seen.get(&a).copied()),
+    };
+    let mut legs = Vec::new();
+    for (i, r) in requests.iter().enumerate().rev() {
+        let Some(departs) = r.departs else { continue };
+        let burn = departs - CARRIER_LOCKDOWN_S;
+        let next = i.checked_sub(1).map(|n| requests[n].at.as_str());
+        let cancelled = cancels.iter().any(|x| *x > r.at && next.is_none_or(|n| x.as_str() < n));
+        if cancelled || burn > now || burn <= read {
+            continue;
+        }
+        let Some((_, from, address)) = locations.iter().filter(|(at, ..)| *at < r.at).max_by(|a, b| a.0.cmp(&b.0)) else { continue };
+        legs.push((point(from, *address), point(&r.system, r.address)));
+    }
+    legs
 }
 
 fn clock(secs: i64) -> String {
@@ -662,6 +720,47 @@ mod tests {
         let c = &logged[0];
         assert_eq!((c.codex.as_str(), c.region_id, c.system.as_str()), ("codex_ent_dab_type", Some(4), "Ogairt RU-V d3-2925"));
         assert_eq!(codex_key("$Codex_Ent_Standard_Ter_Rocky_Name;"), "codex_ent_standard_ter_rocky");
+    }
+
+    #[test]
+    fn the_tank_reading_is_the_latest_stats_or_deposit_less_the_jumps_locked_down_since() {
+        let dir = std::env::temp_dir().join(format!("ed-carrier-burn-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut lines = vec![
+            r#"{ "timestamp":"2026-12-24T10:00:00Z", "event":"FSDJump", "StarSystem":"Alpha", "SystemAddress":1, "StarPos":[0.0,0.0,0.0] }"#,
+            r#"{ "timestamp":"2026-12-24T10:01:00Z", "event":"CarrierLocation", "StarSystem":"Alpha", "SystemAddress":1 }"#,
+            r#"{ "timestamp":"2026-12-24T10:05:00Z", "event":"CarrierStats", "FuelLevel":500, "SpaceUsage":{ "TotalCapacity":25000, "FreeSpace":19000 } }"#,
+            r#"{ "timestamp":"2026-12-24T10:06:00Z", "event":"CarrierJumpRequest", "SystemName":"Beta", "SystemAddress":2, "DepartureTime":"2026-12-24T10:22:00Z" }"#,
+            r#"{ "timestamp":"2026-12-24T10:06:03Z", "event":"CarrierStats", "FuelLevel":500, "SpaceUsage":{ "TotalCapacity":25000, "FreeSpace":19000 } }"#,
+            r#"{ "timestamp":"2026-12-24T10:22:00Z", "event":"CarrierLocation", "StarSystem":"Beta", "SystemAddress":2 }"#,
+            r#"{ "timestamp":"2026-12-24T10:22:30Z", "event":"CarrierJump", "StarSystem":"Beta", "SystemAddress":2, "StarPos":[400.0,0.0,0.0] }"#,
+            r#"{ "timestamp":"2026-12-24T10:30:00Z", "event":"CarrierJumpRequest", "SystemName":"Gamma", "SystemAddress":3, "DepartureTime":"2026-12-24T10:46:00Z" }"#,
+            r#"{ "timestamp":"2026-12-24T10:31:00Z", "event":"CarrierJumpCancelled" }"#,
+        ];
+        let write = |lines: &[&str]| fs::write(dir.join("Journal.2026-12-24T100000.01.log"), lines.join("\n")).unwrap();
+        let at = |s: &str| iso_secs(s).unwrap();
+        write(&lines);
+        let jumped = read_carrier(&dir, at("2026-12-24T10:40:00Z"));
+        lines.extend([
+            r#"{ "timestamp":"2026-12-24T10:50:00Z", "event":"CarrierDepositFuel", "Amount":420, "Total":900 }"#,
+            r#"{ "timestamp":"2026-12-24T10:51:00Z", "event":"CarrierJumpRequest", "SystemName":"Gamma", "SystemAddress":3, "DepartureTime":"2026-12-24T11:07:00Z" }"#,
+        ]);
+        write(&lines);
+        let deposited = read_carrier(&dir, at("2026-12-24T11:00:00Z"));
+        let locked = read_carrier(&dir, at("2026-12-24T11:05:00Z"));
+        lines.push(r#"{ "timestamp":"2026-12-24T11:06:00Z", "event":"CarrierStats", "FuelLevel":820, "SpaceUsage":{ "TotalCapacity":25000, "FreeSpace":19000 } }"#);
+        write(&lines);
+        let read_after = read_carrier(&dir, at("2026-12-24T11:10:00Z"));
+        let _ = fs::remove_dir_all(&dir);
+        let place = |s: &str, a: i64, p: Option<[f64; 3]>| Waypoint { system: s.into(), address: Some(a), pos: p };
+        assert_eq!((jumped.fuel_read, jumped.fuel_read_at.as_deref()), (Some(500), Some("2026-12-24T10:06:03Z")));
+        assert_eq!(jumped.burned, vec![(place("Alpha", 1, Some([0.0; 3])), place("Beta", 2, Some([400.0, 0.0, 0.0])))]);
+        assert_eq!(jumped.used_t, Some(6_000));
+        assert_eq!(deposited.fuel_read, Some(900));
+        assert!(deposited.burned.is_empty());
+        assert_eq!(locked.burned, vec![(place("Beta", 2, Some([400.0, 0.0, 0.0])), place("Gamma", 3, None))]);
+        assert_eq!(read_after.fuel_read, Some(820));
+        assert!(read_after.burned.is_empty());
     }
 
     #[test]

@@ -8,6 +8,7 @@ const APP: &str = "explorers-companion";
 const LEGACY_APP: &str = "ed-overlay";
 pub const SEED_FILE: &str = "elite_mapping_seed.duckdb";
 pub const STATE_FILE: &str = "state.duckdb";
+pub const CHECKOUT_STATE_FILE: &str = "elite_mapping_current.duckdb";
 pub const LOG_FILE: &str = "explorers-companion.log";
 pub const LEGACY_BINDINGS: &str = "keybindings.json";
 
@@ -48,6 +49,21 @@ pub fn journal_dir() -> PathBuf {
         .join("Elite Dangerous")
 }
 
+pub fn game_bindings() -> Option<PathBuf> {
+    let dir = local_app_data().join("Frontier Developments").join("Elite Dangerous").join("Options").join("Bindings");
+    let modified = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let newest = |paths: Vec<PathBuf>| paths.into_iter().max_by_key(modified);
+    let entries: Vec<PathBuf> = std::fs::read_dir(&dir).ok()?.flatten().map(|e| e.path()).collect();
+    let named = |ext: &str| entries.iter().filter(|p| p.extension().is_some_and(|e| e == ext)).cloned().collect::<Vec<_>>();
+    let preset = std::fs::read_to_string(newest(named("start"))?).ok()?.lines().map(str::trim).find(|l| !l.is_empty())?.to_string();
+    newest(
+        named("binds")
+            .into_iter()
+            .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{preset}."))))
+            .collect(),
+    )
+}
+
 fn exe_dir() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from))
 }
@@ -56,8 +72,16 @@ pub fn screenshot_dir() -> PathBuf {
     exe_dir().unwrap_or_else(data_dir).join("screenshots")
 }
 
+pub fn checkout_state() -> Option<PathBuf> {
+    exe_dir()?.ancestors().map(|dir| dir.join(CHECKOUT_STATE_FILE)).find(|p| p.is_file())
+}
+
 pub fn log_file() -> PathBuf {
-    data_dir().join("log").join(LOG_FILE)
+    checkout_state()
+        .and_then(|state| state.parent().map(PathBuf::from))
+        .unwrap_or_else(data_dir)
+        .join("log")
+        .join(LOG_FILE)
 }
 
 pub fn default_seed() -> PathBuf {

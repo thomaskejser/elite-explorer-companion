@@ -5,7 +5,7 @@ use std::time::Instant;
 use duckdb::types::Value;
 use duckdb::{Connection, params_from_iter};
 
-use crate::journal::{CodexLogged, Hop};
+use crate::journal::{CodexLogged, Hop, Waypoint};
 use crate::kinds::{self, KINDS};
 use crate::neutron_route::{self, ChainHop, Corridor};
 use crate::route::dist;
@@ -61,7 +61,7 @@ const SQL: &[(&str, &str)] = sql_files!(
     "carrier_destination_set",
     "setting_set",
     "trade_targets",
-    "exobio_target",
+    "system_local",
     "exobio_nearby",
     "system_bodies",
     "system_pois",
@@ -247,7 +247,6 @@ fn fragments() -> HashMap<&'static str, String> {
         ("ROW_POI", ROW_POI),
         ("ROW_GGG", ROW_GGG),
         ("ROW_PREDICTED", ROW_PREDICTED),
-        ("ROW_CATALOG", ROW_CATALOG),
         ("ROW_SECTOR", ROW_SECTOR),
         ("ROW_SECTOR_UNNAMED", ROW_SECTOR_UNNAMED),
         ("ROW_NEUTRON", ROW_NEUTRON),
@@ -364,6 +363,7 @@ pub struct CarrierView {
     pub hop: Option<CarrierHop>,
     pub path: Vec<CarrierStop>,
     pub target_within_ly: Option<f64>,
+    pub burned_ly: Vec<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -411,12 +411,20 @@ pub struct SystemBodyRow {
     pub genera: Vec<GenusOdds>,
     pub geo_new: Option<bool>,
     pub pois: i64,
+    pub dss: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SystemMap {
     pub bodies: Vec<SystemBodyRow>,
     pub pois: Vec<(String, String, String)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SystemLocal {
+    pub exo: Option<ExoSystemRow>,
+    pub green: usize,
+    pub pois: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -427,8 +435,6 @@ pub struct ExoSystemRow {
     pub candidates: i64,
     pub unmapped: i64,
     pub worked: i64,
-    pub best_body: Option<String>,
-    pub best_species: Option<String>,
     pub reported: Option<i64>,
 }
 
@@ -746,33 +752,31 @@ impl Database {
             .collect()
     }
 
-    pub fn region_expected(&mut self, catalogued: bool) -> DbResult<Vec<RegionExpected>> {
+    pub fn region_expected(&mut self) -> DbResult<Vec<RegionExpected>> {
         let _p = self.timing.phase("region_expected");
-        Ok(Self::expected_rows(self.table("region_expected", 0, vec![Value::Boolean(catalogued)])?))
+        Ok(Self::expected_rows(self.table("region_expected", 0, Vec::new())?))
     }
 
     pub fn sector_expected(
         &mut self,
         region_id: i64,
-        catalogued: bool,
         column: &str,
         limit: i64,
     ) -> DbResult<Vec<RegionExpected>> {
         let _p = self.timing.phase("sector_expected");
-        let params = vec![Value::BigInt(region_id), Value::Boolean(catalogued), s(column), Value::BigInt(limit)];
+        let params = vec![Value::BigInt(region_id), s(column), Value::BigInt(limit)];
         Ok(Self::expected_rows(self.table("sector_expected", 0, params)?))
     }
 
-    pub fn region_sectors(&mut self, region_id: i64, catalogued: bool) -> DbResult<(Vec<RegionExpected>, [f64; KINDS.len()])> {
+    pub fn region_sectors(&mut self, region_id: i64) -> DbResult<(Vec<RegionExpected>, [f64; KINDS.len()])> {
         let _p = self.timing.phase("region_sectors");
-        let params = vec![Value::BigInt(region_id), Value::Boolean(catalogued)];
-        let rows = Self::expected_rows(self.table("region_sectors", 0, params)?);
-        let galaxy = Self::expected_rows(self.table("region_sectors", 1, vec![Value::Boolean(catalogued)])?);
+        let rows = Self::expected_rows(self.table("region_sectors", 0, vec![Value::BigInt(region_id)])?);
+        let galaxy = Self::expected_rows(self.table("region_sectors", 1, Vec::new())?);
         Ok((rows, galaxy.first().map_or([0.0; KINDS.len()], |g| g.p)))
     }
 
-    pub fn sector_best(&mut self, sector: &str, column: &str, catalogued: bool) -> DbResult<Option<(String, Option<f64>)>> {
-        let params = vec![s(column), s(sector), Value::Boolean(catalogued)];
+    pub fn sector_best(&mut self, sector: &str, column: &str) -> DbResult<Option<(String, Option<f64>)>> {
+        let params = vec![s(column), s(sector)];
         Ok(self.one("sector_best", 0, params)?.and_then(|r| r[0].text().map(|system| (system, r[1].float()))))
     }
 
@@ -789,7 +793,14 @@ impl Database {
         pos: Option<[f64; 3]>,
         target: Option<&str>,
         target_pos: Option<[f64; 3]>,
+        burned: &[(Waypoint, Waypoint)],
     ) -> DbResult<CarrierView> {
+        let mut burned_ly = Vec::new();
+        for (from, to) in burned {
+            if let (Some(a), Some(b)) = (self.waypoint_pos(from)?, self.waypoint_pos(to)?) {
+                burned_ly.push(dist(&a, &b));
+            }
+        }
         let known = match pos {
             Some(p) => Some(p),
             None => self.system_pos(system, system_id)?,
@@ -821,7 +832,14 @@ impl Database {
             (Some(_), Some(t), Some(h)) => self.carrier_path(t, h)?,
             _ => Vec::new(),
         };
-        Ok(CarrierView { pos, within_ly, hop, path, target_within_ly })
+        Ok(CarrierView { pos, within_ly, hop, path, target_within_ly, burned_ly })
+    }
+
+    fn waypoint_pos(&mut self, w: &Waypoint) -> DbResult<Option<[f64; 3]>> {
+        if w.pos.is_some() {
+            return Ok(w.pos);
+        }
+        Ok(self.system_pos(&w.system, w.address)?.or_else(|| w.address.map(|id64| crate::names::boxel_centre(id64).0)))
     }
 
     fn name_centre(&mut self, system: &str) -> DbResult<Option<([f64; 3], f64)>> {
@@ -926,6 +944,7 @@ impl Database {
         sector: Option<&str>,
         pos: Option<[f64; 3]>,
         codex: &[CodexLogged],
+        dss_min: i64,
     ) -> DbResult<SystemMap> {
         let region = match (sector, pos) {
             (None, None) => None,
@@ -937,7 +956,7 @@ impl Database {
         let logged: Vec<&str> = codex.iter().filter(|c| region.is_some() && c.region_id == region).map(|c| c.codex.as_str()).collect();
         let logged = serde_json::to_string(&logged).map_err(|e| e.to_string())?;
         let bodies = self
-            .table("system_bodies", 0, vec![s(bodies), s(&logged), opt_s(star), id64.map_or(Value::Null, Value::BigInt)])?
+            .table("system_bodies", 0, vec![s(bodies), s(&logged), opt_s(star), id64.map_or(Value::Null, Value::BigInt), Value::BigInt(dss_min)])?
             .into_iter()
             .map(|r| SystemBodyRow {
                 body: r[0].text().unwrap_or_default(),
@@ -957,6 +976,7 @@ impl Database {
                     _ => None,
                 },
                 pois: r[11].int().unwrap_or(0),
+                dss: r[12].float(),
             })
             .collect();
         let pois = match (id64, system) {
@@ -978,19 +998,16 @@ impl Database {
             candidates: r[at + 1].int().unwrap_or(0),
             unmapped: r[at + 2].int().unwrap_or(0),
             worked: r[at + 3].int().unwrap_or(0),
-            best_body: None,
-            best_species: None,
             reported: r.last().and_then(Cell::int),
         }
     }
 
-    pub fn exobio_target(&mut self, system: &str, id64: Option<i64>) -> DbResult<Option<ExoSystemRow>> {
+    pub fn system_local(&mut self, system: &str, id64: Option<i64>) -> DbResult<SystemLocal> {
         let id = id64.map_or(Value::Null, Value::BigInt);
-        Ok(self.one("exobio_target", 0, vec![id.clone(), id, s(system)])?.map(|r| ExoSystemRow {
-            best_body: r[5].text(),
-            best_species: r[6].text(),
-            ..Self::exo_system(&r, None, 1)
-        }))
+        let exo = self.one("system_local", 0, vec![id.clone(), id.clone(), s(system)])?.map(|r| Self::exo_system(&r, None, 1));
+        let counts = self.one("system_local", 1, vec![id.clone(), id.clone(), s(system), id.clone(), id, s(system)])?;
+        let count = |i: usize| counts.as_ref().and_then(|r| r[i].int()).unwrap_or(0).max(0) as usize;
+        Ok(SystemLocal { exo, green: count(0), pois: count(1) })
     }
 
     pub fn exobio_nearby(&mut self, pos: [f64; 3], limit: i64) -> DbResult<Vec<ExoSystemRow>> {
@@ -1038,13 +1055,13 @@ impl Database {
         Ok(self.table("sector_names", 0, Vec::new())?.into_iter().filter_map(|r| r[0].text()).collect())
     }
 
-    pub fn sector_view(&mut self, sector: &str, column: &str, catalogued: bool, limit: i64) -> DbResult<Option<SectorView>> {
+    pub fn sector_view(&mut self, sector: &str, column: &str, limit: i64) -> DbResult<Option<SectorView>> {
         let _p = self.timing.phase("sector_view");
         let Some(found) = self.one("sector_find", 0, vec![s(sector)])? else { return Ok(None) };
         let (Some(x0), Some(z0), Some(x1), Some(z1)) = (found[2].float(), found[3].float(), found[4].float(), found[5].float()) else {
             return Ok(None);
         };
-        let params = vec![s(column), s(column), s(sector), Value::Boolean(catalogued), s(column), Value::BigInt(limit)];
+        let params = vec![s(column), s(column), s(sector), s(column), Value::BigInt(limit)];
         let rows = self.table("sector_systems", 0, params)?;
         let expected = rows.first().and_then(|r| r[3].float()).unwrap_or(0.0);
         let listed = rows.first().and_then(|r| r[4].int()).unwrap_or(0);
@@ -1232,10 +1249,10 @@ impl Database {
         self.rows("adjacent_sectors", 0, pos_params(pos))
     }
 
-    pub fn sector_summary(&mut self, sector: &str) -> DbResult<[i64; 4]> {
+    pub fn sector_summary(&mut self, sector: &str) -> DbResult<[i64; 3]> {
         let r = self.one("sector_summary", 0, vec![s(sector)])?.unwrap_or_default();
         let at = |i: usize| r.get(i).and_then(Cell::int).unwrap_or(0);
-        Ok([at(0), at(1), at(2), at(3)])
+        Ok([at(0), at(1), at(2)])
     }
 
     pub fn poi_in_system(&mut self, system: &str) -> DbResult<Option<(i64, String, String)>> {
@@ -1880,7 +1897,7 @@ mod tests {
             ("Eol Prou AA-A h1", "Eol Prou", false, "0.40", "NULL"),
             ("Eol Prou AA-A h2", "Eol Prou", false, "0.90", "NULL"),
             ("Eol Prou AA-A h3", "Eol Prou", false, "0.95", "NULL"),
-            ("Eol Prou AA-A h4", "Eol Prou", true, "0.99", "NULL"),
+            ("Eol Prou AA-A h4", "Eol Prou", true, "0.96", "NULL"),
             ("Eol Prou AA-A h5", "Eol Prou", false, "0.97", "NULL"),
             ("Eol Prou AA-A g0", "Eol Prou", false, "0.98", "'Eol Prou AA-A h0'"),
         ] {
@@ -1895,22 +1912,20 @@ mod tests {
         )
         .unwrap();
         let column = KINDS[0].column;
-        let pick = |catalogued: bool, sector: &str| -> Option<String> {
-            con.query_row(&sql["sector_best"][0], duckdb::params![column, sector, catalogued], |r| r.get(0)).ok()
+        let pick = |sector: &str| -> Option<String> {
+            con.query_row(&sql["sector_best"][0], duckdb::params![column, sector], |r| r.get(0)).ok()
         };
-        assert_eq!(pick(false, "Eol Prou").as_deref(), Some("Eol Prou AA-A h2"));
-        assert_eq!(pick(true, "Eol Prou").as_deref(), Some("Eol Prou AA-A h4"));
-        assert_eq!(pick(false, "Nowhere"), None);
-        let listed = |catalogued: bool, column: &str, limit: i64| -> Vec<String> {
+        assert_eq!(pick("Eol Prou").as_deref(), Some("Eol Prou AA-A h4"));
+        assert_eq!(pick("Nowhere"), None);
+        let listed = |column: &str, limit: i64| -> Vec<String> {
             let mut st = con.prepare(&sql["sector_systems"][0]).unwrap();
-            st.query_map(duckdb::params![column, column, "Eol Prou", catalogued, column, limit], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+            st.query_map(duckdb::params![column, column, "Eol Prou", column, limit], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
         };
-        assert_eq!(listed(false, column, 20), vec!["Eol Prou AA-A h2", "Eol Prou AA-A h1"]);
-        assert_eq!(listed(true, column, 20), vec!["Eol Prou AA-A h4", "Eol Prou AA-A h2", "Eol Prou AA-A h1"]);
-        assert_eq!(listed(true, column, 1), vec!["Eol Prou AA-A h4"]);
-        assert!(listed(true, KINDS[1].column, 20).is_empty());
+        assert_eq!(listed(column, 20), vec!["Eol Prou AA-A h4", "Eol Prou AA-A h2", "Eol Prou AA-A h1"]);
+        assert_eq!(listed(column, 1), vec!["Eol Prou AA-A h4"]);
+        assert!(listed(KINDS[1].column, 20).is_empty());
         con.execute_batch("INSERT INTO system_seen (system, star_class, first_seen_utc) VALUES ('Eol Prou AA-A h0', 'K', now())").unwrap();
-        assert_eq!(pick(false, "Eol Prou").as_deref(), Some("Eol Prou AA-A g0"));
+        assert_eq!(pick("Eol Prou").as_deref(), Some("Eol Prou AA-A g0"));
     }
 
     #[test]
@@ -1988,9 +2003,9 @@ mod tests {
             ))
             .unwrap();
         }
-        let listed = |catalogued: bool| -> Vec<(String, i64, i64, f64, i64)> {
+        let listed = || -> Vec<(String, i64, i64, f64, i64)> {
             let mut st = con.prepare(&sql["region_sectors"][0]).unwrap();
-            st.query_map(duckdb::params![7, catalogued], |r| {
+            st.query_map(duckdb::params![7], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, Option<f64>>(3)?.unwrap_or(0.0), r.get(3 + KINDS.len())?))
             })
             .unwrap()
@@ -1999,10 +2014,9 @@ mod tests {
         };
         let row = |s: &str, n: i64, k: i64, p: f64, id: i64| (s.to_string(), n, k, p, id);
         assert_eq!(
-            listed(false),
-            vec![row("Below", 0, 0, 0.0, 872486), row("Aaefong", 2, 2739, 0.75, 872614), row("Next Door", 0, 0, 0.0, 872615)]
+            listed(),
+            vec![row("Below", 0, 0, 0.0, 872486), row("Aaefong", 2, 2739, 0.75, 872614), row("Next Door", 1, 0, 0.75, 872615)]
         );
-        assert_eq!(listed(true)[2], row("Next Door", 1, 0, 0.75, 872615));
     }
 
     fn boxel_id64_of(con: &Connection, system: &str, mass_code: &str, xyz: [f64; 3]) -> Option<i64> {
@@ -2050,17 +2064,17 @@ mod tests {
             sql["record_alias"][0],
         ))
         .unwrap();
-        let summary = || -> [i64; 4] {
+        let summary = || -> [i64; 3] {
             con.query_row(&sql["sector_summary"][0], ["Col 359 Sector"], |r| {
-                Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?])
+                Ok([r.get(0)?, r.get(1)?, r.get(2)?])
             })
             .unwrap()
         };
         let best = || -> Option<String> {
-            con.query_row(&sql["sector_best"][0], duckdb::params![KINDS[0].column, "Col 359 Sector", false], |r| r.get(0))
+            con.query_row(&sql["sector_best"][0], duckdb::params![KINDS[0].column, "Col 359 Sector"], |r| r.get(0))
                 .ok()
         };
-        assert_eq!(summary(), [2, 0, 0, 0]);
+        assert_eq!(summary(), [2, 0, 0]);
         assert_eq!(best().as_deref(), Some("Col 359 Sector IH-V e2-13"));
         let seen = &sql["record_seen"];
         con.execute_batch(&seen[0]).unwrap();
@@ -2073,7 +2087,7 @@ mod tests {
             con.execute_batch(stmt).unwrap();
         }
         con.execute(&seen[5], ["2026-10-24T11:13:20+00:00"]).unwrap();
-        assert_eq!(summary(), [2, 0, 1, 0]);
+        assert_eq!(summary(), [2, 0, 1]);
         assert_eq!(best().as_deref(), Some("Col 359 Sector IH-V e2-14"));
     }
 

@@ -30,6 +30,13 @@ pub fn sector_of(system: &str) -> Option<String> {
     procedural(system).map(|(sector, _)| sector.to_string())
 }
 
+pub fn local_name(system: &str) -> &str {
+    match procedural(system) {
+        Some((sector, _)) => system.trim()[sector.len()..].trim_start(),
+        None => system,
+    }
+}
+
 pub fn mass_code(system: &str) -> Option<char> {
     procedural(system).map(|(_, mass)| mass)
 }
@@ -92,6 +99,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_local_name_drops_the_sector() {
+        assert_eq!(local_name("Screakai BK-A e151"), "BK-A e151");
+        assert_eq!(local_name("Eol Prou RS-T d3-94"), "RS-T d3-94");
+        assert_eq!(local_name("Sol"), "Sol");
+        assert_eq!(local_name("HIP 12345"), "HIP 12345");
+    }
+
+    #[test]
     fn the_cross_agrees_with_the_etl_macro() {
         let con = duckdb::Connection::open_in_memory().unwrap();
         con.execute_batch(include_str!("../../schema/macro/void_cross.sql")).unwrap();
@@ -118,7 +133,7 @@ mod tests {
         ] {
             let (centre, within) = boxel_centre(id64);
             let off = ((0..3).map(|i| (centre[i] - xyz[i]).powi(2)).sum::<f64>()).sqrt();
-            assert!(off <= within, "{id64}: {off} ly off, allowed {within}");
+            assert!(off <= within, "{id64}: {off} Ly off, allowed {within}");
             assert!((centre[0] - xyz[0]).abs() <= 80.0 && (centre[2] - xyz[2]).abs() <= 80.0, "{id64}");
         }
     }
@@ -132,7 +147,7 @@ mod tests {
         ] {
             let (centre, within) = name_centre(system, sector_id).unwrap();
             let off = ((0..3).map(|i| (centre[i] - xyz[i]).powi(2)).sum::<f64>()).sqrt();
-            assert!(off <= within, "{system}: {off} ly off, allowed {within}");
+            assert!(off <= within, "{system}: {off} Ly off, allowed {within}");
         }
         assert_eq!(name_centre("Sol", 1), None);
         assert_eq!(name_centre("Col 359 Sector IH-V e2-13", -5), None);

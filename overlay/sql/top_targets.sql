@@ -1,7 +1,7 @@
 WITH {{CONFIRMED_CTE}},
 sys AS (
   SELECT p.*, {{SEEN_CLASS}} AS star_class,
-         CASE WHEN p.is_catalog THEN {{ROW_CATALOG}} ELSE {{ROW_PREDICTED}} END AS row_grp
+         {{ROW_PREDICTED}} AS row_grp
   FROM {{MODEL}}.system_predicted p
   {{SEEN_JOIN}}
   WHERE p.sector = ? AND {{OFFERABLE}}

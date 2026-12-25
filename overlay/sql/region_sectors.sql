@@ -30,7 +30,7 @@ predicted AS (
     SELECT p.sector, count(*) AS n, {{P_SUMS}}
     FROM {{MODEL}}.system_predicted p
     {{SEEN_JOIN}}
-    WHERE p.sector IN (SELECT sector FROM sectors) AND (? OR NOT p.is_catalog) AND {{OFFERABLE}}
+    WHERE p.sector IN (SELECT sector FROM sectors) AND {{OFFERABLE}}
     GROUP BY p.sector
 )
 SELECT s.sector, coalesce(p.n, 0) AS n, coalesce(k.systems, 0) AS known, {{P_COLUMNS_P}}, s.sector_id, {{CONF_COLUMNS}}
@@ -44,7 +44,7 @@ WITH predicted AS (
     SELECT p.sector, {{P_SUMS}}
     FROM {{MODEL}}.system_predicted p
     {{SEEN_JOIN}}
-    WHERE (? OR NOT p.is_catalog) AND {{OFFERABLE}}
+    WHERE {{OFFERABLE}}
     GROUP BY p.sector
 ),
 by_column AS (

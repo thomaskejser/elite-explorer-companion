@@ -12,6 +12,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
+use crate::database::CARRIER_RANGE_LY;
+use crate::journal::route_tritium;
 use crate::market::{BULK_SUPPLY, FRESH_DAYS, Quotes, RADIUS_LY, Tritium};
 use crate::table::{light_years, thousands_i};
 use crate::theme::{FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, MAP_LABEL, Rgb, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
@@ -29,22 +31,34 @@ const BUTTON_GAP: i32 = 12;
 const FLASH_TIMER: usize = 1;
 const FLASH_MS: u32 = 350;
 const COPY: &str = "Copy";
+const PLOT: &str = "Plot";
 
 #[derive(Clone, Debug)]
 pub struct Field {
     pub label: String,
     pub value: String,
     pub copy: bool,
+    pub plot: bool,
+}
+
+#[derive(Clone, Debug)]
+enum Press {
+    Copy(String),
+    Plot(String),
 }
 
 impl Field {
     pub fn text(label: &str, value: impl Into<String>) -> Field {
-        Field { label: label.to_string(), value: value.into(), copy: false }
+        Field { label: label.to_string(), value: value.into(), copy: false, plot: false }
     }
 
     pub fn system(label: &str, value: impl Into<String>) -> Field {
         let value = value.into();
-        Field { label: label.to_string(), copy: !value.is_empty(), value }
+        Field { label: label.to_string(), copy: !value.is_empty(), plot: false, value }
+    }
+
+    pub fn destination(label: &str, value: impl Into<String>) -> Field {
+        Field { plot: true, ..Field::system(label, value) }
     }
 }
 
@@ -57,8 +71,9 @@ pub struct Section {
 pub struct CarrierCard {
     pub hwnd: HWND,
     carrier: Vec<Section>,
+    load: Option<(i64, i64)>,
     tritium: Quotes,
-    buttons: Vec<(RECT, String)>,
+    buttons: Vec<(RECT, Press)>,
     flash: Option<usize>,
     font: HFONT,
     small: HFONT,
@@ -66,7 +81,19 @@ pub struct CarrierCard {
     top: i32,
 }
 
-fn tritium_section(heading: String, t: &Tritium, none: String) -> Section {
+pub fn trip_tritium(dist_ly: f64, load: Option<(i64, i64)>) -> String {
+    let jumps = (dist_ly / CARRIER_RANGE_LY).ceil().max(1.0);
+    match load {
+        Some((used, tank)) => {
+            let need = route_tritium(std::iter::repeat_n(dist_ly / jumps, jumps as usize), used, tank);
+            let trip = format!("about {need} t for {} jump{}", jumps as i64, if jumps > 1.0 { "s" } else { "" });
+            if need > tank { format!("{trip}, {tank} t in the tank: {} t short", need - tank) } else { format!("{trip}, {tank} t in the tank") }
+        }
+        None => "unknown: open carrier management to log it".to_string(),
+    }
+}
+
+fn tritium_section(heading: String, t: &Tritium, none: String, load: Option<(i64, i64)>) -> Section {
     let fields = match t {
         Tritium::Waiting => vec![Field::text("Status", "waiting for the carrier's position")],
         Tritium::Searching => vec![Field::text("Status", "asking Spansh\u{2026}")],
@@ -80,9 +107,10 @@ fn tritium_section(heading: String, t: &Tritium, none: String) -> Section {
                 None => "update time unknown".to_string(),
             };
             vec![
-                Field::system("System", q.system.clone()),
+                Field::destination("System", q.system.clone()),
                 Field::text("Station", format!("{}  \u{00B7}  {}", q.station, q.station_type)),
-                Field::text("Distance", format!("{} ly", light_years(q.dist_ly))),
+                Field::text("Distance", format!("{} Ly", light_years(q.dist_ly))),
+                Field::text("Tritium", trip_tritium(q.dist_ly, load)),
                 Field::text("Price", format!("{} Cr  \u{00B7}  {} t in stock  \u{00B7}  {age}", thousands_i(q.price), thousands_i(q.supply))),
             ]
         }
@@ -138,6 +166,7 @@ impl CarrierCard {
             Ok(CarrierCard {
                 hwnd,
                 carrier: Vec::new(),
+                load: None,
                 tritium: Quotes::all(Tritium::Waiting),
                 buttons: Vec::new(),
                 flash: None,
@@ -161,8 +190,9 @@ impl CarrierCard {
         self.invalidate();
     }
 
-    pub fn show_carrier(&mut self, sections: Vec<Section>) {
+    pub fn show_carrier(&mut self, sections: Vec<Section>, load: Option<(i64, i64)>) {
         self.carrier = sections;
+        self.load = load;
         self.invalidate();
     }
 
@@ -182,12 +212,14 @@ impl CarrierCard {
         all.push(tritium_section(
             "Tritium, cheapest".into(),
             &self.tritium.cheapest,
-            format!("no station sells it within {} ly", light_years(RADIUS_LY.into())),
+            format!("no station sells it within {} Ly", light_years(RADIUS_LY.into())),
+            self.load,
         ));
         all.push(tritium_section(
             format!("Tritium, {} t or more", thousands_i(BULK_SUPPLY)),
             &self.tritium.bulk,
             format!("no station holds {} t", thousands_i(BULK_SUPPLY)),
+            self.load,
         ));
         all
     }
@@ -223,15 +255,23 @@ impl CarrierCard {
                 for field in &section.fields {
                     let row = RECT { left, right, top: y, bottom: y + line_big - px(ROW_GAP) };
                     text(dc, self.font, &field.label, TABLE_TEXT, RECT { right: value_left, ..row }, DT_LEFT | DT_VCENTER);
-                    let room = right - value_left - if field.copy { px(BUTTON_W + BUTTON_GAP) } else { 0 };
+                    let mut presses = Vec::new();
+                    if field.plot && field.copy {
+                        presses.push((PLOT, Press::Plot(field.value.clone())));
+                    }
+                    if field.copy {
+                        presses.push((COPY, Press::Copy(field.value.clone())));
+                    }
+                    let room = right - value_left - presses.len() as i32 * px(BUTTON_W + BUTTON_GAP);
                     let colour = if field.copy { MAP_LABEL } else { TABLE_TEXT };
                     text(dc, self.big, &field.value, colour, RECT { left: value_left, right: value_left + room, ..row }, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
-                    if field.copy {
-                        let bx = right - px(BUTTON_W);
+                    let mut bx = right - presses.len() as i32 * px(BUTTON_W + BUTTON_GAP) + px(BUTTON_GAP);
+                    for (label, press) in presses {
                         let button = RECT { left: bx, right: bx + px(BUTTON_W), top: row.top, bottom: row.bottom };
                         let pressed = self.flash == Some(buttons.len());
-                        draw_button(dc, self.font, button, pressed);
-                        buttons.push((button, field.value.clone()));
+                        draw_button(dc, self.font, button, label, pressed);
+                        buttons.push((button, press));
+                        bx += px(BUTTON_W + BUTTON_GAP);
                     }
                     y += line_big;
                 }
@@ -246,9 +286,13 @@ impl CarrierCard {
         let Some(i) = self.buttons.iter().position(|(r, _)| x >= r.left && x < r.right && y >= r.top && y < r.bottom) else {
             return;
         };
-        let system = self.buttons[i].1.clone();
-        if clipboard::copy(&system) {
-            crate::say!("copied {system} to the clipboard");
+        match self.buttons[i].1.clone() {
+            Press::Copy(system) => {
+                if clipboard::copy(&system) {
+                    crate::say!("copied {system} to the clipboard");
+                }
+            }
+            Press::Plot(system) => main_window::plot_carrier_to(system),
         }
         self.flash = Some(i);
         self.invalidate();
@@ -266,7 +310,7 @@ impl CarrierCard {
     }
 }
 
-fn draw_button(dc: HDC, font: HFONT, r: RECT, pressed: bool) {
+fn draw_button(dc: HDC, font: HFONT, r: RECT, label_text: &str, pressed: bool) {
     let (back, label) = if pressed { (TABLE_FLASH, FLASH_TEXT) } else { (HEADER_BG, HEADER_TEXT) };
     fill(dc, r, back);
     for edge in [
@@ -277,7 +321,7 @@ fn draw_button(dc: HDC, font: HFONT, r: RECT, pressed: bool) {
     ] {
         fill(dc, edge, HEADER_LINE);
     }
-    text(dc, font, COPY, label, r, DT_CENTER | DT_VCENTER);
+    text(dc, font, label_text, label, r, DT_CENTER | DT_VCENTER);
 }
 
 fn point(lparam: LPARAM) -> (i32, i32) {
@@ -303,5 +347,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::journal::carrier_tritium;
+
+    #[test]
+    fn the_trip_splits_into_equal_jumps_of_at_most_the_carrier_range() {
+        assert_eq!(trip_tritium(120.0, Some((6_426, 500))), format!("about {} t for 1 jump, 500 t in the tank", carrier_tritium(120.0, 6_426, 500)));
+        let one = carrier_tritium(400.0, 6_426, 100);
+        let two = one + carrier_tritium(400.0, 6_426, 100 - one);
+        assert_eq!(trip_tritium(800.0, Some((6_426, 100))), format!("about {two} t for 2 jumps, 100 t in the tank: {} t short", two - 100));
+        assert_eq!(trip_tritium(1_200.0, Some((0, 1_000))), format!("about {} t for 3 jumps, 1000 t in the tank", route_tritium([400.0; 3], 0, 1_000)));
+        assert_eq!(trip_tritium(10.0, None), "unknown: open carrier management to log it");
     }
 }

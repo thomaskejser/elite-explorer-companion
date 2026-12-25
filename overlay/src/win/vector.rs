@@ -1,4 +1,5 @@
-use crate::theme::{FSS_ICON_ATMOSPHERE, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, Rgb, SIGNAL_PEN_DIV};
+use crate::jump::StarShape;
+use crate::theme::{FSS_ICON_ATMOSPHERE, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, NEUTRON_ICON_CORE, Rgb, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES};
 
 const SUB: i32 = 4;
 
@@ -183,6 +184,68 @@ pub fn neutron(centre: [f64; 2], size: f64, core: Rgb, jet: Rgb) -> Vec<Icon> {
     vec![halo, Icon::new(vec![cone(1.0), cone(-1.0)], jet), glow, Icon::new(vec![Shape::Disc(centre, (size * 0.12).max(1.0))], core)]
 }
 
+fn spiky(centre: [f64; 2], outer: f64, inner: f64, points: usize) -> Shape {
+    let step = std::f64::consts::PI / points as f64;
+    Shape::Polygon(
+        (0..2 * points)
+            .map(|i| {
+                let r = if i % 2 == 0 { outer } else { inner };
+                let a = i as f64 * step - std::f64::consts::FRAC_PI_2;
+                [centre[0] + r * a.cos(), centre[1] + r * a.sin()]
+            })
+            .collect(),
+    )
+}
+
+pub fn star(shape: StarShape, centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
+    let p = |x: f64, y: f64| [centre[0] + x * size, centre[1] + y * size];
+    let r = |f: f64| (f * size).max(1.0);
+    let pen = (size / 14.0).max(1.0);
+    let shade = |t: f64| Rgb((rgb.0 as f64 * t) as u8, (rgb.1 as f64 * t) as u8, (rgb.2 as f64 * t) as u8);
+    let faint = |shapes: Vec<Shape>, rgb: Rgb, alpha: f64| Icon { alpha, ..Icon::new(shapes, rgb) };
+    let disc = |f: f64| Icon::new(vec![spiky(centre, r(f), r(f) * STAR_SPIKE_INNER, STAR_SPIKES)], rgb);
+    match shape {
+        StarShape::Dwarf(k) => vec![faint(vec![Shape::Disc(centre, r(k + 0.1))], rgb, 0.15), disc(k)],
+        StarShape::Giant => vec![faint(vec![Shape::Disc(centre, r(0.5))], rgb, 0.12), faint(vec![Shape::Disc(centre, r(0.44))], rgb, 0.18), disc(0.38)],
+        StarShape::Brown => vec![disc(0.26), Icon::new(vec![Shape::Line(p(-0.24, -0.08), p(0.24, -0.08), pen), Shape::Line(p(-0.22, 0.1), p(0.22, 0.1), pen)], shade(0.55))],
+        StarShape::Young => vec![
+            faint(vec![Shape::Disc(centre, r(0.34))], rgb, 0.3),
+            disc(0.22),
+            faint(vec![Shape::Line(p(-0.5, 0.16), p(0.5, -0.16), r(0.08))], shade(0.7), 0.85),
+        ],
+        StarShape::WolfRayet => {
+            let rays = (0..8)
+                .map(|i| {
+                    let a = (i as f64 * 45.0 + 22.5).to_radians();
+                    let reach = if i % 2 == 0 { 0.5 } else { 0.42 };
+                    Shape::Line(p(0.28 * a.cos(), 0.28 * a.sin()), p(reach * a.cos(), reach * a.sin()), pen)
+                })
+                .collect();
+            vec![Icon::new(rays, rgb), disc(0.22)]
+        }
+        StarShape::Carbon => vec![faint(vec![Shape::Ring(centre, r(0.4), r(0.1))], shade(0.5), 0.6), disc(0.3)],
+        StarShape::White => vec![faint(vec![Shape::Disc(centre, r(0.2))], rgb, 0.35), Icon::new(vec![spiky(centre, r(0.29), r(0.07), 4)], rgb)],
+        StarShape::Neutron => neutron(centre, size, NEUTRON_ICON_CORE, rgb),
+        StarShape::BlackHole => vec![
+            faint(vec![Shape::Line(p(-0.5, 0.0), p(0.5, 0.0), r(0.08))], rgb, 0.6),
+            Icon::new(vec![Shape::Ring(centre, r(0.27), r(0.09))], rgb),
+            Icon::new(vec![Shape::Disc(centre, r(0.21))], Rgb(0, 0, 0)),
+        ],
+        StarShape::Unknown => vec![Icon::new(vec![Shape::Ring(centre, r(0.28), pen)], rgb)],
+    }
+}
+
+pub fn star_reach(shape: StarShape) -> f64 {
+    match shape {
+        StarShape::Dwarf(k) => k + 0.1,
+        StarShape::Giant | StarShape::Young | StarShape::WolfRayet | StarShape::BlackHole => 0.5,
+        StarShape::Carbon => 0.45,
+        StarShape::Neutron => 0.32,
+        StarShape::White | StarShape::Unknown => 0.29,
+        StarShape::Brown => 0.26,
+    }
+}
+
 pub fn tour(centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
     let p = |x: f64, y: f64| [centre[0] + x * size, centre[1] + y * size];
     let pen = (size / 12.0).max(1.0);
@@ -197,6 +260,15 @@ pub fn poi(centre: [f64; 2], size: f64, pin: Rgb, hole: Rgb) -> Vec<Icon> {
     vec![
         Icon::new(vec![Shape::Disc(p(0.0, -0.14), 0.32 * size), Shape::Polygon(vec![p(-0.28, -0.02), p(0.28, -0.02), p(0.0, 0.48)])], pin),
         Icon::new(vec![Shape::Disc(p(0.0, -0.14), (0.12 * size).max(1.0))], hole),
+    ]
+}
+
+pub fn probe(centre: [f64; 2], size: f64, world: Rgb, dart: Rgb) -> Vec<Icon> {
+    let p = |x: f64, y: f64| [centre[0] + x * size, centre[1] + y * size];
+    let pen = (size / 10.0).max(1.0);
+    vec![
+        Icon::new(vec![Shape::Ring(p(-0.12, 0.12), 0.3 * size, pen)], world),
+        Icon::new(vec![Shape::Line(p(0.42, -0.42), p(0.12, -0.12), pen), Shape::Disc(p(0.1, -0.1), (0.09 * size).max(1.0))], dart),
     ]
 }
 
@@ -261,13 +333,25 @@ pub fn genus(name: &str, centre: [f64; 2], size: f64, rgb: Rgb) -> Icon {
             vec![lump(-0.27, 0.22, 0.26), lump(0.04, 0.27, 0.36), lump(0.33, 0.17, 0.2)]
         }
         "Tussock" => [-0.4, -0.2, 0.0, 0.2, 0.4].iter().map(|&x| line(p(0.0, 0.42), p(x, -0.42 + x.abs() * 0.5))).collect(),
-        "Osseus" => vec![
-            line(p(0.0, 0.42), p(0.0, -0.1)),
-            line(p(0.0, 0.05), p(-0.3, -0.25)),
-            line(p(0.0, -0.1), p(0.28, -0.38)),
-            line(p(-0.3, -0.25), p(-0.36, -0.42)),
-            line(p(-0.15, -0.1), p(-0.05, -0.38)),
-        ],
+        "Osseus" => {
+            const STEPS: usize = 24;
+            let (cy, rx, ry, from, to) = (-0.06f64, 0.45f64, 0.34f64, -55.0f64, 235.0f64);
+            let rim = |k: usize| {
+                let a = (from + (to - from) * k as f64 / STEPS as f64).to_radians();
+                p(rx * a.cos(), cy - ry * a.sin())
+            };
+            let mut outline = vec![p(-0.1, 0.42), p(-0.07, 0.3), rim(STEPS)];
+            outline.extend((0..STEPS).rev().map(rim));
+            outline.extend([p(0.07, 0.3), p(0.1, 0.42), p(-0.1, 0.42)]);
+            let thin = (size / 20.0).max(0.8);
+            let mut v: Vec<Shape> = outline.windows(2).map(|w| line(w[0], w[1])).collect();
+            v.extend(
+                [(-0.13, -0.22), (0.13, -0.22), (-0.26, -0.04), (0.0, -0.04), (0.26, -0.04), (-0.13, 0.14), (0.13, 0.14)]
+                    .iter()
+                    .map(|&(x, y)| Shape::Ring(p(x, y), 0.065 * size, thin)),
+            );
+            v
+        }
         "Concha" => {
             let (cx, cy, r) = (0.0, 0.1, 0.32);
             let mut v = vec![Shape::Ring(p(cx, cy), r * size, pen)];
@@ -457,6 +541,21 @@ mod tests {
             Box::new(|c, s| body(c, s * 0.45, FSS_ICON_EARTH, false, false)),
             Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, true, false)),
         ];
+        let stars = [
+            StarShape::Dwarf(0.40),
+            StarShape::Dwarf(0.32),
+            StarShape::Dwarf(0.27),
+            StarShape::Giant,
+            StarShape::Brown,
+            StarShape::Young,
+            StarShape::WolfRayet,
+            StarShape::Carbon,
+            StarShape::White,
+            StarShape::Neutron,
+            StarShape::BlackHole,
+            StarShape::Unknown,
+        ];
+        draw.extend(stars.into_iter().map(|k| Box::new(move |c, s| star(k, c, s, FSS_ICON_EARTH)) as Box<dyn Fn([f64; 2], f64) -> Vec<Icon>>));
         draw.extend(GENERA.iter().map(|g| Box::new(move |c, s| vec![genus(g, c, s, genus_rgb(g))]) as Box<dyn Fn([f64; 2], f64) -> Vec<Icon>>));
         let (w, h) = (cell * draw.len() as i32, cell * sizes.len() as i32);
         let mut pixels = vec![0xff05_060au32; (w * h) as usize];

@@ -31,11 +31,17 @@ pub struct Args {
     #[arg(
         long,
         value_name = "FILE",
-        help = "the commander's app-state database (default: state.duckdb in the data directory, installed from \
-                the seed and updated from a newer one at start)"
+        help = "the commander's app-state database (default: the nearest elite_mapping_current.duckdb in the exe's \
+                folder or one above it, else state.duckdb in the data directory, installed from the seed and updated \
+                from a newer one at start)"
     )]
     pub state: Option<PathBuf>,
-    #[arg(long, value_name = "FILE", help = "where the run log goes (default: log\\explorers-companion.log beside the exe)")]
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "where the run log goes (default: log\\explorers-companion.log beside the default \
+                elite_mapping_current.duckdb, else in the data directory)"
+    )]
     pub log: Option<PathBuf>,
     #[arg(long, hide = true, help = "print every table one repaint would show, as JSON, and exit")]
     pub dump: bool,

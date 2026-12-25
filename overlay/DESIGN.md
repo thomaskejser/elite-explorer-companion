@@ -1,6 +1,6 @@
 # Explorers Companion — sector-ranked rare-object HUD
 
-`explorers-companion.exe`: a HUD of eleven panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
+`explorers-companion.exe`: a HUD of fourteen panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
 `README.md` covers the build, where the state lives and the flags; this file is why it behaves as it does.
 
 ```
@@ -20,7 +20,7 @@ The sector the commander is in and the 26 around it, one row each, as a bare tab
 | Column | Meaning |
 | --- | --- |
 | `SYSTEM` | Predicted system name. Dimmed once the galaxy map has revealed its arrival class, because it is no longer a gamble. |
-| `LY` | Light-years from the commander, on every table. A leading `~` marks a boxel centroid rather than a position, good to about ±640 ly at mass code `h`. POIs and plot-only systems have exact coordinates and get a plain number. A dash means unlocated, which is not the same as near. |
+| `Ly` | Light-years from the commander, on every table. A leading `~` marks a boxel centroid rather than a position, good to about ±640 Ly at mass code `h`. POIs and plot-only predictions have exact coordinates and get a plain number. A dash means unlocated, which is not the same as near. |
 | `TYPE` | What kind of target the row is; for a boxel-gap prediction its mass code, rendered `Mass H` and highlighted at `h`. Not called `MC`, because POIs, neutrons and carriers share the column and are not mass codes. |
 | `BLK HOLE` `WOLF-RAY` | Black hole, Wolf-Rayet: the two that decide the ordering. |
 | `HERBIG` | Herbig Ae/Be, the only prediction whose rate rises with galactocentric radius, so the best rim-ward target. |
@@ -58,8 +58,7 @@ A helium-rich gas giant fails it, being a planet, so it is not predicted (`DEAD_
   The range is measured: the 3,669,169 displayed values at or above `0.05` have median `0.163`, p99 `0.576`, max `0.576`, so most cells land red or orange and green stays rare enough to mean something.
 - A `-` (below `0.01`, `theme::MIN_SHOWN_PROBABILITY`) is uniformly dim.
   That bound is deliberately not the gradient's `0.05`: one answers "is this worth a line at all", the other "what does a colour mean"; values between clamp to the bottom step.
-- A sector row's probability cells sum each probability over every boxel-predicted, unvisited system in the sector: the expected number of undiscovered objects of each type.
-  Plot-only systems are not summed; their count is in the log.
+- A sector row's probability cells sum each probability over every predicted, unvisited system in the sector: the expected number of undiscovered objects of each type.
   The table keeps room for the 27 sectors and the `REGION` line.
   These sums use the **count** ramp: the same ten colours, log-scaled over 0.1 to 100 expected objects, fixed, because 0.6 expected black holes must not paint the same green as a 60% chance of one.
 
@@ -78,17 +77,15 @@ Every `p` is fitted per (mass code, plane_r band), and a sector sits inside one 
 
 ### What is in the pool
 
-**Boxel-predicted only.** The `is_catalog` column comment says "always filter or group by this":
+**Every prediction, whichever way it is known.** Both halves of `system_predicted` are one pool, shown, summed and ranked alike; `is_catalog` decides only whether a coordinate is exact:
 
-| | rows | what it is |
-| --- | ---: | --- |
-| `is_catalog = TRUE` | 2,300,895 | **Excluded.** Plot only: in the dumps with exact coordinates but no body data, the shape a plotted route leaves (`SOURCES.md`). The model's column is still `is_catalog`. |
-| `is_catalog = FALSE` | 306,770 | **Shown.** Boxel-predicted: in no dump, inferred from a gap in the Stellar Forge's index, or a sector's guessed first `h` or `g` system. |
+| | what it is | coordinates |
+| --- | --- | --- |
+| `is_catalog = TRUE` | Plot only: in the dumps with no body row, the shape a plotted route leaves (`SOURCES.md`). | exact |
+| `is_catalog = FALSE` | Boxel-predicted: in no dump, inferred from a gap in the Stellar Forge's index, or a sector's guessed first `h` or `g` system. | the boxel centroid, up to 1280 Ly across, so the `Ly` column marks it `~` |
 
-- Gaps reach only 5,428 of 12,110 sectors; with the first-system guesses, 11,669 sectors have a row before any gate opens, most of them only guesses at a low `p_exist`; the overlay says which kind of empty a table is.
-- Mass code `e` dominates: e 159,045, f 14,336, g 94,174, h 39,215 (g and h include 86,035 first-system guesses, 60,934 of them gated).
-  An `e` row's best rare can be an order of magnitude below an `h` row's.
-- Coordinates are the boxel centroid, up to 1280 ly across: you can arrive at the exact point and find nothing.
+- The two differ in what the model already knows, not in how the HUD treats them: in a mass-`h` sector a plot-only name takes `alpha` (10) times a never-reported one's share of the sector's remaining black holes and Wolf-Rayets (`MODEL.md`), because the galaxy map shows those stars and commanders plot routes through them.
+- Mass code `e` dominates both halves, and an `e` row's best rare can be an order of magnitude below an `h` row's.
 - The gap layer is thin and core-biased: a lower bound, not a census; the first-system guesses read high (`p_exist`).
 
 **At least 1% on one rare** (`MIN_RARE` in `src/database.rs`): `≥ 0.01` on at least one of `BH`, `WR`, `HERBIG`, `O-TYPE`, `SUPERGNT`, per column, never summed.
@@ -125,14 +122,14 @@ The ship's sector is not listed system by system: selecting its row copies its b
 | --- | --- |
 | `SYSTEM` | the sector's name; the ship's own sector in green |
 | `Σ H` `Σ G` `Σ F` `Σ E` | how many systems of mass code `h`, `g`, `f`, `e` the sector's pool holds; `Σ H` highlighted when above zero |
-| `LY` | light years from the ship to the system the row copies, with `~` because it is a boxel centroid; a dash when the row copies nothing but the sector name |
+| `Ly` | light years from the ship to the system the row copies, with `~` when that system is a boxel centroid; a dash when the row copies nothing but the sector name |
 | probabilities | expected objects of each type, summed over the pool, on the count ramp |
 
-- Procedural sectors are 1280 ly cubes on one grid, origin (−49985, −40985, −24105), and `sector.sector_id` is the cell, `x + 128·y + 16384·z`.
+- Procedural sectors are 1280 Ly cubes on one grid, origin (−49985, −40985, −24105), and `sector.sector_id` is the cell, `x + 128·y + 16384·z`.
   The ship's cell is computed from its position, so it works inside a hand-named sphere too.
 - There are always 27 rows, in three groups ordered as they stand in space: the 9 cubes above the ship's layer, then the 9 in it, then the 9 below it.
   Each group starts with the cube straight above, at, or below the ship's, then goes clockwise from north as seen from above: N, NE, E, SE, S, SW, W, NW, with north +z and east +x.
-  The grid has six populated layers, and the galactic plane sits on the boundary between the middle two (y ≈ −25 ly), so near the plane one vertical group is tens of light-years away.
+  The grid has six populated layers, and the galactic plane sits on the boundary between the middle two (y ≈ −25 Ly), so near the plane one vertical group is tens of light-years away.
 - The table has no picture of where a cube lies: the selected row lights its sector's name on the map pane (see *The sector mini map*).
 - A faint dotted 1 px line, one dot in every `TABLE_RULE_STEP` (3) pixels in `TABLE_RULE`, divides the sector table's rows; Nearest has none.
 - An empty cube keeps its row with `-` in every column.
@@ -140,10 +137,9 @@ The ship's sector is not listed system by system: selecting its row copies its b
 - A cube no system we know of lies in has no `sector` row and so no name; it shows `unnamed sector` in grey and is reached by hand on the galaxy map.
   Most of these sit beyond the outermost populated layers.
 - Systems named under a hand-authored sector are not counted in the cube they lie in: their `sector` is the sphere's name, which has no grid cell.
-- The pool is the same for every row (boxel-predicted, not plot only, not visited, not classed, not marked wrong), or the comparison would be between two different things.
-- Its last line is the current region's `REGION` total over the same boxel-predicted pool, so a sector reads against the whole region; it shows the region's bare name, and the cursor skips it.
+- The pool is the same for every row (predicted, not visited, not classed, not marked wrong), or the comparison would be between two different things.
+- Its last line is the current region's `REGION` total over the same pool, so a sector reads against the whole region; it shows the region's bare name, and the cursor skips it.
   The region is the `region_map` cell under the ship (`sql/region_of.sql`), the region the game's codex records, because a sector can straddle a region border (Dryooe Prou's `sector.region_id` is Inner Scutum-Centaurus Arm, while Dryooe Prou FF-Z d696 lies in Odin's Hold); only without a position is it the sector's.
-  The region's plot-only total is not shown: no HUD table lists plot-only systems.
   In hand-named space there is no region, so there is no line.
 
 ### The sector mini map
@@ -152,15 +148,15 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
 
 - The pane fills the space above the left pane: as wide as it, and as tall as is left up to the top of the screen the left pane is on (`MonitorFromWindow`), with `EDGE_MARGIN` between the two and at the top, as at the left pane's edges.
   `Overlay::fit_above()` re-measures this on every redraw, so it follows the left pane's size and position; it cannot be dragged itself.
-- The grid keeps its own size, centred in the pane: every cell is square, because sectors are 1,280 ly cubes, and as wide as the longest of the 27 names.
+- The grid keeps its own size, centred in the pane: every cell is square, because sectors are 1,280 Ly cubes, and as wide as the longest of the 27 names.
   The rest of the pane shows the galaxy around the block at the grid's scale, so a larger pane shows more of it, not a larger grid.
 - Each cell is one column of the block and lists its three sectors top to bottom: the one above the ship's layer, the one in it, the one below.
   The names are deliberately quiet greys, so the route and the stars read first: the ship's own `MINIMAP_NAME_HERE`, the rest of its layer `MINIMAP_NAME`, above, below and any `unnamed sector` the faintest, `MINIMAP_NAME_OFF`.
 - The names come from the rows the sector table already holds (`App::rows[SECT]`), so the map agrees with the table by construction.
 - The sector table's selected row lights its name on the map in `MINIMAP_NAME_LIT`, in whichever of the three lines it stands, so moving the cursor through the table shows where each sector lies; with the cursor in another table nothing is lit.
-- The background is `galaxy_density`, the Map tab's star glow, and the region borders from `region_map`, the Map tab's 49.35 ly region grid, drawn where two neighbouring pixels fall in different regions, in `MINIMAP_REGION_BORDER`.
-  `sql/minimap_density.sql` and `sql/minimap_regions.sql` return both for the block plus `MINIMAP_PAD_CELLS` (64) density cells, about 6,300 ly, on every side, enough for the pane at any HUD font; they are asked when the ship moves, and by every refresh until one asked from the ship's position has been painted (`App::painted_pos`), as a newer refresh supersedes an unstarted one.
-  `MiniDensity::at()` interpolates the glow between cell centres so the 98.7 ly cells do not show as blocks.
+- The background is `galaxy_density`, the Map tab's star glow, and the region borders from `region_map`, the Map tab's 49.35 Ly region grid, drawn where two neighbouring pixels fall in different regions, in `MINIMAP_REGION_BORDER`.
+  `sql/minimap_density.sql` and `sql/minimap_regions.sql` return both for the block plus `MINIMAP_PAD_CELLS` (64) density cells, about 6,300 Ly, on every side, enough for the pane at any HUD font; they are asked when the ship moves, and by every refresh until one asked from the ship's position has been painted (`App::painted_pos`), as a newer refresh supersedes an unstarted one.
+  `MiniDensity::at()` interpolates the glow between cell centres so the 98.7 Ly cells do not show as blocks.
 - The glow is stretched on a log scale between the 2nd and 99th percentile of what is drawn (`MINIMAP_STRETCH`), so neither a uniformly dense block nor one bright cell flattens it.
 - It fades to nothing over the last third of a cell's width at the pane's edges (`MINIMAP_MARGIN_DIV`), round at the corners.
   The glow is drawn at `MINIMAP_ALPHA` (0.55) of the pane's opacity and the region borders at `MINIMAP_REGION_ALPHA` (0.7), so the game shows through; text, grid lines and the route stay fully opaque except where they cross the fading edge.
@@ -176,7 +172,7 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
   An icon whose centre falls in the same half-icon square as one already drawn is skipped, so the bubble's 2,700 draw as a few hundred and a repaint stays cheap.
   A parked carrier is where it was last reported, not a promise: it can jump at any moment and the mirror would not know until the next `carrier` load.
 - The commander's carrier route is drawn under the ship's route, one pixel of quiet violet (`MINIMAP_CARRIER_ROUTE`) with a small dot at each stop.
-  It is `Database::carrier_path()`: from the carrier's position, the pick of `sql/carrier_next.sql` repeated from each stop at the full 500 ly until the Carrier tab's destination, at most `CARRIER_PATH_HOPS` (100), so its first leg is the carrier's next jump.
+  It is `Database::carrier_path()`: from the carrier's position, the pick of `sql/carrier_next.sql` repeated from each stop at the full 500 Ly until the Carrier tab's destination, at most `CARRIER_PATH_HOPS` (100), so its first leg is the carrier's next jump.
   Each pick takes ~40 ms, so the chain is worked out only when the carrier view is re-read (a carrier event or a new destination), not on every redraw.
   It does not follow a jump scheduled in game to anywhere else; with no destination set there is no line.
 - The plotted route (`NavRoute.json`, the hops *Next jump* reads) is drawn over it by `jump::map_route()`: a dot at every stop with known coordinates, joined by lines.
@@ -210,9 +206,9 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
 - Verified against the database: settle the pick and re-query, and the new pick is the cached next one; settle two, and it is the cached third.
   The extra nine cost ~3 ms, because the window function already ranked the whole partition.
 
-## Ten HUD panes
+## Fourteen HUD panes
 
-The HUD is ten layered windows of the one `Overlay` type, told apart by `win::overlay::Pane`, all repainted from the one `Scene` on every redraw.
+The HUD is fourteen layered windows of the one `Overlay` type, told apart by `win::overlay::Pane`, all repainted from the one `Scene` on every redraw.
 
 ### Size follows the game
 
@@ -233,37 +229,45 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
   - Every pane on the dark panel feathers it outward, as the mini map fades: its window is the content box grown by `PANEL_FEATHER` (18) px on every side (`Overlay::halo()`), the panel fills the content box solid and fades to nothing across that margin, round at the corners (`feather()` in `apply_alpha`), so a pane has no hard rectangle around it and nothing inside it is faded.
     The margin is outside what the pane anchors and saves: a centred pane keeps its centre, the right and bottom anchors and a saved place name the content box's edge, and a drag records the content box, so the panes stay where they were.
   - It keeps its bottom edge when it resizes, and dragging it moves that edge, so it grows upward.
-- **Top** (`Pane::Top`, centred on the primary screen): what is happening now and next.
-  The Nearest table on the left, the route being flown on the right (see *Next jump*), and under both the carrier line (see *The carrier line*).
-  - Its width never changes: the table is as wide as its columns, `TOP_TABLE_GAP` (4) characters separate it from the route, and the route is `ROUTE_CHARS` (54) characters, all fixed by the font.
-    A centred pane that resized with a system name would shift every heading on every jump.
-  - Its height is at least the Nearest table's full row count, reserved before the table's first rows arrive, so the pane is drawn at its size from the start.
-  - The route fits its text into that width, ending anything too long with `…` (`Overlay::clipped()`).
-  - The total must fit between the game's own comms panel and ship panel at the top of the canopy, about 800 px apart on a 5120 px wide screen.
+- **Top** (`Pane::Top`, centred on the primary screen, its bottom `EDGE_MARGIN` above the screen's bottom edge): the travel line, the route being flown (see *Next jump*), shown while there is one, and hidden near a planet's surface outside supercruise (`HasLatLong` without `Supercruise`, as the Surface pane shows), whether flying low, landed, in the SRV or on foot.
+  - With a route its width never changes: the Settings tab's travel line width, 50% of the screen unless changed, so the line does not shift on every jump; each system's text fits its column, ending anything too long with `…` (`Overlay::clipped()`).
   - It sits on the same dark panel as the left pane, so it reads over a dense star field.
-  - Its font is `theme::TOP_FONT_DROP` (2) points under `FONT_PT`; it keeps its centre when it resizes, and dragging it moves that centre.
+  - Its font is `theme::TOP_FONT_DROP` (2) points under `FONT_PT`; it keeps its centre and bottom edge when it resizes, growing upwards, and dragging it moves them.
+- **Nearest** (`Pane::Nearest`, in the primary screen's top-left corner, `EDGE_MARGIN` from the left, under the Range bar: its top a bar's height (`Overlay::bar_h`) and two panel feathers below `EDGE_MARGIN`): the Nearest table (see *Nearest*), in the top pane's font, on the dark panel.
+  - Its height is the table's full row count, reserved before the first rows arrive, so it is drawn at its size from the start.
+  - It keeps its top-left corner when it resizes, and dragging it moves that corner.
+- **Status** (`Pane::Status`, centred across the primary screen, `EDGE_MARGIN` from the top): two centred lines holding only the system the ship is in: its name and star type, and under them what it holds (see *The system line*), shown whenever that system is known, except near a planet's surface, where the surface pane takes its place.
+  - It is in the top bars' font (below), on the dark panel, and keeps its centre and top edge when it resizes.
+- The travel line, Nearest and Status show where the top pane's contents did: on every screen but the station menus, the maps, the FSS and the DSS (`GUI_HIDES_TOP`).
 - **System** (`Pane::System`, centred across the primary screen, its top `SYSTEM_MAP_TOP` pixels down at a 1440 px game height and scaled with it, below the system map's system name): every body in the system the commander is in worth flying to and the system's points of interest (see *The system map pane*), in the top pane's font, on the dark panel.
   It keeps its centre when it resizes, and dragging it moves that centre.
 - **Coords** (`Pane::Coords`, centred across the primary screen, its bottom `EDGE_MARGIN` above the screen's bottom edge): the coordinates of the current system and the plotted route's destination (see *Coordinates on the galaxy map*), in the top pane's font, on the dark panel.
   It keeps its centre when it resizes, and dragging it moves that centre.
 - **Popup** (`Pane::Popup`, centred across the primary screen, its middle three quarters of the way down so it clears the galaxy map's centre): the route popup (see *Route popup*), in `FONT_PT`; it cannot be dragged.
 - **Map** (`Pane::Map`, above the left pane up to the screen's top): the sector mini map (see *The sector mini map*), in the top pane's font.
-- **Plan** (`Pane::Plan`, against the primary screen's right edge, `EDGE_MARGIN` from the top): the `TOUR` table while a `SHIFT+T` tour is planned, then the galaxy-map Nearest table, under it the `POI` table, then the carrier table, and under that the unlogged biology nearby (see *Exobiology*), in the top pane's font, on the dark panel because the galaxy map behind it is busy.
+- **Plan** (`Pane::Plan`, against the primary screen's right edge, under the Clock bar): the `TOUR` table while a `SHIFT+T` tour is planned, then the galaxy-map Nearest table, under it the `POI` table, then the carrier table, and under that the unlogged biology nearby (see *Exobiology*), in the top pane's font, on the dark panel because the galaxy map behind it is busy.
   Every target worth choosing a destination for is in this one place, on the screen where the destination is chosen.
   It keeps its right edge when it resizes; it cannot be dragged.
-  - `TOUR` (`theme::tour_columns()`): the next `TOUR_ROWS` (10) stops of the tour in the order flown, as `TOUR` (the kind, or for a POI what is there), `SYSTEM` and `LY`, the leg to that stop from the one before it, the first from the ship (see *`SHIFT+T`: a tour of everything within 1,000 ly*).
-  - The galaxy-map Nearest table (`theme::plan_nearest_columns()`): the stars and the carrier of the top pane's Nearest, as `NEAREST`, `SYSTEM` and `LY` (see *Nearest on the galaxy map*).
-  - `POI`: the `POI_TABLE_ROWS` (10) nearest points of interest not yet visited (`sql/poi_nearest.sql`), as `POI` (what is there: `K08-Type Anomaly`, `Flavum Bullet Mollusc`), `SYSTEM` and `LY`.
+  - `TOUR` (`theme::tour_columns()`): the next `TOUR_ROWS` (10) stops of the tour in the order flown, as `TOUR` (the kind, or for a POI what is there), `SYSTEM` and `Ly`, the leg to that stop from the one before it, the first from the ship (see *`SHIFT+T`: a tour of everything within 1,000 Ly*).
+  - The galaxy-map Nearest table (`theme::plan_nearest_columns()`): the stars and the carrier of the top pane's Nearest, as `NEAREST`, `SYSTEM` and `Ly` (see *Nearest on the galaxy map*).
+  - `POI`: the `POI_TABLE_ROWS` (10) nearest points of interest not yet visited (`sql/poi_nearest.sql`), as `POI` (what is there: `K08-Type Anomaly`, `Flavum Bullet Mollusc`), `SYSTEM` and `Ly`.
     The same query feeds Nearest's `POI` row, its first row, so the two cannot disagree.
-  - The carrier table: the first `CARRIER_STOPS` (5) stops of the carrier route drawn on the map (`Database::carrier_path()`, `App::set_carrier_jump()`), as `CARRIER` (`Next`, then `Jump 2`…`Jump 5`), `SYSTEM`, and `LY`, the length of that jump.
+  - The carrier table: the first `CARRIER_STOPS` (5) stops of the carrier route drawn on the map (`Database::carrier_path()`, `App::set_carrier_jump()`), as `CARRIER` (`Next`, then `Jump 2`…`Jump 5`), `SYSTEM`, and `Ly`, the length of that jump.
     Its first row is the carrier's next jump, which nothing else on the HUD shows.
     A route longer than that adds its last stop as a sixth row, `Jump N` where N is the number of jumps to get there; it is the destination unless the route stops short of it.
     It has rows only while a carrier destination is set and a known system within range gets closer to it, and moves with every carrier event.
-  - The tables' first columns are all `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `LY`.
+  - The tables' first columns are all `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `Ly`.
   - The nearby-biology sheet under them is stretched to their width: its `SYSTEM` column takes the difference (`MIN_FLEX_CHARS`, 8, at least), and a name too long for it ends with `…`.
-- **Clock** (`Pane::Clock`, in the primary screen's bottom-right corner, `EDGE_MARGIN` from the right and the bottom): the session's pace and the clock (see *The clock*), on the dark panel, in a font `theme::CLOCK_FONT_RISE` (3) points over `FONT_PT`, larger than any table's so it reads at a glance.
+- **Clock** (`Pane::Clock`, in the primary screen's top-right corner, `EDGE_MARGIN` from the right and the top): the session's pace and the clock (see *The clock*), on the dark panel, in the top bars' font (below), larger than any table's so it reads at a glance.
   It is shown on every game screen, and hides only with the rest of the HUD when Elite loses focus.
-  It keeps its bottom-right corner when it resizes, and dragging it moves that corner.
+  It keeps its top-right corner when it resizes, and dragging it moves that corner.
+- **Range** (`Pane::Range`, in the primary screen's top-left corner, `EDGE_MARGIN` from the left and the top): one line, left to right, of the ship's jump range now and its neutron-supercharged range beside a neutron icon (see *The ship's jump range*), the carrier's state (see *The carrier line*), the neutron plot SHIFT+N is following, and the tour's next stop, each after its icon, `STATUS_GAP_CHARS` (3) characters apart, in the clock's font and panel (`RangeItem`).
+  The range shows only in the cockpit (`GuiFocus` 0, `InMainShip`) while one can be computed; the other items show wherever the cockpit HUD does; an item with nothing to say is left out, and the pane hides when none has.
+  Nearest, which shares the cockpit with it, starts below it.
+- **The top bars share one font.**
+  The one-line panes along the screen's top edge, Status, Clock and Range, are all drawn in `FONT_PT` plus `theme::BAR_FONT_RISE` (3) points (`Style::of`), so the top of the screen reads as one line of text.
+  Their icons are vector drawings sized from that font's line height, so they grow with it; a new one-line pane at the top joins the rule rather than taking a table's font.
+  The panes that sit under a bar, Nearest under Range, Plan under Clock and Surface under Status, start a bar's height in this font below the top margin (`Overlay::bar_h`).
 - **Marks** (`Pane::Marks`, laid along the game's own spectrum bar, wherever the last reading found it): the predicted icons and warnings (see *Marks on the bar*); it cannot be dragged and moves with the bar.
 - The marks pane is drawn fully opaque, whatever the HUD opacity, because the game's icons are: at the default 0.85 the background tinted its grey-white icons blue.
   It shows in screen captures, its own included, which is safe: the prediction's one reading is taken as the FSS opens, before any mark is drawn, a labelling scan reads only the icon row below the line, and the marks sit 0.029 to 0.055 of the bar above the line, beyond the spikes' 0.026.
@@ -282,48 +286,71 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
 
   `GuiFocus` can stay at 11 (Codex) after the Codex is closed, even on the galaxy map; while it does, the planning panes stay hidden, and opening and closing the Codex resets it.
   "Show the HUD when Elite is not in front" overrides only the focus test, not this one.
+- **Every pane but the clock hides in the camera suite**, so a screenshot or video shows the game and the time alone; the clock shows in every mode while the game has focus.
+  The game reports the camera nowhere (no `Status.json` flag, `GuiFocus` value or journal event), so the keyboard hook tracks it from the game's own bindings: at start `paths::game_bindings()` reads the newest `*.start` preset under `%LOCALAPPDATA%\Frontier Developments\Elite Dangerous\Options\Bindings` and its newest `<preset>.*.binds`, and `hotkeys::load_game_bindings()` takes the keyboard chords of `PhotoCameraToggle`, `PhotoCameraToggle_Buggy` and `PhotoCameraToggle_Humanoid` (each flips the camera state) and `QuitCamera` (clears it).
+  A chord counts only while Elite has the foreground, so typing it elsewhere changes nothing.
+  Any `GuiFocus` other than 0 also clears it, since no game screen opens inside the camera suite; that is how a missed key heals itself.
+  A camera bound only to a joystick or HOTAS button is invisible to the hook, so the HUD then stays up, and the log's `camera:` line says so; the hook runs only while the Settings tab's hotkeys are on.
+  The bindings are read once at start, so a rebind in the game takes effect at the next overlay start.
 
 ## Next jump
 
-The right side of the top pane, modelled on SrvSurvey's `PlotJumpInfo`; its logic is `src/jump.rs`, which draws nothing and is unit-tested.
+The travel line, the `Top` pane at bottom centre, modelled on SrvSurvey's `PlotJumpInfo`; its logic is `src/jump.rs`, which draws nothing and is unit-tested.
 
 - **The route is shown** while the next jump target (`FSDTarget`) is a hop still ahead on the plotted route (`NavRoute.json`), or while the FSD is charging (`Status.json` flag `1 << 17`).
-- **Without a route** only the top is drawn: the system the ship is in, its star and its system line (`jump::stay`).
-- **Above the line**, level with Nearest's headings: the target's biology line, only when it has something to say.
-- **The line**: what is left of the route, top to bottom, down to the bottom of the Nearest table beside it and never shorter than `ROUTE_LINE_MIN_ROWS` (3) rows below the system the ship is in and its line, plus `ROUTE_COUNTS_ROWS` (1) when the next system has counts (`jump::ahead`).
-  Hops already flown are not drawn, so it rescales with every jump.
-  - **Top**: the system the ship is in, named in cyan and ticked in the arrow's light grey (`ROUTE_NEXT`), pulsing with it while the FSD charges, with its star spelled out and coloured as the next system's is (below), from the jump's `StarClass` or the arrival star's `Scan`, with Spansh's subtype once looked up.
-  - **Under the top**: the system's line (see *The system line*), in the name column.
-  - The leg from the top to the next system ends in a filled arrowhead `ROUTE_ARROW_H` (8) px tall and `2 × ROUTE_ARROW_HALF` (10) px wide, its point on the next system's tick, in the next system's light grey (`ROUTE_NEXT`): the direction of travel.
-  - **Next**: the system being jumped to, named and ticked in light grey (`ROUTE_NEXT`): its name, the carrier icon, its star and its distance from the ship right-aligned (`Panel::next_ly`); under it, its counts as icons, starting where the system names start, as the current system's body icon does.
-    Cyan and light grey are the galaxy map's own colours for these two names.
-  - **Bottom**: the final destination in orange, its star from its `NavRoute.json` `StarClass` (`Panel::dest_star`, `jump::destination`), and its distance from the ship right-aligned (`Panel::dest_ly`).
-    Both distances are the straight line from the ship's position (`route::dist`), the figure Nearest shows for the same system, not the sum of the legs between.
-    Only the target is looked up, so the destination's star is its class spelled out, never Spansh's subtype.
-  - The three stars share one column: `ROUTE_GAP_CHARS` (2) characters past the widest of the names shown, measured in the row font with GDI, the next system's counting its carrier icon (`jump::star_column`), so a name one digit longer than another does not shift its star.
-  - Between them each hop is a tick, unnamed: 2 px tall (`ROUTE_TICK_H`), 19 px across for a scoopable star (`KGBFOAM`, `ROUTE_TICK`) and 13 px for any other (`ROUTE_TICK_SHORT`).
-  - Every hop tick ahead of the next system is its star's colour, the star column's colour (`jump::target_rgb`), so the line reads as the stars ahead; the ship's tick, the arrow and the next system's tick are light grey, and the legs between ticks keep their own colours.
-  - Every hop after the next one is orange, or teal where it is longer than the ship's unboosted ceiling (`ship::unboosted_ceiling`, `Loadout.MaxJumpRange`): a neutron or injection boost.
+- **Without a route** only the system the ship is in is drawn, as one column (`jump::stay`).
+- **The lookahead systems** are the three systems ahead shown with full data (`jump::lookahead`, `LOOKAHEAD_SYSTEMS`): the next two and the final destination, or every system ahead when three or fewer are left.
+- **The line runs left to right** and, with a route, is a fixed share of the screen's width whatever the route's length: the Settings tab's *Travel line width*, 30% to 100% in steps of 10, 50% by default (`Prefs::route_width`).
+  - The system the ship is in is at the left end and the destination at the right end.
+  - Every system shown with full data, the ship's and the lookahead systems, has a column `ROUTE_COLUMN_CHARS` (26) characters wide centred on its marker, the same width whatever the distance between them.
+  - When hops lie between the last two lookahead systems, the ship's system and the next two take the first three columns side by side, and the hops between the second lookahead system and the destination are placed in the space between their columns by the distance flown along the route, so a neutron jump reads as long as it is; the columns themselves are not to scale.
+  - When nothing lies beyond the lookahead systems, the columns are spread evenly from end to end.
+  - Hops already flown are not drawn, so the line rescales with every jump.
+- **Sectors**, a row above the line: each run of consecutive systems in one procedural sector (`names::sector_of`) is a thin dark grey bracket (`ROUTE_SECTOR_RULE`), `ROUTE_SECTOR_LINE` (2) px with `ROUTE_SECTOR_CAP` (6) px ends turned down towards the line, broken in the middle by the sector's name in mid grey (`ROUTE_SECTOR`), so the name and the bracket share one row; both are dimmer than the systems' text so the brackets read as background, and the name is clipped to the bracket (`Overlay::draw_sectors`).
+  - A bracket reaches halfway to the neighbouring marker on each side, less a small gap, so the brackets tile the line and a one-system sector still has room for its name; the first starts at the ship's marker and the last ends at the destination's, so no bracket reaches past the travel line's ends.
+  - A hand-named system (Sol, HIP 12345) belongs to no sector and leaves its stretch of the row empty.
+- **Every marker**, top to bottom:
+  - **On the line**: an icon of its star (see *Star icons*), `ROUTE_STAR_PCT` (140%) of the row font's line height, as the marker itself; the line stops `ROUTE_STAR_PAD` (4) px short of each icon's outline (`vector::star_reach`), so every star stands clear of the legs.
+    A hop between the lookahead systems draws its icon only where it clears the previous one, and is otherwise a tick in its star's colour, 2 px wide (`ROUTE_TICK_H`), reaching 9 px (`ROUTE_TICK`) each side of the line for a scoopable star (`KGBFOAM`) and 6 px (`ROUTE_TICK_SHORT`) for any other.
+  - **Under the line**: the distance from the ship, the straight line from the ship's position (`route::dist`, `Leg::from_ship`), the figure Nearest shows for the same system, not the sum of the legs between; `0` for the ship's own system.
+    A hop's distance is drawn only where it clears every label already drawn, and the ship's and the lookahead systems' are drawn first.
+- **Each column** under the distance, one line each, centred on the marker and clipped to the column with `…`:
+  - the name without its sector (`names::local_name`: `BK-A e151` for `Screakai BK-A e151`), since the bracket above says the sector, or the whole name for a hand-named system;
+  - one line of icons, centred under the name: the system icon and body count, DNA and the bodies with biology, each genus revealed in the ship's own system, the volcano and geological signals, the Earth-like, water and ammonia worlds, the green gas giants, the points of interest, the stations and the carriers, then the biology figure when the model has one, clipped to the column (`Overlay::info_lines`);
+  - the discoverer and the year of discovery, `<cmdr> 'YY` (`jump::discovered_text`, from EDSM's real-world date, never the in-game year), in the carrier colour.
+  The pane is as tall as the column with the most lines.
+- **Colours**:
+  - A name's colour says only where the system is on the route: cyan for the system the ship is in, light grey (`ROUTE_NEXT`) for the next system and the one after it, orange (`JUMP_ORANGE`) for the final destination; these are the galaxy map's own colours for the current system, the route and the destination, and green stays reserved for finds.
+  - The direction of travel is a filled arrowhead on the line, `ROUTE_ARROW_H` (8) px long and `2 × ROUTE_ARROW_HALF` (10) px tall, in light grey (`ROUTE_NEXT`), its point at the padding before the next system's star; it is left out when the two stars are too close for it.
+    The leg under it is orange or teal by its length, as every other leg is.
+  - Every leg ends short of the stars at both of its ends, so nothing is drawn behind an icon and the panel shows through around it.
+  - Every hop, the one to the next system included, is orange, or teal where it is longer than the ship's unboosted ceiling (`ship::unboosted_ceiling`, `Loadout.MaxJumpRange`): a neutron or injection boost.
     The ceiling is the on-fumes range, not the full-tank one: the game plots with the fuel aboard, so a part-empty tank plots plain jumps longer than the full-tank range, and those must not read as boosted.
-    The leg to the next system is `ROUTE_NEXT` whatever its length, the colour of the system it points at.
-  - The next system sits a fixed row below the system line, so the first hop is not to scale.
-    From the next system on, the line is scaled by distance, so a neutron jump reads as long as it is.
 - **In hyperspace** the line holds as it was when the jump began, from `StartJump` (`JumpType` `Hyperspace`) to the arrival's `FSDJump`, `CarrierJump` or `Location`.
   - The game writes the following hop's `FSDTarget`, or `NavRouteClear`, about 6 s into the tunnel, before the ship has arrived; redrawn from that, the line would move on while the ship is still between the two systems.
-  - The leg from the ship's system to the one being jumped to, bar and arrowhead, glows up and down like a standby light: a cosine once per `HYPER_PULSE_MS` (2.4 s), between `ROUTE_NEXT` and `HYPER_REST` (0.6) of the way to the panel (`overlay::standby_glow`, `App::step_hyper`, every `HYPER_STEP_MS`, 40 ms).
+  - The leg to the system being jumped to and its arrowhead glow up and down like a standby light, each in its own colour (the leg orange or teal, the arrowhead light grey): a cosine once per `HYPER_PULSE_MS` (2.4 s), between full colour and `HYPER_REST` (0.6) of the way to the panel (`overlay::standby_glow`, `App::step_hyper`, every `HYPER_STEP_MS`, 40 ms).
   - Look-ups for the new target keep running underneath, so the line redrawn on arrival already has what they found.
   - A jump with no arrival after `HYPER_MAX_S` (90 s), a crash or a lost journal line, lets the line go.
-- **Star**: spelled out from the route's class code (`jump::star_name`: `A (Blue-White) Star`, `White Dwarf (DA) Star`), with EDSM's or Spansh's main-star subtype and spectral class once known (`A9 VI`).
-  - A letter that `kinds::arrival_class()` reads as a supergiant from the mass code is spelled as the supergiant with a leading `~` (`~B (Blue-White super giant) Star`, `jump::class_text`), the HUD's mark for a value that is probable rather than reported (see *Supergiants are confirmed from the letter and the mass code*); a looked-up subtype replaces it.
-  A predicted kind takes its kind's colour, the one its sector-table heading and map dots wear (`jump::target_rgb`, `theme::kind_colour`); any other class takes the galaxy map's star-class legend (`theme::star_colour`), orange where the legend has no entry.
-- **Discovery and counts**, fetched once per target on a background thread (`src/lookup.rs`), so a slow request never stalls the HUD:
-  - EDSM `api-system-v1/bodies?systemName=` gives the discoverer, the date and the body count; the Spansh dump `api/dump/<id64>/` gives the bodies, their biological and geological signals, and the stations and carriers.
-  - The counts the feeds hold for it are drawn as the current system's line draws its own: the system icon and body count, DNA and the bodies with biology, the volcano and geological signals, the Earth-like, water and ammonia worlds, and stations, non-zero ones only, in plain white since none is this commander's find yet (`jump::counts_line`); carriers are left out, the icon beside the name already showing them.
+- **Star icons** (`jump::star_shape`, drawn by `vector::star`): one shape per kind of star, from the route's class code, after `kinds::arrival_class()` reads a supergiant from the mass code, in the star's colour: a predicted kind takes its kind's colour, the one its sector-table heading and map dots wear (`theme::kind_colour`); any other class takes the galaxy map's star-class legend (`theme::star_colour`), orange where the legend has no entry.
+  - The body of a star is a spiked star, `STAR_SPIKES` (8) points whose notches reach in to `STAR_SPIKE_INNER` (60%) of the tips' radius (`vector::spiky`), not a disc, so a star never reads as a planet, whose FSS icon is a disc in a ring; the tips sit where the disc's edge was, so `vector::star_reach` is unchanged.
+  - O to M main sequence: a spiked star in a faint glow, larger for a hotter class.
+  - Giants and supergiants: a larger spiked star in a wide, faint halo.
+  - Brown dwarfs (L, T, Y): a small spiked star crossed by two darker bands.
+  - T Tauri and Herbig Ae/Be: a spiked star with a dark dust disc across it.
+  - Wolf-Rayet: a small spiked star inside a ragged shell of rays.
+  - Carbon, S and MS stars: a spiked star in a dark sooty ring.
+  - White dwarfs: a four-pointed sparkle in a faint glow.
+  - Neutron stars: the neutron icon, with its jets.
+  - Black holes: a black centre in a bright ring, an accretion disc across it.
+  - No class or an exotic one: an empty ring.
+- **What a column shows comes from two places**, each fetched once per system and kept for the session, on background threads so a slow request never stalls the HUD (`jump::dress`):
+  - **The local model**, the app-state file's mirror, in one database request for every system shown not yet read (`Ask::SystemLocal`, `sql/system_local.sql`, matched on the id64 from the route or `FSDTarget`, else the name): the system's `system_exobio` row, its green gas giants (`system_green_giant`) and its kinds of point of interest (`system_poi`).
+  - **The web** (`src/lookup.rs`), since the mirror holds no body catalogue (`system_body` is never mirrored): EDSM `api-system-v1/bodies?systemName=` gives the discoverer, the date and the body count; the Spansh dump `api/dump/<id64>/` gives the bodies, their biological and geological signals, and the stations and carriers.
+  - Three lookahead systems make up to three look-ups at each new plot, queued on one thread; a system that stays on screen is not fetched again as the route advances.
+- **Counts** use the current system's line's icons: the system icon and body count, DNA and the bodies with biology, the volcano and geological signals, the Earth-like, water and ammonia worlds, the green gas giants the model predicts (`~<n>`), the points of interest, stations and carriers, non-zero ones only, in plain white since none is this commander's find yet (`jump::lookahead_counts`).
   - The system icon is green (`Role::Fg`) when neither feed has a body for it, a first discovery and the case this project exists for, and white once somebody has scanned it (`HereLine::star_discovered`); it never turns grey, since without a honk nothing says every body is known.
-  - Under the icons, aligned with the system icon, the discoverer and the date, `<cmdr> YYYY-MM-DD` (EDSM's real-world date, never the in-game year), when a feed reports one (`jump::discoverer`).
-  - The carrier icon shows when Spansh lists a carrier at the target (`jump::carrier`): amber if any there lets everyone dock (`carrierDockingAccess` `All`), grey if all are restricted.
-    Only the target is looked up, so no other hop carries one.
-- **Biology**: when the target has a `system_exobio` row (`sql/exobio_target.sql`, matched on its id64 from the route or `FSDTarget`), `exobio::target_line`: its expected value, candidate bodies (`orbit-only/all` when some have signals), the best body with its likely species, and the year it was last reported; dim when somebody has already mapped or codexed a body there.
+  - The carrier icon, with the number of carriers, shows when Spansh lists a carrier there: amber if any there lets everyone dock (`carrierDockingAccess` `All`), grey if all are restricted (`jump::carriers_shut`); the current system's line colours its carrier icon the same way.
+- **Biology**: when a system shown has a `system_exobio` row, `exobio::target_value`: its expected value in credits, `45.0M`, at the end of the icon line, after the DNA icon's count of bodies with biology; green when nobody has mapped or codexed a body there yet, dim grey when somebody has.
 
 ## Route popup
 
@@ -344,10 +371,10 @@ A plot that rewrites `NavRoute.json` puts a box in the lower half of the screen 
 Where biology nobody has logged is likely to be, from the model's `exobio_odds` and `system_exobio` (`ETL.md` has how they are built) and from the journal.
 The current system's biology is on the system map, in the system pane (see *The system map pane*), and the systems nearby are in the plan pane on the galaxy map, where a system to fly to is chosen.
 The logic is `src/exobio.rs`, unit-tested, and the selection is `sql/exobio_*.sql`.
-The jump target's biology is a line beside the route (see *Next jump*).
+Each route stop's biology is a line in its block on the travel line (see *Next jump*).
 
-- **Nearby** (`sql/exobio_nearby.sql`): the 8 most valuable `system_exobio` systems within `EXOBIO_RANGE_LY` (250 ly), excluding systems visited; re-read on every arrival.
-  Its columns are `SEEN` (the year somebody last reported biology there), `BODIES`, `VALUE`, `SYSTEM`, `LY`.
+- **Nearby** (`sql/exobio_nearby.sql`): the 8 most valuable `system_exobio` systems within `EXOBIO_RANGE_LY` (250 Ly), excluding systems visited; re-read on every arrival.
+  Its columns are `SEEN` (the year somebody last reported biology there), `BODIES`, `VALUE`, `SYSTEM`, `Ly`.
   A system where somebody has already mapped or codexed a body is dim.
 - Values are base Vista Genomics prices in `M`/`G`, before the first-log bonus, and the model's are low (`schema/exobio_odds.sql` says by how much); rank by them rather than bank them.
 
@@ -360,7 +387,7 @@ The galaxy map shows no system's coordinates, so the coords pane shows them ther
 - `DIFFERENCE`: the destination less the current system, on each axis, while both are known.
 - The columns are the galaxy's axes as compass directions: `EAST/WEST` is x, `NORTH/SOUTH` is z, toward the galactic core being north, and `UP/DOWN` is y, the height above the galactic plane.
   Each value is a distance followed by an arrow for its direction, so no sign has to be read: `→` east and `←` west, `↑` north and `↓` south as the map is drawn, `▲` up and `▼` down (`6,750.75 ←`).
-- Distances are shown to 0.01 ly; the journal gives positions in 1/32 ly steps.
+- Distances are shown to 0.01 Ly; the journal gives positions in 1/32 Ly steps.
 
 ## The system map pane
 
@@ -379,7 +406,7 @@ Every body in the current system worth flying to, ranked for landing, in the sys
 - **The chances come from the model's `exobio_odds`**, mirrored into the app-state file, by the body's cell: atmosphere, body type, 20 K temperature band and arrival star.
   - The cell is the arrival star's own where it has `EXOBIO_MIN_BODIES` (200) fitted bodies for `p_bio` and `signals_bio`, and `EXOBIO_MIN_CODEXED` (20) codexed bodies for `cr_species` and `likely_species`; the every-star cell otherwise.
   - The journal and Spansh spell classes differently (`High metal content body` / `world`, `Earthlike body` / `Earth-like world`, `sulfur` / `Sulphur`, `neon rich` / `Neon-rich`); the query maps them.
-- **One line per body worth landing on, not a table**, drawn like the system line in the top pane (`Overlay::draw_system_list()`), `SYSTEM_ROW_PCT` (150%) of a text line apart, above a closing `Targets: <system>` line with the system's total value at the right:
+- **One line per body worth landing on or mapping, not a table**, drawn like the system line in the top pane (`Overlay::draw_system_list()`), `SYSTEM_ROW_PCT` (150%) of a text line apart, above a closing `Targets: <system>` line with the system's total value at the right:
   - the body's FSS icon (`vector::body()`), its family read from the type (`exobio::family_of()`: rocky, high metal content and metal-rich as rock, icy and rocky ice as ice, then Earth-like, water, ammonia and gas giants);
   - the body's name without the system's, in capitals as the game writes it (`2 A`);
   - a flag (`vector::flag()`, `FIRST_FOOTFALL` on a white pole) in its own column when nobody has set foot on the landable body;
@@ -387,8 +414,9 @@ Every body in the current system worth flying to, ranked for landing, in the sys
   - when the body has biology signals but no genus can be named or predicted, the DNA icon and the signal count instead;
   - the volcano icon and the geological signal count;
   - the POI pin and the number of points of interest placed on the body;
-  - the body's value, right-aligned in the last column.
-  - Names, flags and values each line up in a column, and every genus has its own column, in `GENUS_RGB` order with the bare DNA count last, so a genus sits at the same place on every line; text is the clock's outlined white, so it reads over the bright system map.
+  - a probe icon (`vector::probe()`, an orange dart into a blue-grey ring) and the body's DSS value, what mapping it pays;
+  - the body's biology value, right-aligned in the last column.
+  - Names, flags, DSS values and biology values each line up in a column, and every genus has its own column, in `GENUS_RGB` order with the bare DNA count last, so a genus sits at the same place on every line; text is the clock's outlined white, so it reads over the bright system map.
   - A genus's chance or value is green (`exobio::geo_rgb()`) when the variant the body holds is probably missing from the commander's codex for this region (`GenusOdds::new`), and white otherwise; the system line's biology and genus counts use the same rule.
 - **A variant new to the codex**: the codex records each species in each colour, a variant, keyed `codex_ent_<genus>_<nn>_<suffix>` (`codex_ent_stratum_07_m`).
   - "In the codex" means a `CodexEntry` whose `Name` is that variant and whose `Region` is the system's region, found as for geology below.
@@ -406,11 +434,16 @@ Every body in the current system worth flying to, ranked for landing, in the sys
   - after one, exactly the genera it named (`SAASignalsFound`'s `Genuses`, or Spansh's), each valued at the cell's `cr_genus`, or the mean of the genus's species in `exobio_species` where the cell never saw it;
   - a genus logged with the scanner (`ScanOrganic` `Analyse`, kept as `Body::logged_genera`) leaves the line.
 - **Every biology value on a body nobody has set foot on is multiplied by `FIRST_FOOTFALL_BONUS` (5)**, the game's first-logged payout: the journal's `WasFootfalled` false on a body that may be landable, the same test that draws the flag.
-- **A body is listed only while something on it is left to do**: a genus not yet logged, biology signals not all logged, a chance of biology with a value, geology new to the codex, or a point of interest placed on it.
+- **A body is listed only while something on it is left to do**: a genus not yet logged, biology signals not all logged, a chance of biology with a value, geology new to the codex, a point of interest placed on it, or a DSS value of at least the Settings tab's threshold (1M by default) on a body the commander has not mapped (`SAAScanComplete`).
   A body whose genera are all logged leaves the list, so the pane only ever shows places worth flying to.
 - **Value**: the named, unlogged genera's values added up after a surface scan; before it, the unlogged signals times the cell's `cr_species`, or `p_bio × signals_bio × cr_species` when the signals are unknown; each times the first-footfall bonus where it applies.
   Base prices, before the first-log bonus.
-- **Which bodies**, in the query: bodies with biology left first, then bodies whose biology is possible, then geology alone; within each, the higher value, then the more geology, then the nearer; the first `SYSTEM_BODY_ROWS` (12) are listed.
+- **DSS value** (`dss::mapped_value()`): the game's payout for mapping the body with the surface scanner, from the community's formula (EDDiscovery's), read from the journal `Scan`'s `PlanetClass`, `TerraformState`, `MassEM`, `WasDiscovered` and `WasMapped`.
+  - A base `k` per class (Earth-like 181,126, water 64,831, ammonia 96,932, metal-rich 21,790, high metal content and class II giants 9,654, class I giants 1,656, the rest 300), plus a terraforming bonus, times `1 + 0.56591828 × mass^0.2`.
+  - Times the mapping multiplier: 3.6996 when the commander would be first to discover and first to map, 8.0956 first to map only, 3.3333 otherwise; plus Odyssey's 30% (at least 555); times 1.25 for mapping within the efficiency target; at least 500; times 2.6 when first to discover.
+  - It assumes the efficiency bonus and Odyssey, so it is the best case the commander can earn, and it is the mapping payout alone, without the FSS scan's own value.
+  - Only a body the journal has scanned has one: Spansh's bodies carry no mass here, so a body known only from the dumps shows no DSS value.
+- **Which bodies**, in the query: bodies with biology left first, then bodies whose biology is possible, then geology, points of interest and mapping; within each, the higher biology value, then the higher DSS value, then the more geology, then the nearer; the first `SYSTEM_BODY_ROWS` (12) are listed.
 - **Order** on the pane: by designation, lowest planet number first (`exobio::body_list()`); each space-separated part compares as a number where it is one, and numbers come before letters, so `1`, `1 a`, `2`, `10 a`, then `A 1`.
 - **Geology new to the codex**: the geology count is green when the body's geology is probably missing from the commander's codex, and white (`CLOCK_TEXT`) otherwise (`exobio::geo_rgb()`).
   - "In the codex" means a `CodexEntry` in any journal whose `Name` is that geology entry and whose `Region` is the region the system is in, because the codex records geology once per galactic region.
@@ -427,30 +460,29 @@ Every body in the current system worth flying to, ranked for landing, in the sys
 
 ## The surface pane
 
-What is left to sample and to scan on the body the commander is at, in a pane at the bottom centre of the screen: a biology table, and under it a geology table; their logic is `exobio::surface_sheet()` and `exobio::geology_sheet()`, unit-tested.
+What is left to sample and to scan on the body the commander is at, at the top centre in place of the status pane, in the top bars' font; its logic is `exobio::surface_line()`, `biology_items()` and `geology_item()`, unit-tested.
 
 - **It shows only near a surface**: `Status.json` has `HasLatLong` and not `Supercruise`, so it appears once the glide ends and stays in the ship, the SRV and on foot; `BodyName` picks the body.
-  It hides where the top pane hides (station, maps, FSS, DSS) and when nothing on the body is left to sample or scan.
-- The title is the body's FSS icon (`vector::body()`, its family from the system map row's type, or the journal's planet class) and `Biology: <body>`.
-- **One row per genus the body holds and the commander has not logged**, led by the genus's icon (`vector::genus()` in its `GENUS_RGB` colour, as on the system map pane): the genera `SAASignalsFound` named, plus any genus a `ScanOrganic` met there.
-  - The name is the species once a `ScanOrganic` has named it, the genus until then.
-  - `SCANS` is `x/3` on the species being sampled only, and blank on the rest: `Log` is the first sample, each `Sample` one more, and logging another species clears it, since the game drops the progress on the first.
-  - `DISTANCE` is, on the species being sampled only, how far the commander stands from the nearest of its samples against the species's minimum (`87/150 m`), orange (`Role::Warn`) while too close and green (`Role::Confirmed`) once far enough; blank after the third sample.
-    - The game logs no position with a sample, so `Here::sampled_at()` stores `Status.json`'s `Latitude` and `Longitude` when a `Log` or `Sample` is folded; samples folded from the journal on start have no position, and the cell stays blank until the next one.
+  There the status pane and the travel line hide, so the top centre holds the body alone.
+  It hides where the travel line hides (station, maps, FSS, DSS) and when nothing on the body is left to sample or scan.
+- **Two centred lines, drawn like the status pane's**: the system's name in `JUMP_CYAN` and the body's name within it (`1 a`) in `CLOCK_TEXT`, or the body's full name alone where it does not start with the system's; under them one item per thing left, each an icon followed by its numbers, no names.
+- **One item per genus the body holds and the commander has not logged**, led by the genus's icon (`vector::genus()` in its `GENUS_RGB` colour, as on the system map pane): the genera `SAASignalsFound` named, plus any genus a `ScanOrganic` met there.
+  - The scans, `x/3`, on the species being sampled only: `Log` is the first sample, each `Sample` one more, and logging another species clears it, since the game drops the progress on the first.
+  - The distance, on the species being sampled only: how far the commander stands from the nearest of its samples against the species's minimum (`87/150 m`), orange (`Role::Warn`) while too close and green (`Role::Confirmed`) once far enough; left out after the third sample.
+    - The game logs no position with a sample, so `Here::sampled_at()` stores `Status.json`'s `Latitude` and `Longitude` when a `Log` or `Sample` is folded; samples folded from the journal on start have no position, and the distance stays out until the next one.
     - The distance is the great circle over `PlanetRadius` (`exobio::Surface::metres_to()`), ignoring altitude; the nearest sample, not the last, because the game wants each new sample clear of every earlier one.
     - The minimum is `exobio_species.colony_m` by the journal's `Species` key, read once at start (`sql/colony_distances.sql`); a species without one shows the metres alone.
-  - `VALUE` is the genus's value on that body from the system map's `exobio_genus_odds` row, `-` where it has none.
-  - A row being sampled is gold (`Role::Ok`), the rest green.
-  - `Analyse` logs the species, and its genus leaves the pane.
-- **Signals no scan has named** are one dim row behind the DNA icon, `N unidentified`: the body's biology count less every genus named on it, logged ones included; a DSS names them.
-- **The geology table**, titled `Geology: <body>`, is one `SITES SCANNED` row behind the volcano icon, `x/N`: N the body's geological signal count from `FSSBodySignals` or `SAASignalsFound`, x the sites scanned on it, white at 0 and green after; it leaves the pane when x reaches N.
+  - The value: the genus's value on that body from the system map's `exobio_genus_odds` row, in whole millions of credits rounded up (`4M`), left out where it has none.
+  - An item being sampled is gold (`Role::Ok`).
+    The rest follow the system map pane's rule: green (`exobio::geo_rgb()`) when the genus is probably missing from the commander's codex for this region (`GenusOdds::new` on the body's system map row), and white (`CLOCK_TEXT`) otherwise, including a genus the system map row does not list.
+  - `Analyse` logs the species, and its genus leaves the line.
+- **Signals no scan has named** are one dim item: the DNA icon and the body's biology count less every genus named on it, logged ones included; a DSS names them.
+- **Geology** is the volcano icon and `x/N`: N the body's geological signal count from `FSSBodySignals` or `SAASignalsFound`, x the sites scanned on it, white at 0 and gold after; it leaves the line when x reaches N.
   - One signal is a site holding several features, up to about 2 km apart; sites lie 9 km and more apart.
-    So the `CodexEntry` positions of this body's geology entries, single-linked within `SITE_M` (3 km) over the body's `Radius` (or `Status.json`'s `PlanetRadius`), are the sites scanned; a feature scanned on another body does not count.
+    So the `CodexEntry` positions of this body's geology entries (`codex_sighting` with category `Geology`, read once at start by `sql/geology_entries.sql`), single-linked within `SITE_M` (3 km) over the body's `Radius` (or `Status.json`'s `PlanetRadius`), are the sites scanned; a feature scanned on another body does not count.
     Without a position or a radius each distinct entry scanned counts as a site.
-  - The game names no site's type before the composition scanner logs it: a DSS gives genera for biology but only a count for geology, and two sites may hold the same type, so the last site left is not known by elimination.
-  - So the row names a type only when the volcanism allows one, as magma volcanism allows only its lava spout: the geology codex entries (`codex_sighting` with category `Geology`, read once at start by `sql/geology_entries.sql`) whose key ends in the volcanism's material, ice features on an icy body and the rest elsewhere, as the system map pane's geology column matches them (`sql/system_bodies.sql`).
 - The counts come from the latest journal, folded on start like the system map pane, so an overlay restart keeps them; samples taken in an earlier journal file, before the game was restarted, are not counted.
-- It is centred on its saved centre and grows upward from its saved bottom edge, and can be dragged like the top pane.
+- It is centred on its saved centre at the top margin, and can be dragged like the status pane.
 
 ## FSS spectrum capture
 
@@ -537,9 +569,13 @@ Predicted icons are drawn above the line where the game will draw them below it,
 
 ## The system line
 
-What the system the ship is in holds, in the tables' font: under the system's name at the top of the route (see *Next jump*), or centred on the carrier line before the ship's system is known.
+What the system the ship is in holds, in the tables' font, shown twice: under the system's name at the start of the route (see *Next jump*), and as the status pane's here item (`Overlay::here_status`).
 
-- It is icons and numbers (`jump::here_line`, drawn by `Overlay::here_info`), each icon `HERE_ICON_PCT` (95%) of the row's height and followed by its number after `HERE_ICON_GAP_PCT` (30%) of its width:
+- On the status pane it is two centred rows: the full system name in `JUMP_CYAN` and the arrival star's type as the game names it (`jump::star_name`) in the star's colour, left out when the class is unknown; then the icons and numbers below and the biology value; the discoverer is on the travel line alone.
+  - Only there, the line also tallies what this commander has scanned (`Here::survey`), each icon followed by its count in `CLOCK_TEXT`, after the body count: stars (any `Scan` with a `StarType`, drawn as a white main-sequence star icon of size `SURVEY_STAR`), then gas giants, rocky and metal bodies, and icy bodies, each as the FSS bar's icon for its family (`vector::body()`); Earth-like, water and ammonia worlds keep their own entries below.
+    A family not scanned yet is left out.
+    Once every body is scanned (`Here::all_scanned`: `FSSAllBodiesFound`, or as many scans as the honk's `BodyCount`), the system icon and its body count leave the line and only the tallies stay.
+- It is icons and numbers (`jump::here_line`, drawn by `Overlay::draw_parts`), each icon `HERE_ICON_PCT` (95%) of the row's height and followed by its number after `HERE_ICON_GAP_PCT` (30%) of its width:
   - **Bodies**: the game's star-system icon from the galaxy map's tab column, a star inside two orbits with two planets on each (`system_icon()`), in the line's text colour, then the body count.
     After a honk the count is the honk's (`FSSDiscoveryScan` `BodyCount`), or `FSSAllBodiesFound`'s `Count` when every body was scanned on arrival without one; before either, Spansh's; with none it is left out.
     The icon is green (`Role::Fg`) when this commander is first on any body here: the arrival star's `Scan` says it was not discovered before (`WasDiscovered`, `Here::star_discovered`), or any star's or planet's `Scan` in the system does (`Here::first`).
@@ -582,15 +618,17 @@ What the system the ship is in holds, in the tables' font: under the system's na
       - Of the 69 catalogued green gas giants (edGGG, `assets/green_gas_giants.csv`), it reads 37 green, 6 green at low confidence (edGGG's five that escape the nudge, and Blaa Hype TF-V d3-144 3 at 370 K) and 26 unpredictable, and none not green; the test `ggg::tests` holds those counts.
       - The journal's temperature is the only one precise enough: adjacent 32-bit temperatures, 0.00002 K apart, can differ in colour. Spansh truncated temperatures to whole kelvins until 31 January 2024, and every crack is a whole number, so `system_green_giant` leaves out a giant whose Spansh temperature is whole only when it was last updated before 2024-02-01.
     - The game writes the codex entry only the first time a class of green giant is found in a region (edGGG), so a later green giant of the same class in the same region is not confirmed and shows only if predicted.
-  - **Signal sources**: when the prediction shows one, the signal icon, three cyan bars inside the ring like the game's transient-signal icon (a cyan disc is the icy bodies' icon), with no count.
+  - **Signal sources**: the signal icon, three cyan bars inside the ring like the game's transient-signal icon (a cyan disc is the icy bodies' icon), then the honk's count of signal sources (`FSSDiscoveryScan` `NonBodyCount`, `Here::signal_sources`), in white.
+    Before a honk it shows without a count when the FSS prediction shows a signal; a honk that counts none leaves it out, prediction or not.
+    The travel line's systems ahead have no honk, so they never show it.
   - **Points of interest**: the POI pin (`vector::poi()`, a map pin in `POI_PIN`, `#c78fff`, the POI rows' violet), then the number of POIs the model holds for the system, the rows of the system pane's POI table, left out at none.
   - **Stations**: the station icon (`vector::station()`, the game's Coriolis icon: a square with bowed sides, a diamond touching their middles and a bar across the centre, in outline, in `STATION`, `#9fc4e8`), then the number of stations that are not fleet carriers, from Spansh's station list, left out at none.
   - **Carriers**: the fleet-carrier icon of the carrier line (`carrier_icon()`) in `JUMP_CARRIER` (`#ffb347`), then Spansh's count of carriers in the system, left out at none.
-- Its text, beside every icon, is the clock's near-white (`CLOCK_TEXT`), on the route as on the carrier line, with the dark edge every HUD text has.
+- Its text, beside every icon, is the clock's near-white (`CLOCK_TEXT`), on the route as on the status pane, with the dark edge every HUD text has.
 
 ## The carrier line
 
-The top pane's last line, always present, in the tables' font: the carrier icon and the carrier's state at the left.
+The Range pane's item after the jump range, in the tables' font: the carrier icon and the carrier's state.
 Where the carrier is and where it is going are on the plan pane and the Carrier tab.
 
 - The state is `journal::carrier_state`, the Carrier tab's, counting down every second: `Ready`, `Jumping in m:ss`, `Jumping now` or `Cooling down m:ss`.
@@ -608,23 +646,23 @@ Up to three rows under the predictions from `system_unfound`: real catalogued st
 - They carry no probabilities.
   The prediction area holds the band, the spectral type and the nearest hand-named system with the length of that last hop, because the galaxy map takes a name, not a coordinate.
 - The sector is assigned by nearest centroid, since these stars have no procedural name.
-  A `NEAR` row's position is good to a few light years; a `MID` row's only to 100–333 ly, so its distance gets the `~` and its sector is a hint.
+  A `NEAR` row's position is good to a few light years; a `MID` row's only to 100–333 Ly, so its distance gets the `~` and its sector is a hint.
 - Paste the name itself first: if the galaxy map resolves it, the row was stale.
   If it does not, `SHIFT+BACKSPACE`.
 
 ## Nearest
 
 Places that are not a gamble, in one table at the left of the top pane: the nearest confirmed find of each kind (see *Confirmed*), one carrier, one neutron, one point of interest, the nearest green gas giants and the live route chains.
-The rows are ordered by `LY`, the closest at the top, so a row moves as the ship flies; a route chain sorts by the distance to its far end.
+The rows are ordered by `Ly`, the closest at the top, so a row moves as the ship flies; a route chain sorts by the distance to its far end.
 Material traders and technology brokers are on the app window's Trade tab.
 
-`theme::nearest_columns()` = `NEAREST 8 | SYSTEM 26 | LY 6`; the first column is headed with the table's name:
+`theme::nearest_columns()` = `NEAREST 8 | SYSTEM 26 | Ly 6`; the first column is headed with the table's name:
 
 | column | |
 | --- | --- |
 | `NEAREST` | The row's type: a confirmed kind (`BLK HOLE`, `WOLF-RAY`, …), `NEUTRON`, `CARRIER`, `POI`, `GGG`, `~GGG` or a route's far end (`COLONIA`, `FOUNDER`). |
 | `SYSTEM` | The system the row names, and the cell the cursor copies; the next hop on the row a `SHIFT+N` route was plotted to. |
-| `LY` | Light years from the ship to the row's `SYSTEM`; for a route chain, to the route's far end, which is further than its `SYSTEM`. |
+| `Ly` | Light years from the ship to the row's `SYSTEM`; for a route chain, to the route's far end, which is further than its `SYSTEM`. |
 
 - A find, the carrier and the neutron name themselves, at their full distance, unless a `SHIFT+N` route is plotted to them (see *Neutron jump mode*).
 - Rows take their kind's colour: finds the find green, the rest as below.
@@ -676,14 +714,14 @@ The plan pane's first table is the top pane's Nearest cut down to what a destina
 Chains are solved live, from where the ship is, at the range it flies.
 
 - `Corridor::solve()` in `src/neutron_route.rs` (the same solver as `common/neutron_route.py`) plots one in a second or two over half a million neutron stars, on the worker as `Ask::SolveRoute`.
-  A chain solved from Colonia is worthless 3,000 ly along it, and one solved for a 500 ly boost is unflyable in a ship that makes 472.
+  A chain solved from Colonia is worthless 3,000 Ly along it, and one solved for a 500 Ly boost is unflyable in a ship that makes 472.
 - The app-state `route` table supplies only the endpoints, a name and position for each end (`Ask::RouteHops`, read at startup); storing a route is how a destination is registered.
 - Route rows are `keycap` grey, the colour for something you press rather than read.
 
 **Re-solving.** There is no timer; a chain is re-solved only when:
 
 - there is no chain;
-- its range is more than 1 ly off the ship's boosted range, since hops spaced for more range than the ship has fail one paste at a time in the galaxy map;
+- its range is more than 1 Ly off the ship's boosted range, since hops spaced for more range than the ship has fail one paste at a time in the galaxy map;
 - the ship has left it, meaning no hop is within one boosted jump.
 
 Flying the chain never triggers a re-solve, because the next hop is in range by construction, which keeps a 1.5–4 s solve off the worker on every jump.
@@ -710,7 +748,7 @@ At either end of the chain the spent direction's row is absent.
 
 ### Confirming from the galaxy map
 
-**This is the tool's edge.** A route plot rewrites `NavRoute.json` with the arrival `StarClass` and exact `StarPos` of every hop, so one plot confirms dozens of systems thousands of ly before anyone flies there.
+**This is the tool's edge.** A route plot rewrites `NavRoute.json` with the arrival `StarClass` and exact `StarPos` of every hop, so one plot confirms dozens of systems thousands of Ly before anyone flies there.
 
 - `FSDTarget`/`StartJump` add the same fact one system at a time.
 - Everything lands in `system_seen`, and Nearest's find rows are built from it.
@@ -828,13 +866,13 @@ Both are synthesised in memory by `src/win/notify.rs` on first use and played wi
 
 ## Where colour is used
 
-Every text on the HUD is drawn with a one-pixel dark edge on all eight sides (`TEXT_EDGE`, `edged()` under `text()` and `place()` in `win/overlay.rs`), so it reads over the bright system map, a star field or the lit cockpit alike; the edge is not `KEY` black, which would cut holes in the text.
+Every text on the HUD is drawn with a one-pixel dark edge on all eight sides (`TEXT_EDGE`, `edged()` under `text()` and `place()` in `win/overlay/mod.rs`), so it reads over the bright system map, a star field or the lit cockpit alike; the edge is not `KEY` black, which would cut holes in the text.
 
 Two things carry colour and nothing else does, so neither tint loses its meaning by being everywhere:
 
 | | means |
 | --- | --- |
-| `SYSTEM` | the row kind: a confirmed row in its star colour (and its TYPE with it), violet = POI, blue-grey = plot-only backfill, rose = unfound catalogue star, dimmed = class already revealed, green = the ship's own sector |
+| `SYSTEM` | the row kind: a confirmed row in its star colour (and its TYPE with it), violet = POI, rose = unfound catalogue star, dimmed = class already revealed, green = the ship's own sector |
 | the numbers | the probability ramp, or the count ramp on sums |
 
 Nearest's `SYSTEM` colour follows the same row-kind language (carrier amber, neutron blue, route keycap grey).
@@ -1033,25 +1071,22 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
 - Double-clicking a sector in the galaxy level's list opens its region at the sectors level with the sector picked, as the search box does.
 - **Zoom out**, in the map's top left corner, goes up one level: from the sectors to the region, and from the region to the galaxy, where the region stays selected; it is shown only below the galaxy level.
   A right-click anywhere on the map does the same.
-  It is owner-drawn like **Carrier Route**.
+  It is owner-drawn in the header palette (`HEADER_BG` fill, `HEADER_TEXT` label, `HEADER_LINE` border).
 - The map is a top-down projection on x and z, north (+z) up and east (+x) right; y places nothing.
 
 #### Above the map
 
 - The dropdown picks the kind; the map, its legend, both lists and the confirmed list follow it.
-- **Include plot only**, off at every start, adds the plot-only predictions to the map, its legend and both lists.
-  Off, they count boxel predictions only, the pool the HUD's sector rows and `REGION` line count, so the two agree; the checkbox itself says which pool is shown, so the legend does not repeat it.
+- The map, its legend and both lists count every prediction, the pool the HUD's sector rows and `REGION` line count, so the two agree.
 - The search box finds a sector by name, completing as it is typed: the sectors whose name starts with the text, then those that contain it, case-insensitive, at most 200.
   Picking one from the list, or pressing Enter on a typed name, opens the sector's region at the region level and picks the sector there; Enter on a partial name takes the first match.
   The region is the sector's `region_id`, or the `region_map` cell under the centre of its box where it has none.
 - The 12,109 names (`sql/sector_names.sql`, every sector but the `crafted` sentinel) are read once, the first time the tab is opened, and matched in memory on the UI thread.
 - Nothing is written for what the mouse is over below the galaxy level: a square under the mouse is only tinted, because clicking it lists its sectors in the table.
-- **Carrier Route**, right-aligned under the list in the panel, makes the last system a sector click copied the fleet carrier's destination and fills the Carrier tab; pressed before any sector click, it says so in the log.
-  It is owner-drawn in the header palette (`HEADER_BG` fill, `HEADER_TEXT` label, `HEADER_LINE` border) and flashes white text on bright orange (`FLASH_TEXT` on `TABLE_FLASH`) while pressed and for 350 ms after a click, on a one-shot timer, so a click can be seen.
 
 #### The galaxy level
 
-- Region shapes come from `region_map`, klightspeed's published region grid (MIT): 2,048 x 2,048 cells of about 49 ly over the galactic plane, the lookup EDDiscovery and EDMC use.
+- Region shapes come from `region_map`, klightspeed's published region grid (MIT): 2,048 x 2,048 cells of about 49 Ly over the galactic plane, the lookup EDDiscovery and EDMC use.
   Frontier publishes no region boundaries, and EDAstro's region maps are pictures without stated coordinates, so neither lines up with a click.
 - The texture under the colour is `galaxy_density`: known systems per cell of the same grid at half resolution, log-scaled.
   It shows where commanders have reported systems, which is the galaxy's explored shape, not its real star density.
@@ -1068,10 +1103,10 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
   A click on a region row only marks it; a double-click zooms to that region.
 - Clicking a region asks `sql/sector_expected.sql` for its top sectors by expected count of the chosen kind.
 - The list holds at most the top 20 sectors and ends in a summary row, as the HUD sector table ends in its `REGION` row: the region's bare name and its total for the kind.
-  The list is exactly as tall as its rows, never scrolls, and is as wide as the panel; **Carrier Route** sits under it at the right; and the colour legend at the panel's bottom, captioned `Expected <kind> per region` or `per square`, centred over its bar, in the dialog font.
+  The list is exactly as tall as its rows, never scrolls, and is as wide as the panel; and the colour legend at the panel's bottom, captioned `Expected <kind> per region` or `per square`, centred over its bar, in the dialog font.
 - The region's name and its count of sectors (`sector.region_id`, read by `sql/region_expected.sql`) sit centred at the top of the map, outlined in the map's region-label colour: the hovered or selected region at the galaxy level and the zoomed region at the region, sector and square levels (`MapView::caption_region`).
-- Under **Carrier Route** sits the confirmed list, always shown on the Map tab: the panel keeps room for its six rows, so the sector lists shrink before it is pushed off the page.
-  It holds the five nearest confirmed finds of the chosen kind, headed `Confirmed <kind>`, each with its distance from the ship in `LY` (`sql/confirmed_kind.sql`, over `{{CONFIRMED_CTE}}`, the same finds as the HUD's Nearest), and a `Total` row counting every such find of the kind in the list's scope, not only the five shown.
+- Under the list sits the confirmed list, always shown on the Map tab: the panel keeps room for its six rows, so the sector lists shrink before it is pushed off the page.
+  It holds the five nearest confirmed finds of the chosen kind, headed `Confirmed <kind>`, each with its distance from the ship in `Ly` (`sql/confirmed_kind.sql`, over `{{CONFIRMED_CTE}}`, the same finds as the HUD's Nearest), and a `Total` row counting every such find of the kind in the list's scope, not only the five shown.
   - The scope follows the zoom: the whole galaxy at the galaxy level, the zoomed region at the region level, and the picked sector at the sectors level.
   - A region holds the finds whose `sector` is filed under it (`sector.region_id`), as `Conf` counts them, so a find in a boundary column filed under a neighbour is that neighbour's.
   - It is asked when the tab opens, when the kind or the scope changes (`MainWindow::check_confirmed()`, after every map click and level change) and on every jump.
@@ -1082,19 +1117,19 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
   `Conf` counts `{{CONFIRMED_CTE}}` by `sector` (`CONF_COUNTS` in `database.rs`), the finds the map's dots show and the confirmed list totals, so a region's `Conf` is always its confirmed list's `Total`; the summary row's `Conf` is the region's, or the square's.
 - The summary row's figure is the region's total for the kind, the same figure the map is shaded by, not the sum of the sectors shown.
 - A sector whose value rounds to 0.0 is left out; if none remains the list is a single `<none>` row with no total.
-- Clicking a sector in the list copies its most likely target to the clipboard: the unvisited, unrevealed, not-marked-wrong system with the highest probability of the chosen kind (`sql/sector_best.sql`), boxel-predicted only unless **Include plot only** is ticked.
+- Clicking a sector in the list copies its most likely target to the clipboard: the unvisited, unrevealed, not-marked-wrong system with the highest probability of the chosen kind (`sql/sector_best.sql`).
   The log names the system and its chance; a sector with nothing left says so.
   The clicked row flashes white text on bright orange (`FLASH_TEXT` on `TABLE_FLASH`) for 350 ms on a one-shot timer, then settles into the selected colour; the total and `<none>` rows do nothing.
 
 #### The region level
 
-- The grid is the game's sector grid: procedural sectors are 1,280 ly cubes from the origin x = −49985, z = −24105 (`sql/minimap_density.sql` places the HUD's mini map on the same grid).
+- The grid is the game's sector grid: procedural sectors are 1,280 Ly cubes from the origin x = −49985, z = −24105 (`sql/minimap_density.sql` places the HUD's mini map on the same grid).
   It is drawn the way the HUD's sector mini map draws its 3×3 block, 1 px cell outlines in `MAP_SECTOR_GRID` (the mini map's `CUBE_LAYER`), but over every column the region touches.
-- The columns are every 1,280 ly column holding at least one `region_map` cell of the region (`map::region_columns`), so a column on the boundary is drawn whole although part of it lies in a neighbour.
+- The columns are every 1,280 Ly column holding at least one `region_map` cell of the region (`map::region_columns`), so a column on the boundary is drawn whole although part of it lies in a neighbour.
   The region's own outline is its `region_map` border, in `MAP_SELECTED`; the map is zoomed to the grid plus half a column on every side, and centred.
 - `sql/region_sectors.sql` works out the same columns from `region_map` and returns every named procedural sector in them, whatever region the sector itself is filed under, with its predictions, its known systems from `sector_known` and its expected count of every kind, over the pool the galaxy level counts.
   On a copy of the app-state file region 29, the largest, has 648 such sectors in 224 columns.
-- A column is a stack of sectors, one per 1,280 ly layer of y: of the 3,231 columns with a named sector, 1,041 hold 2, 1,626 hold 4 and 471 hold 6.
+- A column is a stack of sectors, one per 1,280 Ly layer of y: of the 3,231 columns with a named sector, 1,041 hold 2, 1,626 hold 4 and 471 hold 6.
 - The region level names nothing on the map.
   A single click on a square lists its sectors in the panel, each with its expected count of the kind, sorted as the galaxy level's list is, and a `Square total` row; the square is outlined in `MAP_SELECTED`.
   Clicking a sector there copies its best target and double-clicking it opens the sectors level on it, as in the galaxy level's list.
@@ -1110,11 +1145,11 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
   - Each square is one colour at `MAP_SECTOR_ALPHA` (60%) over the galaxy texture, so the galaxy shows through it.
   - Colour starts at `MAP_SECTOR_ZERO` (0.05) rather than `MAP_ZERO`, because a column holds a small share of a region's total; the legend says `per square`.
 - Clicking a sector copies its most likely target, as a click in the galaxy level's list does, and lists its systems at the right.
-- The list is the sector's 20 likeliest predictions of the chosen kind, `sql/sector_systems.sql`, from the same pool and with the same exclusions as `sql/sector_best.sql`: unvisited, unrevealed and not marked wrong, boxel-predicted only unless **Include plot only** is ticked.
+- The list is the sector's 20 likeliest predictions of the chosen kind, `sql/sector_systems.sql`, from the same pool and with the same exclusions as `sql/sector_best.sql`: unvisited, unrevealed and not marked wrong.
   - It shows the system, its mass code, parsed from the name (`PROCEDURAL`) and shown in capitals as everywhere else, and its chance of the kind.
   - Its last row is the sector's summary: its name with how many predictions it holds, and their summed chance, the sector's expected number of the kind.
   - A system with no chance of the kind is left out, so a sector with none reads `<none predicted>`.
-  - Changing the kind or **Include plot only** lists the picked sector again.
+  - Changing the kind lists the picked sector again.
 - Clicking a system copies it to the clipboard, as on the Trade tab.
 - A hand-authored sector has no grid cell; picked with the search box, its box is its centre plus and minus its recorded radius, which overstates most of them, outlined and named in `MAP_SELECTED` (`sql/sector_find.sql` turns both kinds of box into map cells).
   Systems named under a hand-authored sector are not in the columns they lie in, as in the HUD's sector table.
@@ -1200,18 +1235,25 @@ Two tabs, one per category: the nearest site of every kind the Canonn codex reco
 
 Where the fleet carrier is, where it is going, the next system to send it to, and the Tritium to fill it with.
 It is no table but a card (`win/carrier_card.rs`), painted on the window's dark background: one section per subject under an orange heading, each a column of labelled fields, and a **Copy** button at the right edge of every system's line that puts it on the clipboard and flashes.
-Above the card, a text box and **Plot carrier route**: paste any system name and press it to make that system the carrier's destination, as the Map tab's **Carrier Route** does.
-Beside them, **To Shinrarta** and **To Colonia** make Shinrarta Dezhra or Colonia the destination, drawn and flashing like **Carrier Route**.
+The two Tritium stations' System lines also have a **Plot** button left of **Copy**, which makes that system the carrier's destination as **Plot carrier route** does, and flashes.
+Above the card, a text box and **Plot carrier route**: paste any system name and press it to make that system the carrier's destination.
+Beside them, **To Shinrarta** and **To Colonia** make Shinrarta Dezhra or Colonia the destination.
+These buttons are drawn like **Zoom out** and flash white text on bright orange (`FLASH_TEXT` on `TABLE_FLASH`) while pressed and for 350 ms after a click, on a one-shot timer, so a click can be seen.
 
 | section | fields |
 |---|---|
-| Carrier | name and callsign, Location (Copy), the position's error when estimated, the distance From ship, the jump Status, and the Tritium in the tank from the latest `CarrierStats` with when that was read |
+| Carrier | name and callsign, Location (Copy), the position's error when estimated, the distance From ship, the jump Status, and the Tritium in the tank: the latest reading, less the jumps since |
 | Destination | the System set by a carrier button or **Plot carrier route** (Copy), its Position when only estimated, its Distance from the carrier, the Jumps of the planned route with their total length, and the Tritium for the whole route against what is in the tank |
-| Next jump | the known System no more than 500 ly from the carrier that ends closest to the destination (`sql/carrier_next.sql`, Copy), the Jump's length, its Tritium, and the distance left Then |
-| Tritium, cheapest | the cheapest station selling it within 250 ly of the carrier, asked of Spansh: System (Copy), Station and its type, Distance, Price with the stock and the price's age |
+| Next jump | the known System no more than 500 Ly from the carrier that ends closest to the destination (`sql/carrier_next.sql`, Copy), the Jump's length, its Tritium, and the distance left Then |
+| Tritium, cheapest | the cheapest station selling it within 250 Ly of the carrier, asked of Spansh: System (Plot, Copy), Station and its type, Distance, the Tritium the carrier burns to get there against what is in the tank, Price with the stock and the price's age |
 | Tritium, 1,000 t or more | the nearest station holding at least 1,000 t (`BULK_SUPPLY`), at any distance, the same fields |
 
-- `journal::read_carrier` reads the newest journals backwards, at most 60 files, for the carrier's `CarrierLocation`s, the latest `CarrierStats`, `CarrierJumpRequest` and `CarrierJumpCancelled`.
+- `journal::read_carrier` reads the newest journals backwards, at most 60 files, for the carrier's `CarrierLocation`s, `CarrierStats`, `CarrierDepositFuel`, `CarrierJumpRequest` and `CarrierJumpCancelled`.
+- **The Tritium in the tank** is the latest reading, `FuelLevel` from `CarrierStats` or `Total` from `CarrierDepositFuel`, less the estimated Tritium of every jump that locked down after it (`journal::burned_since`).
+  - The game burns a jump's Tritium at lockdown, before departure: in the commander's journals a `CarrierStats` 3 s after the request still holds the old level and one 2 min 17 s before departure already holds the new one.
+    A jump counts from 3 minutes before its `DepartureTime` (`CARRIER_LOCKDOWN_S`), so a reading taken after that already includes it, and a cancelled jump never counts.
+  - Each jump runs from the latest `CarrierLocation` before its request to the requested system, placed like the carrier's own position below, the boxel centre included, and is charged with `journal::route_tritium`.
+  - The Carrier row then says what was read, when, and how much the jumps since took; opening carrier management logs a new `CarrierStats` and replaces the estimate.
 - The jump state, `journal::carrier_phase`, the same text on this tab and on the HUD's carrier line:
   - **jumping to X in m:ss** while the latest request has no later arrival and no later cancel, counting down to its `DepartureTime`; a `CarrierLocation` at the old system written by a login during the countdown is not an arrival;
   - **cooling down, ready in about m:ss** for 5 minutes after the arrival (`CARRIER_COOLDOWN_S`), an estimate, because the game logs no cooldown;
@@ -1221,19 +1263,20 @@ Beside them, **To Shinrarta** and **To Colonia** make Shinrarta Dezhra or Coloni
   They come from the commander's own `FSDJump`, `CarrierJump` or `Location` there, newest first, and otherwise from the overlay's data (`sql/system_pos.sql`): `system_seen`, a plot-only system of `system_predicted` by id64 or name, or a station's system.
   A carrier sent to a system the Carrier tab suggested is always found, since the suggestions come from the same tables.
 - A system nobody has reported, one the commander has not visited either, has no coordinates anywhere: Spansh and EDSM both answer "not found".
-  Its position is then the centre of the boxel its id64 encodes (`names::boxel_centre`), at most half the boxel's diagonal out: 69 ly for a `d` system, 139 ly for an `e`.
-  The Next jump is then searched within 500 ly less that error, so a suggested hop cannot exceed the carrier's range from wherever in the boxel the carrier really is, and the Carrier row says the position is estimated and by how much.
+  Its position is then the centre of the boxel its id64 encodes (`names::boxel_centre`), at most half the boxel's diagonal out: 69 Ly for a `d` system, 139 Ly for an `e`.
+  The Next jump is then searched within 500 Ly less that error, so a suggested hop cannot exceed the carrier's range from wherever in the boxel the carrier really is, and the Carrier row says the position is estimated and by how much.
 - The landing candidates are the systems the overlay holds exact coordinates for: the plot-only systems of `system_predicted`, every listed non-carrier station's system, and `system_seen`, plus the destination itself, which ends the route once it is within range.
   A boxel-predicted destination has only its boxel's centre, so the last jump to it is approximate.
 - Tritium per jump is `5 + distance / 8 x (1 + (used space + Tritium in the tank) / 25,000)`, rounded (`journal::carrier_tritium`), where used space is `TotalCapacity - FreeSpace` from `CarrierStats`.
+  - A Tritium station's trip is the straight line from the carrier split into the fewest equal jumps of at most 500 Ly (`carrier_card::trip_tritium`), the tank shrinking jump by jump; real jumps land on systems, so it is a slight underestimate.
   It reproduces the three carrier jumps in the commander's journals to the ton: 30, 28 and 99 t.
-- **The planned route** is the next-jump pick repeated from each stop at the full 500 ly until the destination is reached (`Database::carrier_path`, at most `CARRIER_PATH_HOPS`, 100); the Jumps are its stops counted, "at least" when the cap or a stop with no closer system cuts it short.
-  The route's Tritium (`journal::route_tritium`) charges each jump with the tank as the jumps before it left it, says how many tons short the tank is when it is, and is unknown until carrier management has logged a `CarrierStats`.
+- **The planned route** is the next-jump pick repeated from each stop at the full 500 Ly until the destination is reached (`Database::carrier_path`, at most `CARRIER_PATH_HOPS`, 100); the Jumps are its stops counted, "at least" when the cap or a stop with no closer system cuts it short.
+  The route's Tritium (`journal::route_tritium`) charges each jump with the tank as the jumps before it left it, says how many tons short the tank is when it is, and is unknown until carrier management has logged a `CarrierStats`, whose used space it needs.
 - **The destination's coordinates**, in order:
   - EDSM's (`api-v1/system?showCoordinates=1`, `lookup::Locate`, on its own thread, asked whenever the destination changes; the view is re-read when it answers);
   - the overlay's own data, as for any target (`sql/carrier_next.sql`): `system_predicted`, `system_seen`, a station's system, so a confirmed find seen on a route plot is placed exactly although EDSM has never heard of it;
   - otherwise the centre of the boxel its procedural name encodes (`names::name_centre`): the sector's grid cell from `sector.sector_id`, and the boxel from the letters and leading number read as one base-128 position, `AB-C d1-23` giving `A + 26B + 676C + 17,576 x 1`.
-    Checked against 35,245 plot-only systems with exact coordinates, every one lies inside its boxel; the Destination says the position is estimated and by how much, up to 1,108 ly for an `h` system.
+    Checked against 35,245 plot-only systems with exact coordinates, every one lies inside its boxel; the Destination says the position is estimated and by how much, up to 1,108 Ly for an `h` system.
   - A hand-named system nobody has reported has none of these, and the Destination says it has no coordinates.
 - The destination is kept in app-state `carrier_destination`, one row per callsign, and read back at startup, newest first.
 - Re-read when the tab is opened, when a carrier button is pressed and when the journal writes a carrier event; the countdown is re-rendered every second it changes.
@@ -1268,10 +1311,11 @@ Everything a player chooses about the HUD, each saved as a `setting` row the mom
 
 The tab holds a second row of tabs, one page each:
 
-- **General**: the switches, HUD size and opacity, and the prediction summary of visited systems.
+- **General**: the switches, HUD size and opacity, the DSS value from which a body is listed on the system map, and the prediction summary of visited systems.
 - **Keybinds**: one line per action, its description beside a standard push button naming its key.
 - **Mini Map**: one box per kind drawn on the galaxy map's mini map.
 - **Tour**: one box per destination the `SHIFT+T` tour takes, and under them a paragraph saying what the tour is and how it is followed (`TOUR_HELP`).
+- **Publish**: the two publishing switches, the EDSM commander name and API key, a paragraph saying what each sends (`PUBLISH_HELP`), and the result of the latest upload.
 - **Debug**: keeping every FSS screenshot; the page exists only with the `calibrate` feature.
 
 | control | `setting` row | default |
@@ -1283,14 +1327,39 @@ The tab holds a second row of tabs, one page each:
 | Drag panes with the mouse | `hud.draggable` | on |
 | HUD size, 70–175% of the game-fitted size | `hud.size_pct` | 100 |
 | HUD opacity, 50–100% | `hud.opacity_pct` | 85 |
+| List bodies worth mapping from, 250k–10M credits of DSS value | `hud.dss_min_kcr`, in thousands of credits | 1000 (1M) |
+| Travel line width, 30–100% of the screen's width in steps of 10 | `hud.route_width_pct` | 50 |
 | Dots on the galaxy map's mini map, one box per kind in `kinds::KINDS` | `hud.map_kind.<key>`, the kind's `system_confirmed.kind` key (`hud.map_kind.WR`) | on |
 | Destinations in the tour, one box per kind in `kinds::KINDS` and `kinds::SIGHTED` and one for points of interest (`prefs::tour_key()`) | `hud.tour_kind.<key>` (`hud.tour_kind.BH`, `hud.tour_kind.POI`) | on, but neutrons and white dwarfs |
+| Publish the systems I discovered to EDSM when I sell their data | `publish.edsm` | off |
+| Publish every neutron star I scan to Spansh | `publish.eddn_neutrons` | off |
+| EDSM commander name, EDSM API key, saved when the box loses focus | `publish.edsm_commander`, `publish.edsm_api_key` | empty |
 | Keep every FSS screenshot | `fss.keep_captures` | off |
 
-- A row that does not parse, or a size or opacity not among the choices, keeps its default and is logged.
+- A row that does not parse, or a size, opacity or DSS threshold not among the choices, keeps its default and is logged.
 - They are not flags: one place to change them, and the state file carries them to the next start.
 - A dragged pane's place is saved when the mouse is released, as `hud.place.<pane>` = `x,y` (`prefs::set_place()`): the point the pane keeps when it resizes, its centre's x and its top for a centred pane, its left and bottom for the sector table.
 - A saved place off the primary screen is ignored, so a change of screen cannot strand a pane out of sight.
+
+### Publishing
+
+Nothing leaves the machine until a Publish box is ticked, and then only what that box names (`publish.rs`, on its own thread like the Tritium search, so a slow server never touches the HUD).
+
+- **EDSM, on each sale.**
+  A `MultiSellExplorationData` or `SellExplorationData` names the systems sold; the overlay reads the journals newest first, at most 400 files, until it has every one of them arriving, and keeps only the systems whose arrival star, the `Scan` with `DistanceFromArrivalLS` 0, had `WasDiscovered` false.
+  - It sends those systems' `FSDJump`, `Location`, `CarrierJump`, `FSSDiscoveryScan`, `FSSAllBodiesFound`, `Scan` and `SAAScanComplete`, oldest first, so EDSM's flight log holds those systems and nothing of the route between them.
+  - Each event carries the fields EDSM cannot read from the event itself, as EDMarketConnector and EDDiscovery send them: `_systemName`, `_systemAddress`, `_systemCoordinates`, `_stationName`, `_shipId`.
+  - The upload is a form POST to `api-journal-v1` with the commander name and API key, at most 100 events per POST and one game version per POST; EDSM's discard list (`api-journal-v1/discard`, without `Docked`) is fetched once and its events are never sent.
+  - A reply whose `msgnum` is 2xx stops the upload and is shown; per event, 100 counts as stored and another 1xx as already on EDSM.
+  - When `X-Rate-Limit-Remaining` reaches 0 the thread waits until `X-Rate-Limit-Reset`, at most 2 minutes.
+  - EDSM's API pages refused automated reads, so this contract is EDMarketConnector's (`plugins/edsm.py`), not EDSM's own documentation.
+- **Neutron stars, live.**
+  Spansh takes no uploads; it reads EDDN, the public relay that EDSM, Inara and the data dumps also read, so a neutron star is published by sending its `Scan` to EDDN's journal schema (`https://eddn.edcd.io/schemas/journal/1`) the moment it is scanned.
+  - The message follows EDDN's rules: every `_Localised` key removed, the personal fields EDDN forbids removed, `StarSystem`, `StarPos` and `SystemAddress` added from the journal's last `FSDJump`, `Location` or `CarrierJump`, and dropped when that system is not the one the scan names; `horizons` and `odyssey` come from `LoadGame`.
+  - `uploaderID` is a hash of the commander name, never the name itself; EDDN only needs a stable string.
+  - Each star is sent once per run of the overlay, and a failed send is not retried.
+- **Only the live galaxy.**
+  An event from a game version not beginning `4.`, or a beta, is never sent to either: both sites take live data only.
 
 On the Keybinds page, click an action's button and press the new key; the button reads "press a key" until then, and focus leaves it so the key pressed does not click it again.
 
@@ -1323,7 +1392,8 @@ Each concern has exactly one home.
 | `database.rs` + `sql/*.sql` | all SQL, both attached databases | the window, the journal |
 | `dbworker.rs` | the `db` thread and the `Ask`/`Answer` vocabulary | what a view needs |
 | `table.rs` | a table's rows, cursor and flashes, and each cell's text and colour | SQL, ranking, layout |
-| `win/overlay.rs` | the window: per-pixel-alpha layered/topmost/no-activate, drag, placement, scale (`Style`), layout and GDI drawing | what is inside it |
+| `win/overlay/mod.rs` | the window: per-pixel-alpha layered/topmost/no-activate, drag, placement, scale (`Style`), the per-pane dispatch of layout and drawing, and the GDI helpers every pane draws with | what is inside a pane |
+| `win/overlay/<pane>.rs` | one file per pane, its layout and its drawing: `travel` (Top), `nearest`, `status`, `clock`, `range`, `left`, `minimap` (Map), `system`, `coords`, `surface`, `plan`, `popup`, `marks`, `giants`; and what panes share: `tables` (the target tables), `sheets` (the titled sheets), `parts` (the icon runs of the system line and the surface pane, and their centred lines) | the window, or another pane |
 | `win/vector.rs` | anti-aliased icons: strokes, per-pixel coverage, blending into the frame, and each icon's geometry | where an icon goes |
 | `win/main_window.rs` | the application window, its tabs and the Log tab's tail of the run log | the HUD, the database |
 | `win/expected_table.rs` | the sortable expected-objects table, used by the Map tab's list of a region's top sectors | where its rows come from |
@@ -1367,7 +1437,9 @@ Separate spellings of one object drift (a TYPE cell truncated one character shor
 
 `src/ship.rs` computes it, the overlay's only flight physics besides the routers.
 
-- It is written to the log (`ship: jump 75.3 ly   neutron 452 ly (x6, explorer_nx)`) at startup and whenever it changes, not shown: on the HUD it would be a line that never moves, taking width from rows that move every jump.
+- The full-tank range is written to the log (`ship: jump 75.3 Ly   neutron 452 Ly (x6, explorer_nx)`) at startup and whenever the loadout changes; it is the planning range below.
+- **The range now** is the same formula with what is aboard this moment (`ship::current_range()`): `Fuel.FuelMain` and `Fuel.FuelReservoir` from `Status.json` for `fuel` and `reserve`, and its `Cargo` tons added to the mass.
+  It is what the game would let the next jump reach, longer as the tank drains until the tank holds less than `maxfuel`, then shorter; the Range pane shows it to a tenth of a light year and redraws only when that figure changes.
 - `SHIFT+N`, the chains and `lights::fuel_fraction()` (from `FuelCapacity`) use the parsed `Loadout`.
 - A missing `Loadout` or an unrecognised drive yields nothing rather than a guess: in flight a plausible number nobody can check is worse than a blank.
 - With `--sector` the journal is not read, and there is no range.
@@ -1380,7 +1452,7 @@ range = optmass/(unladen + fuel + reserve)
 
 - `optmass`, `unladen`, `fuel` and `reserve` come from the `Loadout` event, the only source that knows the engineering.
 - `fuelmul`, `fuelpower`, `maxfuel` and `jumpboost` appear in no journal event and are transcribed from EDCD/coriolis-data into a static table, so the overlay never reaches the network.
-- Checked with zero free parameters against 1,192 unboosted jumps on one loadout: 24 breaches of the predicted ceiling, worst +0.063 ly (0.08%); the largest fuel burn on record was 6.80 t against the table's `maxfuel` of 6.8.
+- Checked with zero free parameters against 1,192 unboosted jumps on one loadout: 24 breaches of the predicted ceiling, worst +0.063 Ly (0.08%); the largest fuel burn on record was 6.80 t against the table's `maxfuel` of 6.8.
   Selecting those jumps needs a hash of the full module list (slot, item, blueprint, experimental, every modifier); `ShipID` plus `UnladenMass` is not enough, as ShipIDs are reused.
 - `Loadout.UnladenMass` is used, not a reconstruction from module masses: coriolis-data lacks modules such as `int_fighterbaymk2_size5_class1_free`, an unknown module counts zero, and the result comes out 10 t light, always optimistic.
 - `Loadout.MaxJumpRange` is not the planning range: it is the on-fumes ceiling (unladen plus one jump of fuel), reproduced by the formula at `unladen + maxfuel` as 82.615, against a real full-tank 75.3, a 10% overstatement; it is only the ceiling past which a route leg must be boosted.
@@ -1392,8 +1464,8 @@ Nothing in the journal reports a supercharged range, so the multiplier is measur
 
 | ship | boosted jumps on record | max flown | ÷ laden range |
 | --- | ---: | ---: | ---: |
-| `explorer_nx` (Caspian) | 563 | 469.06 ly | **5.97×** |
-| `mandalay` | 10 | 360.14 ly | **3.87×** |
+| `explorer_nx` (Caspian) | 563 | 469.06 Ly | **5.97×** |
+| `mandalay` | 10 | 360.14 Ly | **3.87×** |
 
 - Neither maximum exceeds its multiplier, the shape of a game-side cap; both fall just under because the longest jump was not flown at the heaviest fuel state.
 - `ship::neutron_boost()` is the one place that decides: `SHIP_NEUTRON_BOOST` gives `explorer_nx` 6.0, and every other hull gets `DEFAULT_NEUTRON_BOOST` 4.0, the standard rule.
@@ -1411,7 +1483,7 @@ Nothing in the journal reports a supercharged range, so the multiplier is measur
 
 `SHIFT+N` on a selected row plots a minimum-jump route to it through neutron stars; `SHIFT+N` again tears it down.
 
-- The Nearest row the route was plotted to shows the next hop as its `SYSTEM`, with `LY` to that hop, on `theme::PLOTTED_BG` with a neutron-blue edge, so the system there reads as the next jump rather than the destination (`App::plot_on_row()`).
+- The Nearest row the route was plotted to shows the next hop as its `SYSTEM`, with `Ly` to that hop, on `theme::PLOTTED_BG` with a neutron-blue edge, so the system there reads as the next jump rather than the destination (`App::plot_on_row()`).
   The hop is drawn in `keycap` grey, never in the find's star colour, because it is usually a neutron in a mass code the find's kind cannot occur in; its `NEAREST` keeps the find's colour, since it names where the route leads.
 - A route plotted to a row not in Nearest, or to a find that is no longer the nearest of its kind, shows its next hop in place of the neutron row, on the same background.
 - While the route is plotted, the top pane's bottom line shows a neutron-star icon (`vector::neutron()`) and `<n> jumps to <destination>`, after the carrier's state; tearing the route down removes both and the row shows the find at its full distance again.
@@ -1424,12 +1496,12 @@ Nothing in the journal reports a supercharged range, so the multiplier is measur
 Pathfinding:
 
 - **Breadth-first is exact.** Every edge costs one jump, so a levelled BFS (each node asking `src/kdtree.rs` for every cone in boosted range, no cone revisited) is provably minimum-hop; A* has nothing to improve.
-- **The first leg may be several plain jumps.** From one real deep-space position the nearest neutron was 115.9 ly against a 75.3 ly range, so the first cone may be up to three unboosted jumps away (`START_LEGS`), and a destination that close needs no cone.
+- **The first leg may be several plain jumps.** From one real deep-space position the nearest neutron was 115.9 Ly against a 75.3 Ly range, so the first cone may be up to three unboosted jumps away (`START_LEGS`), and a destination that close needs no cone.
   The galaxy map's own plotter finds the ordinary systems in between (they outnumber neutrons about 58 to 1), so nothing checks they exist.
 - **The corridor allowance is absolute.** Nodes come from a prolate spheroid with the endpoints as foci, `dist(start) + dist(dest) <= direct + pad`.
-  A proportional 15% on a 22,820 ly run permits a 3,423 ly detour, selecting 654,108 neutrons in 789 ms, because the spheroid fattens with the square of the allowance.
-  The pad is 600 ly, widened once to 2,500 before reporting failure, since "no route in this box" is not "no route".
-- **Capped at 10,000 ly** (`route::MAX_ROUTE_LY`): past that the honest advice is a fleet carrier or the neutron highway; a 48,578 ly plot to Sol selected 2.95M neutrons and spent 4.5 s fetching them before the search started.
+  A proportional 15% on a 22,820 Ly run permits a 3,423 Ly detour, selecting 654,108 neutrons in 789 ms, because the spheroid fattens with the square of the allowance.
+  The pad is 600 Ly, widened once to 2,500 before reporting failure, since "no route in this box" is not "no route".
+- **Capped at 10,000 Ly** (`route::MAX_ROUTE_LY`): past that the honest advice is a fleet carrier or the neutron highway; a 48,578 Ly plot to Sol selected 2.95M neutrons and spent 4.5 s fetching them before the search started.
 - **Fuel is not modelled.** A supercharged jump burns the drive's maximum fuel and you cannot scoop at a neutron star, so the router answers "shortest chain of cones", not "can I get there".
 
 ## Keys and visibility
@@ -1470,7 +1542,7 @@ The only key that records a finding: the name would not plot, or you arrived and
 - **It filters, it does not delete**: a row goes into `system_wrong` in the app-state database, and every read offering a destination filters against it.
   The app may never write the model, whose builders would undo a deletion on the next rebuild, and this is the only negative evidence the project collects.
 - Pipeline re-runs cannot reproduce these rows, so they belong with the flight log: back them up.
-- Only guesses can be marked: predictions, plot-only backfill, a sector row's best system and unfound catalogue stars.
+- Only guesses can be marked: predictions, a sector row's best system and unfound catalogue stars.
   A confirmed find, POI, carrier or neutron is a place the game says exists, so failing to plot is a spelling or stale-dump problem; the log says so.
 - The focus gate matters most here: `SHIFT+BACKSPACE` is an ordinary chord in a text field.
 
@@ -1493,20 +1565,20 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 - It is saved in every build, `calibrate` or not, because the commander asked for it.
 - `--stars <PNG>` runs the detector on a saved capture and prints every star it measured as CSV.
 
-### `SHIFT+T`: a tour of everything within 1,000 ly
+### `SHIFT+T`: a tour of everything within 1,000 Ly
 
-`SHIFT+T` plans the shortest path from the ship through every confirmed find and point of interest of a ticked kind within `tour::RADIUS_LY` (1,000 ly); `SHIFT+T` again clears it, with its table and icon.
+`SHIFT+T` plans the shortest path from the ship through every confirmed find and point of interest of a ticked kind within `tour::RADIUS_LY` (1,000 Ly); `SHIFT+T` again clears it, with its table and icon.
 
 - **The stops** are `sql/tour_targets.sql`: Confirmed's systems (`{{CONFIRMED_CTE}}`, unvisited and unscanned) of the kinds ticked on the Settings tab's Tour page (`Prefs::tour_keys()`), and, while points of interest are ticked, the systems of `system_poi` not visited and not in `poi_visited`, as the POI table takes them, one stop per system, a find winning over a POI in the same system.
   Only located systems count, and the nearest `tour::MAX_STOPS` (400) are kept, so a tour planned in a POI-dense region stays solvable; the log says when the cap cut it.
 - The system the ship is in is never a stop, even when no visit is recorded for it yet.
 - **The order** is `tour::solve()`: an open path from the ship, built nearest-neighbour and then improved by 2-opt and or-opt moves until neither shortens it, in straight-line light years.
   An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
-  Neutrons and white dwarfs start unticked: route plots confirm them by the hundred, and from one deep-space position they were 580 of 653 unvisited confirmed systems within 1,000 ly, turning a tour into tens of thousands of light years.
+  Neutrons and white dwarfs start unticked: route plots confirm them by the hundred, and from one deep-space position they were 580 of 653 unvisited confirmed systems within 1,000 Ly, turning a tour into tens of thousands of light years.
   A change to the ticks applies to the next tour planned, not to one being flown.
-- **On the galaxy map** the `TOUR` table heads the plan pane (see *Ten HUD panes*); the cursor reaches it, so any stop can be copied.
+- **On the galaxy map** the `TOUR` table heads the plan pane (see *Fourteen HUD panes*); the cursor reaches it, so any stop can be copied.
 - **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) centred on the travel line, and `<n> destinations` where the route's system names start, in `TOUR_RGB`, the find green.
-  It counts what is left, not the light years: the tour is followed one stop at a time, and the table's `LY` gives each leg.
+  It counts what is left, not the light years: the tour is followed one stop at a time, and the table's `Ly` gives each leg.
 - **Planning it copies the first stop**; arriving at a stop drops it and copies the next.
   The copy belongs to the `TOUR` table (`App::took_clipboard_in()`), so a repaint of Nearest, where the cursor sits in flight, does not take the clipboard back to its own selected row.
   An arrival at a stop out of order drops that stop and re-solves the rest from where the ship is, since the old order assumed a path no longer flown.
@@ -1519,7 +1591,7 @@ Finding giants on the galaxy map (`GALAXY_MAP_GIANTS.md`): a capture of what the
 The galaxy map sometimes resolves a predicted name to a system the game spells differently.
 A rename that keeps the boxel and index settles itself through the derived address (see *Not visited, and arrival class not yet revealed*); `SHIFT+A` is for the rest.
 
-- With a route plotted, `SHIFT+A` (or whatever key Settings binds) on a prediction, plot-only backfill, a sector row or unfound catalogue star records in app-state `system_alias` that the row's system is the route's destination (`NavRoute.json`'s last hop, with id64, position and class).
+- With a route plotted, `SHIFT+A` (or whatever key Settings binds) on a prediction, a sector row or unfound catalogue star records in app-state `system_alias` that the row's system is the route's destination (`NavRoute.json`'s last hop, with id64, position and class).
 - An aliased unfound star leaves the Current sector table at once (`sql/unfound_targets.sql` skips a `system_alias` name), as one marked wrong does.
 - An unfound star's alias reaches the model through `scripts/export_commander_aliases.py`, which copies the aliases of real catalogue stars into `input/commander_alias.parquet`; `etl/system_catalog` then sets that star's `system_id` from the alias's id64, and the next `etl/system_unfound` refresh drops it.
 - A refusal names the key actually bound, read from the binding, never a hard-coded `SHIFT+A`.
@@ -1548,7 +1620,7 @@ GDI draws no anti-aliased lines, and at the HUD's 19 px a curve built from them 
 
 ### The clock
 
-- The clock pane's one line, in the screen's bottom-right corner on every game screen, reads left to right: the system icon and the systems visited this session, the systems visited per minute (`0.5/min`), and the clock (`hh:mm` local), `CLOCK_GAP_CHARS` (2) characters apart.
+- The clock pane's one line, in the screen's top-right corner on every game screen, reads left to right: the system icon and the systems visited this session, the systems visited per minute (`0.5/min`), and the clock (`hh:mm` local), `CLOCK_GAP_CHARS` (2) characters apart.
   It is near-white (`CLOCK_TEXT`), with the dark edge every HUD text has.
 - A session is the run of journal entries, of any event, ending now with no gap longer than `session::GAP_S` (1 h) between two entries or between the last entry and now, so walking away for an hour starts the count again at 0.
   - At start `journal::read_session` walks the journals back from the newest, across files, to the first such gap; from then on every line the reader reads extends it (`session::Session`).

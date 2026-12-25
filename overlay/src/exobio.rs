@@ -41,6 +41,17 @@ pub struct Body {
     pub green_predicted: bool,
     pub parents: Vec<i64>,
     pub variants: BTreeSet<String>,
+    pub mass: Option<f64>,
+    pub terraformable: bool,
+    pub discovered: Option<bool>,
+    pub mapped_before: Option<bool>,
+}
+
+impl Body {
+    pub fn dss(&self) -> Option<f64> {
+        let first = |was: Option<bool>| was == Some(false);
+        Some(crate::dss::mapped_value(self.cls.as_deref()?, self.terraformable, self.mass?, first(self.discovered), first(self.mapped_before)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,6 +87,7 @@ pub struct Here {
     pending: Option<(i64, String)>,
     pub bodies: BTreeMap<i64, Body>,
     pub body_count: Option<i64>,
+    pub signal_sources: Option<i64>,
     pub complete: bool,
     pub star_discovered: Option<bool>,
     pub first: bool,
@@ -167,6 +179,10 @@ impl Here {
                 body.radius = e.get("Radius").and_then(Value::as_f64);
                 body.known = true;
                 body.footfalled = e.get("WasFootfalled").and_then(Value::as_bool);
+                body.mass = e.get("MassEM").and_then(Value::as_f64);
+                body.terraformable = matches!(text(e, "TerraformState"), Some("Terraformable" | "Terraforming"));
+                body.discovered = e.get("WasDiscovered").and_then(Value::as_bool);
+                body.mapped_before = e.get("WasMapped").and_then(Value::as_bool);
                 body.parents = e
                     .get("Parents")
                     .and_then(Value::as_array)
@@ -222,9 +238,10 @@ impl Here {
                 changed
             }
             "FSSDiscoveryScan" if id(e, "SystemAddress") == self.address && self.address.is_some() => {
-                let count = id(e, "BodyCount");
-                let changed = count != self.body_count;
+                let (count, signals) = (id(e, "BodyCount"), id(e, "NonBodyCount"));
+                let changed = count != self.body_count || signals != self.signal_sources;
                 self.body_count = count;
+                self.signal_sources = signals;
                 changed
             }
             "CodexEntry" => {
@@ -303,6 +320,15 @@ impl Here {
         !self.complete && self.body_count.is_some_and(|n| (self.scanned.union(known).count() as i64) < n)
     }
 
+    pub fn survey(&self) -> Vec<(Option<Family>, usize)> {
+        let planets = |f: Family| self.bodies.iter().filter(|(id, b)| self.scanned.contains(id) && b.cls.is_some() && family_of_class(b.cls.as_deref()) == f).count();
+        [(None, self.stars.len())].into_iter().chain([Family::Gas, Family::Rock, Family::Ice].map(|f| (Some(f), planets(f)))).filter(|&(_, n)| n > 0).collect()
+    }
+
+    pub fn all_scanned(&self) -> bool {
+        self.complete || self.body_count.is_some_and(|n| n > 0 && self.scanned.len() as i64 >= n)
+    }
+
     pub fn worlds(&self) -> [usize; 3] {
         WORLD_CLASSES.map(|c| self.bodies.values().filter(|b| b.cls.as_deref() == Some(c)).count())
     }
@@ -363,8 +389,8 @@ impl Here {
         let prefix = self.system.as_deref().map(|s| format!("{s} ")).unwrap_or_default();
         let bodies: Vec<Value> = self
             .bodies
-            .values()
-            .map(|b| {
+            .iter()
+            .map(|(id, b)| {
                 let short = b.name.strip_prefix(&prefix).unwrap_or(&b.name);
                 json!({
                     "body": short,
@@ -383,6 +409,8 @@ impl Here {
                     "footfalled": b.footfalled,
                     "parent_star": self.colour_star(b),
                     "variants": b.variants,
+                    "dss": b.dss(),
+                    "mapped": self.mapped.contains(id),
                 })
             })
             .collect();
@@ -406,8 +434,6 @@ pub struct Sheet {
     pub right: Vec<bool>,
     pub rows: Vec<(Vec<String>, Role)>,
     pub tints: Vec<(usize, usize, Rgb)>,
-    pub icon: Option<Family>,
-    pub row_icons: Vec<RowIcon>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -480,6 +506,7 @@ pub struct BodyLine {
     pub bio: Option<String>,
     pub geo: Option<(String, Rgb)>,
     pub pois: Option<String>,
+    pub dss: Option<String>,
     pub value: String,
 }
 
@@ -510,6 +537,7 @@ pub fn body_list(system: Option<&str>, map: &SystemMap) -> Option<BodyList> {
             bio: bio_text(r),
             geo: (r.geo > 0).then(|| (r.geo.to_string(), geo_rgb(r.geo_new == Some(true)))),
             pois: (r.pois > 0).then(|| r.pois.to_string()),
+            dss: r.dss.filter(|v| *v > 0.0).map(|v| credits(Some(v))),
             value: r.cr.filter(|v| *v > 0.0).map_or_else(String::new, |v| credits(Some(v))),
         })
         .collect();
@@ -527,8 +555,6 @@ pub fn system_sheets(map: &SystemMap) -> Vec<Sheet> {
         right: vec![false, false, false],
         rows: map.pois.iter().map(|(poi, class, bodies)| (vec![poi.clone(), class.clone(), bodies.clone()], Role::Poi)).collect(),
         tints: Vec::new(),
-        icon: None,
-        row_icons: Vec::new(),
     }]
 }
 
@@ -548,13 +574,6 @@ pub fn codex_key(name: &str) -> String {
     let lower = name.to_lowercase();
     let bare = lower.strip_prefix('$').unwrap_or(&lower);
     bare.strip_suffix("_name;").unwrap_or(bare).to_string()
-}
-
-fn erupting(volcanism: &str) -> String {
-    let lower = volcanism.to_lowercase();
-    let v = lower.strip_prefix("major ").or_else(|| lower.strip_prefix("minor ")).unwrap_or(&lower);
-    let v = v.strip_suffix(" volcanism").unwrap_or(v);
-    v.replace("metallic magma", "iron magma").replace("rocky magma", "silicate magma").replace(' ', "")
 }
 
 fn surface_body<'a>(here: &'a Here, body_name: &'a str) -> Option<(i64, &'a Body, &'a str)> {
@@ -586,75 +605,69 @@ fn sites_scanned(body: &Body, geology: &[(String, String)], at: Option<Surface>)
     site.len() as i64
 }
 
-pub fn geology_sheet(here: &Here, body_name: &str, geology: &[(String, String)], at: Option<Surface>) -> Option<Sheet> {
-    let (_, body, short) = surface_body(here, body_name)?;
+#[derive(Clone, Debug, PartialEq)]
+pub struct SurfaceItem {
+    pub icon: RowIcon,
+    pub cells: Vec<(String, Rgb)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SurfaceLine {
+    pub system: Option<String>,
+    pub body: String,
+    pub items: Vec<SurfaceItem>,
+}
+
+pub fn surface_line(here: &Here, body_name: &str, map: &SystemMap, geology: &[(String, String)], at: Option<Surface>, colony: &HashMap<String, f64>) -> Option<SurfaceLine> {
+    let (_, _, short) = surface_body(here, body_name)?;
+    let items: Vec<SurfaceItem> = biology_items(here, body_name, map, at, colony).into_iter().chain(geology_item(here, body_name, geology, at)).collect();
+    if items.is_empty() {
+        return None;
+    }
+    let system = here.system.clone().filter(|_| short != body_name);
+    Some(SurfaceLine { system, body: short.to_string(), items })
+}
+
+pub fn geology_item(here: &Here, body_name: &str, geology: &[(String, String)], at: Option<Surface>) -> Option<SurfaceItem> {
+    let (_, body, _) = surface_body(here, body_name)?;
     let signals = body.geo.max(0);
     let scanned = sites_scanned(body, geology, at).min(signals);
     if scanned == signals {
         return None;
     }
-    let icy = body.cls.as_deref().map(str::to_lowercase).is_some_and(|c| c.contains("icy") || c.contains("ice"));
-    let possible: Vec<&String> = body.volcanism.as_deref().map(erupting).map_or_else(Vec::new, |m| {
-        let tail = format!("_{m}");
-        geology.iter().filter(|(codex, _)| codex.ends_with(&tail) && codex.starts_with("codex_ent_ice") == icy).map(|(_, entry)| entry).collect()
-    });
-    let count = format!("{scanned}/{signals}");
-    let cell = match possible.as_slice() {
-        [only] => format!("{count}  {only}"),
-        _ => count,
-    };
-    Some(Sheet {
-        title: format!("Geology: {short}"),
-        heads: vec!["SITES SCANNED"],
-        right: vec![false],
-        rows: vec![(vec![cell], if scanned > 0 { Role::Ok } else { Role::Fg })],
-        tints: Vec::new(),
-        icon: None,
-        row_icons: vec![RowIcon::Volcano],
-    })
+    let rgb = if scanned > 0 { Role::Ok.rgb() } else { CLOCK_TEXT };
+    Some(SurfaceItem { icon: RowIcon::Volcano, cells: vec![(format!("{scanned}/{signals}"), rgb)] })
 }
 
-pub fn surface_sheet(here: &Here, body_name: &str, map: &SystemMap, at: Option<Surface>, colony: &HashMap<String, f64>) -> Option<Sheet> {
-    let (id, body, short) = surface_body(here, body_name)?;
+pub fn biology_items(here: &Here, body_name: &str, map: &SystemMap, at: Option<Surface>, colony: &HashMap<String, f64>) -> Vec<SurfaceItem> {
+    let Some((id, body, short)) = surface_body(here, body_name) else { return Vec::new() };
     let odds = map.bodies.iter().find(|r| r.body.eq_ignore_ascii_case(short)).map(|r| r.genera.as_slice()).unwrap_or_default();
     let known: BTreeSet<&String> = body.genera.iter().chain(body.species.keys()).chain(&body.logged_genera).collect();
-    let open: Vec<&String> = known.into_iter().filter(|g| !body.logged_genera.contains(*g)).collect();
-    let mut row_icons: Vec<RowIcon> = open.iter().map(|g| RowIcon::Genus((*g).clone())).collect();
-    let mut tints = Vec::new();
-    let mut rows: Vec<(Vec<String>, Role)> = open
+    let named = known.len() as i64;
+    let mut items: Vec<SurfaceItem> = known
         .into_iter()
-        .enumerate()
-        .map(|(i, g)| {
+        .filter(|g| !body.logged_genera.contains(*g))
+        .map(|g| {
             let sampling = here.sampling.as_ref().filter(|s| s.body == id && s.genus.as_ref() == Some(g));
             let count = sampling.map_or(0, |s| s.count);
-            let distance = sampling.and_then(|s| distance_cell(s, at, colony));
-            if let Some((_, rgb)) = &distance {
-                tints.push((i, 2, *rgb));
+            let odd = odds.iter().find(|o| &o.genus == g);
+            let rgb = if count > 0 { Role::Ok.rgb() } else { geo_rgb(odd.is_some_and(|o| o.new)) };
+            let mut cells = Vec::new();
+            if count > 0 {
+                cells.push((format!("{count}/{SAMPLES}"), rgb));
             }
-            let name = body.species.get(g).unwrap_or(g).clone();
-            let cr = odds.iter().find(|o| &o.genus == g).and_then(|o| o.cr);
-            let scans = if count > 0 { format!("{count}/{SAMPLES}") } else { String::new() };
-            (vec![name, scans, distance.map(|d| d.0).unwrap_or_default(), credits(cr)], if count > 0 { Role::Ok } else { Role::Fg })
+            cells.extend(sampling.and_then(|s| distance_cell(s, at, colony)));
+            if let Some(cr) = odd.and_then(|o| o.cr) {
+                cells.push((format!("{}M", (cr / 1e6).ceil()), rgb));
+            }
+            SurfaceItem { icon: RowIcon::Genus(g.clone()), cells }
         })
         .collect();
-    let named = body.genera.iter().chain(body.species.keys()).chain(&body.logged_genera).collect::<BTreeSet<_>>().len() as i64;
     let hidden = body.bio - named;
     if hidden > 0 {
-        rows.push((vec![format!("{hidden} unidentified"), String::new(), String::new(), String::new()], Role::Dim));
-        row_icons.push(RowIcon::Dna);
+        items.push(SurfaceItem { icon: RowIcon::Dna, cells: vec![(hidden.to_string(), Role::Dim.rgb())] });
     }
-    if rows.is_empty() {
-        return None;
-    }
-    Some(Sheet {
-        title: format!("Biology: {short}"),
-        heads: vec!["SPECIES", "SCANS", "DISTANCE", "VALUE"],
-        right: vec![false, true, true, true],
-        rows,
-        tints,
-        icon: Some(map.bodies.iter().find(|r| r.body.eq_ignore_ascii_case(short)).map_or_else(|| family_of_class(body.cls.as_deref()), |r| family_of(&r.kind))),
-        row_icons,
-    })
+    items
 }
 
 fn bodies_text(r: &ExoSystemRow) -> String {
@@ -665,18 +678,8 @@ fn system_role(r: &ExoSystemRow) -> Role {
     if r.worked > 0 { Role::Dim } else { Role::Fg }
 }
 
-pub fn target_line(r: &ExoSystemRow) -> (String, Role) {
-    let mut parts = vec![format!("Biology {} in {} bodies", credits(Some(r.cr as f64)), bodies_text(r))];
-    if let Some(best) = &r.best_body {
-        match &r.best_species {
-            Some(s) => parts.push(format!("best {best}: {s}")),
-            None => parts.push(format!("best {best}")),
-        }
-    }
-    if let Some(y) = r.reported {
-        parts.push(format!("last seen {y}"));
-    }
-    (parts.join(" -- "), system_role(r))
+pub fn target_value(r: &ExoSystemRow) -> (String, Role) {
+    (credits(Some(r.cr as f64)), system_role(r))
 }
 
 pub fn nearby_sheet(rows: &[ExoSystemRow], range_ly: f64) -> Option<Sheet> {
@@ -684,8 +687,8 @@ pub fn nearby_sheet(rows: &[ExoSystemRow], range_ly: f64) -> Option<Sheet> {
         return None;
     }
     Some(Sheet {
-        title: format!("Unlogged biology within {} ly", light_years(range_ly)),
-        heads: vec!["SEEN", "BODIES", "VALUE", "SYSTEM", "LY"],
+        title: format!("Unlogged biology within {} Ly", light_years(range_ly)),
+        heads: vec!["SEEN", "BODIES", "VALUE", "SYSTEM", "Ly"],
         right: vec![true, true, true, false, true],
         rows: rows
             .iter()
@@ -703,8 +706,6 @@ pub fn nearby_sheet(rows: &[ExoSystemRow], range_ly: f64) -> Option<Sheet> {
             })
             .collect(),
         tints: Vec::new(),
-        icon: None,
-        row_icons: Vec::new(),
     })
 }
 
@@ -810,25 +811,47 @@ mod tests {
     }
 
     #[test]
-    fn the_surface_sheet_counts_samples_and_drops_an_analysed_species() {
+    fn the_surface_line_counts_samples_and_drops_an_analysed_species() {
         let mut h = Here::at(7, "X");
         h.fold(&ev(r#"{"event":"SAASignalsFound","BodyName":"X 1 a","BodyID":3,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Biological;","Count":3}],"Genuses":[{"Genus":"$Codex_Ent_Bacterial_Genus_Name;","Genus_Localised":"Bacterium"},{"Genus":"$Codex_Ent_Tussocks_Genus_Name;","Genus_Localised":"Tussock"}]}"#));
         let organic = |scan: &str, genus: &str, species: &str| {
             ev(&format!(r#"{{"event":"ScanOrganic","ScanType":"{scan}","Genus_Localised":"{genus}","Species":"${species}_Name;","Species_Localised":"{species}","SystemAddress":7,"Body":3}}"#))
         };
         let none = HashMap::new();
-        let rows = |h: &Here| surface_sheet(h, "X 1 a", &SystemMap::default(), None, &none).map(|s| s.rows.into_iter().map(|(c, _)| format!("{} {}", c[0], c[1])).collect::<Vec<_>>());
-        assert_eq!(rows(&h).unwrap(), ["Bacterium ", "Tussock ", "1 unidentified "]);
+        let items = |h: &Here| {
+            biology_items(h, "X 1 a", &SystemMap::default(), None, &none)
+                .into_iter()
+                .map(|i| format!("{:?} {}", i.icon, i.cells.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(" ")))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(items(&h), [r#"Genus("Bacterium") "#, r#"Genus("Tussock") "#, "Dna 1"]);
         assert!(h.fold(&organic("Log", "Tussock", "Tussock Triticum")));
         assert!(h.fold(&organic("Sample", "Tussock", "Tussock Triticum")));
-        assert_eq!(rows(&h).unwrap()[1], "Tussock Triticum 2/3");
+        assert_eq!(items(&h)[1], r#"Genus("Tussock") 2/3"#);
         assert!(h.fold(&organic("Sample", "Tussock", "Tussock Triticum")));
         assert!(h.fold(&organic("Analyse", "Tussock", "Tussock Triticum")));
-        assert_eq!(rows(&h).unwrap(), ["Bacterium ", "1 unidentified "]);
+        assert_eq!(items(&h), [r#"Genus("Bacterium") "#, "Dna 1"]);
         assert!(h.fold(&organic("Log", "Bacterium", "Bacterium Vesicula")));
         assert!(h.fold(&organic("Log", "Fungoida", "Fungoida Setisis")));
-        assert_eq!(rows(&h).unwrap(), ["Bacterium Vesicula ", "Fungoida Setisis 1/3"]);
-        assert!(surface_sheet(&h, "X 2", &SystemMap::default(), None, &none).is_none());
+        assert_eq!(items(&h), [r#"Genus("Bacterium") "#, r#"Genus("Fungoida") 1/3"#]);
+        assert!(biology_items(&h, "X 2", &SystemMap::default(), None, &none).is_empty());
+    }
+
+    #[test]
+    fn the_surface_line_is_green_for_a_genus_new_to_the_codex_and_white_for_one_logged() {
+        let mut h = Here::at(7, "X");
+        h.fold(&ev(r#"{"event":"SAASignalsFound","BodyName":"X 1 a","BodyID":3,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Biological;","Count":3}],"Genuses":[{"Genus":"$Codex_Ent_Bacterial_Genus_Name;","Genus_Localised":"Bacterium"},{"Genus":"$Codex_Ent_Stratum_Genus_Name;","Genus_Localised":"Stratum"},{"Genus":"$Codex_Ent_Tussocks_Genus_Name;","Genus_Localised":"Tussock"}]}"#));
+        let odds = |genus: &str, new: bool| GenusOdds { genus: genus.into(), chance: None, cr: Some(1_000_000.0), new };
+        let map = SystemMap {
+            bodies: vec![SystemBodyRow { body: "1 a".into(), genera: vec![odds("Bacterium", false), odds("Stratum", true), odds("Tussock", true)], ..SystemBodyRow::default() }],
+            pois: Vec::new(),
+        };
+        h.fold(&ev(r#"{"event":"ScanOrganic","ScanType":"Log","Genus_Localised":"Tussock","Species":"$Tussock Triticum_Name;","Species_Localised":"Tussock Triticum","SystemAddress":7,"Body":3}"#));
+        let items = biology_items(&h, "X 1 a", &map, None, &HashMap::new());
+        let cells: Vec<Vec<(String, Rgb)>> = items.into_iter().map(|i| i.cells).collect();
+        assert_eq!(cells[0], vec![("1M".to_string(), CLOCK_TEXT)]);
+        assert_eq!(cells[1], vec![("1M".to_string(), Role::Confirmed.rgb())]);
+        assert_eq!(cells[2][0], ("1/3".to_string(), Role::Ok.rgb()));
     }
 
     fn geology() -> Vec<(String, String)> {
@@ -848,13 +871,13 @@ mod tests {
     }
 
     #[test]
-    fn the_geology_sheet_counts_scanned_sites_against_the_signals() {
+    fn geology_counts_scanned_sites_against_the_signals() {
         let mut h = Here::at(7, "X");
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":5,"SystemAddress":7,"PlanetClass":"Icy body","Radius":1000000.0,"Volcanism":"major water geysers volcanism"}"#));
         h.fold(&ev(r#"{"event":"SAASignalsFound","BodyName":"X 2","BodyID":5,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Geological;","Count":2}],"Genuses":[]}"#));
         let geology = geology();
-        let cell = |h: &Here| geology_sheet(h, "X 2", &geology, None).map(|s| (s.rows[0].0[0].clone(), s.row_icons));
-        assert_eq!(cell(&h).unwrap(), ("0/2".to_string(), vec![RowIcon::Volcano]));
+        let cell = |h: &Here| geology_item(h, "X 2", &geology, None).map(|i| (i.cells[0].0.clone(), i.icon));
+        assert_eq!(cell(&h).unwrap(), ("0/2".to_string(), RowIcon::Volcano));
         assert!(h.fold(&geo_scan("IceGeysers_WaterGeysers", 5, 10.0)));
         h.fold(&geo_scan("IceFumarole_WaterGeysers", 5, 10.001));
         assert_eq!(cell(&h).unwrap().0, "1/2");
@@ -862,18 +885,6 @@ mod tests {
         assert_eq!(cell(&h).unwrap().0, "1/2");
         h.fold(&geo_scan("IceFumarole_WaterGeysers", 5, 12.0));
         assert!(cell(&h).is_none());
-    }
-
-    #[test]
-    fn geology_names_the_type_only_when_the_volcanism_allows_one() {
-        let mut h = Here::at(7, "X");
-        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 3","BodyID":8,"SystemAddress":7,"PlanetClass":"Rocky body","Radius":1000000.0,"Volcanism":"minor silicate magma volcanism"}"#));
-        h.fold(&ev(r#"{"event":"SAASignalsFound","BodyName":"X 3","BodyID":8,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Geological;","Count":2}],"Genuses":[]}"#));
-        let geology = geology();
-        let cell = |h: &Here| geology_sheet(h, "X 3", &geology, None).map(|s| s.rows[0].0[0].clone());
-        assert_eq!(cell(&h).unwrap(), "0/2  Silicate Magma Lava Spout");
-        h.fold(&geo_scan("Lava_Spouts_SilicateMagma", 8, 10.0));
-        assert_eq!(cell(&h).unwrap(), "1/2  Silicate Magma Lava Spout");
     }
 
     #[test]
@@ -886,19 +897,19 @@ mod tests {
         let metre = 1.0f64.to_degrees() / radius;
         let colony = HashMap::from([("$T_Name;".to_string(), 200.0)]);
         let cell = |h: &Here, lat: f64| {
-            let s = surface_sheet(h, "X 1", &SystemMap::default(), Some(at(lat)), &colony).unwrap();
-            (s.rows[0].0[2].clone(), s.rgb(0, 2))
+            let items = biology_items(h, "X 1", &SystemMap::default(), Some(at(lat)), &colony);
+            items[0].cells.iter().find(|c| c.0.ends_with(" m")).cloned()
         };
         h.fold(&organic("Log"));
         h.sampled_at(at(0.0));
-        assert_eq!(cell(&h, 150.0 * metre), ("150/200 m".to_string(), Role::Warn.rgb()));
+        assert_eq!(cell(&h, 150.0 * metre), Some(("150/200 m".to_string(), Role::Warn.rgb())));
         h.fold(&organic("Sample"));
         h.sampled_at(at(250.0 * metre));
-        assert_eq!(cell(&h, 120.0 * metre), ("120/200 m".to_string(), Role::Warn.rgb()));
-        assert_eq!(cell(&h, -210.0 * metre), ("210/200 m".to_string(), Role::Confirmed.rgb()));
+        assert_eq!(cell(&h, 120.0 * metre), Some(("120/200 m".to_string(), Role::Warn.rgb())));
+        assert_eq!(cell(&h, -210.0 * metre), Some(("210/200 m".to_string(), Role::Confirmed.rgb())));
         h.fold(&organic("Sample"));
         h.sampled_at(at(500.0 * metre));
-        assert_eq!(cell(&h, 0.0).0, "");
+        assert_eq!(cell(&h, 0.0), None);
     }
 
     #[test]
@@ -940,11 +951,27 @@ mod tests {
     }
 
     #[test]
+    fn the_survey_counts_scanned_stars_and_planets_by_family_until_every_body_is_scanned() {
+        let mut h = Here::default();
+        h.fold(&ev(r#"{"event":"FSDJump","StarSystem":"X","SystemAddress":7}"#));
+        h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":4}"#));
+        h.seed(&[KnownBody { id: 9, name: "X 9".into(), cls: Some("Icy body".into()), ..KnownBody::default() }]);
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X","BodyID":0,"SystemAddress":7,"StarType":"K","DistanceFromArrivalLS":0.0}"#));
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 1","BodyID":1,"SystemAddress":7,"PlanetClass":"Sudarsky class I gas giant"}"#));
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":2,"SystemAddress":7,"PlanetClass":"High metal content body"}"#));
+        assert_eq!(h.survey(), vec![(None, 1), (Some(Family::Gas), 1), (Some(Family::Rock), 1)]);
+        assert!(!h.all_scanned());
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 3","BodyID":3,"SystemAddress":7,"PlanetClass":"Rocky ice body"}"#));
+        assert_eq!(h.survey().last(), Some(&(Some(Family::Ice), 1)));
+        assert!(h.all_scanned());
+    }
+
+    #[test]
     fn the_honk_counts_bodies_in_this_system_only() {
         let mut h = Here::default();
         h.fold(&ev(r#"{"event":"FSDJump","StarSystem":"X","SystemAddress":7}"#));
-        assert!(h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":12}"#)));
-        assert_eq!(h.body_count, Some(12));
+        assert!(h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":12,"NonBodyCount":5}"#)));
+        assert_eq!((h.body_count, h.signal_sources), (Some(12), Some(5)));
         h.fold(&ev(r#"{"event":"FSSBodySignals","BodyID":3,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Biological;","Count":2},{"Type":"$SAA_SignalType_Geological;","Count":3}]}"#));
         h.fold(&ev(r#"{"event":"FSSBodySignals","BodyID":4,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Geological;","Count":1}]}"#));
         assert_eq!(h.signals(), (1, 2, 4));
@@ -1040,6 +1067,7 @@ mod tests {
                 SystemBodyRow { chance: Some(0.6), kind: "Icy".into(), genera: vec![g("Bacterium", Some(0.53), Some(1_000_000.0))], ..target("2") },
                 SystemBodyRow { geo: 4, geo_new: Some(true), kind: "HMC".into(), pois: 2, ..target("4") },
                 SystemBodyRow { bio: 2, kind: "Water world".into(), cr: Some(3_000_000.0), ..target("6") },
+                SystemBodyRow { kind: "Earth-like".into(), dss: Some(4_433_370.0), ..target("7") },
             ],
             pois: vec![("Guardian Codex".into(), "guardian, on a surface".into(), "4".into())],
         };
@@ -1052,7 +1080,8 @@ mod tests {
         assert_eq!((l[1].family, l[1].genera.clone(), l[1].value.as_str()), (Family::Ice, vec![("Bacterium".to_string(), "53%".to_string(), false)], ""));
         assert_eq!((l[2].family, l[2].geo.clone(), l[2].pois.as_deref()), (Family::Rock, Some(("4".into(), Role::Confirmed.rgb())), Some("2")));
         assert_eq!(l[0].pois, None);
-        assert_eq!((l[3].family, l[3].bio.as_deref()), (Family::Water, Some("2")));
+        assert_eq!((l[3].family, l[3].bio.as_deref(), l[3].dss.as_deref()), (Family::Water, Some("2"), None));
+        assert_eq!((l[4].family, l[4].dss.as_deref(), l[4].value.as_str()), (Family::EarthLike, Some("4.4M"), ""));
         assert_eq!(system_sheets(&map)[0].rows[0], (vec!["Guardian Codex".to_string(), "guardian, on a surface".to_string(), "4".to_string()], Role::Poi));
         assert_eq!(body_list(Some("X"), &SystemMap::default()), None);
         assert!(system_sheets(&SystemMap::default()).is_empty());
@@ -1066,8 +1095,6 @@ mod tests {
             candidates: 5,
             unmapped,
             worked,
-            best_body: None,
-            best_species: None,
             reported: Some(2019),
         }
     }
@@ -1080,10 +1107,9 @@ mod tests {
         assert_eq!(s.rows[1].0[1], "5");
         assert_eq!(s.rows[1].1, Role::Dim);
         assert!(nearby_sheet(&[], 250.0).is_none());
-        let (line, role) = target_line(&system(0, 2));
+        let (line, role) = target_value(&system(0, 2));
         assert_eq!(role, Role::Fg);
-        assert!(line.starts_with("Biology 45.0M in 2/5 bodies"), "{line}");
-        assert!(line.ends_with("last seen 2019"), "{line}");
-        assert_eq!(target_line(&system(1, 0)).1, Role::Dim);
+        assert_eq!(line, "45.0M");
+        assert_eq!(target_value(&system(1, 0)).1, Role::Dim);
     }
 }

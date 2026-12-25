@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use crate::database::{
     self, AliasOutcome, CarrierView, CodexView, Database, ExoSystemRow, MapGrid, MiniDensity, OutcomeRow, RegionExpected, RouteEnd, SectorView,
-    Settled, Stats, SystemMap, TradeRow,
+    Settled, Stats, SystemLocal, SystemMap, TradeRow,
 };
-use crate::journal::Hop;
+use crate::journal::{Hop, Waypoint};
 use crate::neutron_route::ChainHop;
 use crate::row::Row;
 use crate::timing::Phases;
@@ -33,16 +33,17 @@ pub enum Ask {
     TopTargets { sector: String, limit: i64, pos: Option<[f64; 3]> },
     UnfoundTargets { sector: String, limit: i64, pos: Option<[f64; 3]> },
     RegionTotals { sector: String, pos: Option<[f64; 3]> },
-    RegionExpected { catalogued: bool },
-    SectorExpected { region_id: i64, catalogued: bool, column: &'static str, limit: i64 },
-    RegionSectors { region_id: i64, catalogued: bool },
-    SectorBest { sector: String, catalogued: bool, column: &'static str },
+    RegionExpected,
+    SectorExpected { region_id: i64, column: &'static str, limit: i64 },
+    RegionSectors { region_id: i64 },
+    SectorBest { sector: String, column: &'static str },
     CarrierView {
         system: String,
         system_id: Option<i64>,
         pos: Option<[f64; 3]>,
         target: Option<String>,
         target_pos: Option<[f64; 3]>,
+        burned: Vec<(Waypoint, Waypoint)>,
     },
     CarrierDestination,
     SetCarrierDestination { callsign: String, destination: String },
@@ -55,9 +56,9 @@ pub enum Ask {
     Stats,
     Codex { region_id: Option<i64>, sector: Option<String>, pos: Option<[f64; 3]>, journal_dir: PathBuf },
     SectorNames,
-    SectorView { sector: String, column: &'static str, catalogued: bool, limit: i64 },
+    SectorView { sector: String, column: &'static str, limit: i64 },
     TradeTargets { pos: [f64; 3] },
-    ExobioTarget { system: String, id64: Option<i64> },
+    SystemLocal { stops: Vec<(String, Option<i64>)> },
     ExobioNearby { pos: [f64; 3], limit: i64 },
     SystemMap {
         bodies: String,
@@ -67,6 +68,7 @@ pub enum Ask {
         sector: Option<String>,
         pos: Option<[f64; 3]>,
         journal_dir: PathBuf,
+        dss_min: i64,
     },
     OutcomeVisit { system: String, ts: Option<String> },
     OutcomeScan { system: String, body: String, star_type: String },
@@ -124,7 +126,7 @@ impl Ask {
             Ask::SectorNames => "sector_names",
             Ask::SectorView { .. } => "sector_view",
             Ask::TradeTargets { .. } => "trade_targets",
-            Ask::ExobioTarget { .. } => "exobio_target",
+            Ask::SystemLocal { .. } => "system_local",
             Ask::ExobioNearby { .. } => "exobio_nearby",
             Ask::SystemMap { .. } => "system_map",
             Ask::OutcomeVisit { .. } => "outcome_visit",
@@ -150,7 +152,7 @@ impl Ask {
 pub enum Answer {
     Rows(Vec<Row>),
     MaybeRows(Option<Vec<Row>>),
-    Summary([i64; 4]),
+    Summary([i64; 3]),
     Arrival(Option<String>),
     Names(Vec<String>),
     Count(i64),
@@ -170,7 +172,7 @@ pub enum Answer {
     Density(Option<Box<MiniDensity>>),
     Sector(Option<Box<SectorView>>),
     Trade(Vec<TradeRow>),
-    ExoSystem(Option<ExoSystemRow>),
+    Local(Vec<(String, SystemLocal)>),
     ExoSystems(Vec<ExoSystemRow>),
     SystemMap(Box<SystemMap>),
     Outcomes(Vec<OutcomeRow>),
@@ -302,17 +304,17 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
         Ask::TopTargets { sector, limit, pos } => Answer::Rows(db.top_targets(sector, *limit, *pos)?),
         Ask::UnfoundTargets { sector, limit, pos } => Answer::Rows(db.unfound_targets(sector, *limit, *pos)?),
         Ask::RegionTotals { sector, pos } => Answer::MaybeRows(db.region_totals(sector, *pos)?),
-        Ask::RegionExpected { catalogued } => Answer::Regions(db.region_expected(*catalogued)?),
-        Ask::SectorExpected { region_id, catalogued, column, limit } => {
-            Answer::Regions(db.sector_expected(*region_id, *catalogued, column, *limit)?)
+        Ask::RegionExpected => Answer::Regions(db.region_expected()?),
+        Ask::SectorExpected { region_id, column, limit } => {
+            Answer::Regions(db.sector_expected(*region_id, column, *limit)?)
         }
-        Ask::RegionSectors { region_id, catalogued } => {
-            let (rows, galaxy) = db.region_sectors(*region_id, *catalogued)?;
+        Ask::RegionSectors { region_id } => {
+            let (rows, galaxy) = db.region_sectors(*region_id)?;
             Answer::RegionSectors(rows, galaxy)
         }
-        Ask::SectorBest { sector, catalogued, column } => Answer::Pick(db.sector_best(sector, column, *catalogued)?),
-        Ask::CarrierView { system, system_id, pos, target, target_pos } => {
-            Answer::Carrier(Box::new(db.carrier_view(system, *system_id, *pos, target.as_deref(), *target_pos)?))
+        Ask::SectorBest { sector, column } => Answer::Pick(db.sector_best(sector, column)?),
+        Ask::CarrierView { system, system_id, pos, target, target_pos, burned } => {
+            Answer::Carrier(Box::new(db.carrier_view(system, *system_id, *pos, target.as_deref(), *target_pos, burned)?))
         }
         Ask::CarrierDestination => Answer::Text(db.carrier_destination()?),
         Ask::SetCarrierDestination { callsign, destination } => {
@@ -336,15 +338,15 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
             Answer::Codex(Box::new(db.codex_view(*region_id, sector.as_deref(), *pos, &logged)?))
         }
         Ask::SectorNames => Answer::Names(db.sector_names()?),
-        Ask::SectorView { sector, column, catalogued, limit } => {
-            Answer::Sector(db.sector_view(sector, column, *catalogued, *limit)?.map(Box::new))
+        Ask::SectorView { sector, column, limit } => {
+            Answer::Sector(db.sector_view(sector, column, *limit)?.map(Box::new))
         }
         Ask::TradeTargets { pos } => Answer::Trade(db.trade_targets(*pos)?),
-        Ask::ExobioTarget { system, id64 } => Answer::ExoSystem(db.exobio_target(system, *id64)?),
+        Ask::SystemLocal { stops } => Answer::Local(stops.iter().map(|(system, id64)| Ok((system.clone(), db.system_local(system, *id64)?))).collect::<database::DbResult<_>>()?),
         Ask::ExobioNearby { pos, limit } => Answer::ExoSystems(db.exobio_nearby(*pos, *limit)?),
-        Ask::SystemMap { bodies, star, id64, system, sector, pos, journal_dir } => {
+        Ask::SystemMap { bodies, star, id64, system, sector, pos, journal_dir, dss_min } => {
             let codex = crate::journal::read_codex(journal_dir);
-            let map = db.system_map(bodies, star.as_deref(), *id64, system.as_deref(), sector.as_deref(), *pos, &codex)?;
+            let map = db.system_map(bodies, star.as_deref(), *id64, system.as_deref(), sector.as_deref(), *pos, &codex, *dss_min)?;
             Answer::SystemMap(Box::new(map))
         }
         Ask::OutcomeVisit { system, ts } => Answer::Count(db.outcome_visit(system, ts.as_deref())? as i64),

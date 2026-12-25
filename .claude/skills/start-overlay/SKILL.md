@@ -46,7 +46,7 @@ Read what follows the newest header:
 sed -n "$(grep -n '^=== ' log/explorers-companion.log | tail -1 | cut -d: -f1),\$p" log/explorers-companion.log
 ```
 
-- A healthy start prints `state:`, `hud: <height> px high, scale <s>`, the `hotkeys:` bindings, a `ship: jump ... ly` line, then the first `[db]` reads.
+- A healthy start prints `state:`, `hud: <height> px high, scale <s>`, the `hotkeys:` bindings, a `ship: jump ... Ly` line, then the first `[db]` reads.
   Report the ship line to the user.
 - An error dialog, a `PANIC` line, or the background task exiting on its own means it did not start: show the error rather than retrying.
 - A `SLOW db` line at startup is normal; `hand-named -- no procedural sector` means the commander is in a crafted system.

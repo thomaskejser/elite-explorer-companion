@@ -4,9 +4,9 @@ use std::time::{Duration, Instant, SystemTime};
 use serde_json::Value;
 
 use crate::args::Args;
-use crate::database::{self, AliasOutcome, CarrierHop, CarrierStop, CarrierView, ExoSystemRow, MiniDensity, SystemMap};
+use crate::database::{self, AliasOutcome, CarrierHop, CarrierStop, CarrierView, ExoSystemRow, MiniDensity, SystemLocal, SystemMap};
 use crate::dbworker::{Answer, Ask, DbWorker, Only, Results};
-use crate::exobio::{self, BodyList, Here, Sheet, Surface};
+use crate::exobio::{self, BodyList, Here, Sheet, Surface, SurfaceLine};
 use crate::bands::{self, Family, Mark};
 use crate::fss::{self, Fss, Resolved, ScreenBar, Shot};
 use crate::galaxy::{self, Galaxy, Giants};
@@ -80,16 +80,16 @@ const TOUR: usize = 5;
 const CYCLE: [usize; 6] = [NEAR, SECT, TOUR, PLAN_NEAR, POIS, CARR];
 const TABLE_NAMES: [&str; CYCLE.len()] = [NEAREST_TITLE, SECTOR_TITLE, POI_TITLE, CARRIER_TITLE, NEAREST_TITLE, TOUR_TITLE];
 
-const SETTLED_BY_CLASS: [i64; 3] = [ROW_PREDICTED, ROW_CATALOG, ROW_SECTOR];
-const RETIRED_BY_WRONG: [i64; 4] = [ROW_PREDICTED, ROW_CATALOG, ROW_SECTOR, ROW_UNFOUND];
+const SETTLED_BY_CLASS: [i64; 2] = [ROW_PREDICTED, ROW_SECTOR];
+const RETIRED_BY_WRONG: [i64; 3] = [ROW_PREDICTED, ROW_SECTOR, ROW_UNFOUND];
 const CARRIER_READY: Role = Role::Confirmed;
 const CARRIER_JUMPING: Role = Role::Hot;
 const CARRIER_COOLING: Role = Role::Neutron;
-const ALIAS_SOURCE: [i64; 4] = [ROW_PREDICTED, ROW_CATALOG, ROW_SECTOR, ROW_UNFOUND];
+const ALIAS_SOURCE: [i64; 3] = [ROW_PREDICTED, ROW_SECTOR, ROW_UNFOUND];
 
 fn wrong_source(grp: i64) -> Option<&'static str> {
     match grp {
-        ROW_PREDICTED | ROW_CATALOG | ROW_SECTOR => Some("predicted"),
+        ROW_PREDICTED | ROW_SECTOR => Some("predicted"),
         ROW_UNFOUND => Some("unfound"),
         _ => None,
     }
@@ -167,6 +167,7 @@ macro_rules! scene {
             tour: &$s.tables[TOUR],
             tour_line: $s.tour_line.as_deref(),
             clock: &$s.clock_text,
+            range: $s.range_text.as_ref().filter(|_| $s.range_shown()),
             pace: &$s.pace,
             carrier: &$s.carrier_state,
             carrier_role: $s.carrier_role,
@@ -176,7 +177,7 @@ macro_rules! scene {
             plan_sheets: &$s.exo_plan,
             system_sheets: &$s.system_sheets,
             coord_sheets: &$s.coord_sheets,
-            surface_sheets: &$s.surface_sheets,
+            surface: $s.surface_line.as_ref(),
             system_list: $s.system_list.as_ref(),
             popup: $s.route_popup.as_ref().map(|(p, _)| p),
             giants: $s.giants.as_ref(),
@@ -201,6 +202,7 @@ pub struct App {
     timing: Phases,
     worker: DbWorker,
     market: Market,
+    publisher: crate::publish::Publisher,
     market_asked: Option<[f64; 3]>,
     carriers: Carriers,
     fss: Fss,
@@ -228,18 +230,21 @@ pub struct App {
     pub giants_pane: Overlay,
     pub surface_pane: Overlay,
     pub clock_pane: Overlay,
+    pub range_pane: Overlay,
+    pub nearest_pane: Overlay,
+    pub status_pane: Overlay,
     route_popup: Option<(RoutePopup, Instant)>,
     route_planning: bool,
     here: Here,
-    exo_target: Option<ExoSystemRow>,
-    exo_target_for: Option<String>,
+    system_local: HashMap<String, SystemLocal>,
+    local_asked: Vec<(String, Option<i64>)>,
     exo_near: Vec<ExoSystemRow>,
     exo_plan: Vec<Sheet>,
     system_map: SystemMap,
     system_sheets: Vec<Sheet>,
     system_list: Option<BodyList>,
     coord_sheets: Vec<Sheet>,
-    surface_sheets: Vec<Sheet>,
+    surface_line: Option<SurfaceLine>,
     colony: HashMap<String, f64>,
     geology: Vec<(String, String)>,
     game_h: i32,
@@ -251,6 +256,7 @@ pub struct App {
     next_jump_id64: Option<i64>,
     tables: [TargetTable; CYCLE.len()],
     clock_text: String,
+    range_text: Option<(String, String)>,
     pace: (String, String),
     system: Option<String>,
     sector: Option<String>,
@@ -276,7 +282,6 @@ pub struct App {
     unsolvable: HashMap<String, (String, i64)>,
     follow: Option<Follow>,
     carrier_rows: Option<Vec<Row>>,
-    last_pick: Option<String>,
     carrier_target: Option<String>,
     carrier_target_pos: Option<[f64; 3]>,
     carrier: Option<journal::Carrier>,
@@ -315,8 +320,8 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(args: Args, worker: DbWorker, fss: Fss, game_h: i32, panes: [Overlay; 11]) -> App {
-        let [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane, clock_pane] = panes;
+    pub fn new(args: Args, worker: DbWorker, fss: Fss, game_h: i32, panes: [Overlay; 14]) -> App {
+        let [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
         let tables = [
             TargetTable::new(
                 theme::nearest_columns(),
@@ -351,6 +356,7 @@ impl App {
         let app = App {
             timing: Phases::new(args.slow_ms, ""),
             reader: JournalReader::new(args.journal_dir.clone()),
+            publisher: crate::publish::Publisher::start(args.journal_dir.clone()),
             lights: Lights::new(prefs::get().lights),
             args,
             worker,
@@ -378,21 +384,24 @@ impl App {
             giants_pane,
             surface_pane,
             clock_pane,
+            range_pane,
+            nearest_pane,
+            status_pane,
             route_popup: None,
             route_planning: false,
             galaxy: Galaxy::start(crate::paths::screenshot_dir().join("galaxy")),
             galaxy_hidden: false,
             giants: None,
             here: Here::default(),
-            exo_target: None,
-            exo_target_for: None,
+            system_local: HashMap::new(),
+            local_asked: Vec::new(),
             exo_near: Vec::new(),
             exo_plan: Vec::new(),
             system_map: SystemMap::default(),
             system_sheets: Vec::new(),
             system_list: None,
             coord_sheets: Vec::new(),
-            surface_sheets: Vec::new(),
+            surface_line: None,
             colony: HashMap::new(),
             geology: Vec::new(),
             game_h,
@@ -404,6 +413,7 @@ impl App {
             next_jump_id64: None,
             tables,
             clock_text: String::new(),
+            range_text: None,
             pace: (String::new(), String::new()),
             system: None,
             sector: None,
@@ -428,7 +438,6 @@ impl App {
             unsolvable: HashMap::new(),
             follow: None,
             carrier_rows: None,
-            last_pick: None,
             carrier_target: None,
             carrier_target_pos: None,
             painted_pos: None,
@@ -476,11 +485,11 @@ impl App {
         scene!(self)
     }
 
-    fn panes(&self) -> [&Overlay; 11] {
-        [&self.ui, &self.top, &self.map, &self.plan, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.giants_pane, &self.surface_pane, &self.clock_pane]
+    fn panes(&self) -> [&Overlay; 14] {
+        [&self.ui, &self.top, &self.map, &self.plan, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.giants_pane, &self.surface_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
     }
 
-    fn panes_mut(&mut self) -> [&mut Overlay; 11] {
+    fn panes_mut(&mut self) -> [&mut Overlay; 14] {
         [
             &mut self.ui,
             &mut self.top,
@@ -493,6 +502,9 @@ impl App {
             &mut self.giants_pane,
             &mut self.surface_pane,
             &mut self.clock_pane,
+            &mut self.range_pane,
+            &mut self.nearest_pane,
+            &mut self.status_pane,
         ]
     }
 
@@ -502,7 +514,7 @@ impl App {
 
     pub fn pane_mut(&mut self, hwnd: windows::Win32::Foundation::HWND) -> &mut Overlay {
         let at = self.panes().iter().position(|p| p.hwnd == hwnd).unwrap_or(0);
-        self.panes_mut().into_iter().nth(at).expect("eleven panes")
+        self.panes_mut().into_iter().nth(at).expect("fourteen panes")
     }
 
     pub fn dropped(&mut self, hwnd: windows::Win32::Foundation::HWND) {
@@ -521,6 +533,9 @@ impl App {
         self.coords_pane.refresh(&scene);
         self.surface_pane.refresh(&scene);
         self.clock_pane.refresh(&scene);
+        self.range_pane.refresh(&scene);
+        self.nearest_pane.refresh(&scene);
+        self.status_pane.refresh(&scene);
         if scene.popup.is_some() {
             self.popup.refresh(&scene);
         }
@@ -575,6 +590,9 @@ impl App {
         }
         self.restyle();
         self.ask(vec![Ask::SetSettings { pairs: chosen.settings() }], Then::Saved, true, None);
+        if chosen.dss_min != was.dss_min {
+            self.ask_system_map();
+        }
     }
 
     pub fn step_flash(&mut self) {
@@ -709,7 +727,6 @@ impl App {
                 match r.remove("sector_best") {
                     Some(Answer::Pick(Some((system, p)))) => {
                         let chance = p.map_or(String::new(), |p| format!(" ({:.1}%)", 100.0 * p));
-                        self.last_pick = Some(system.clone());
                         if crate::win::clipboard::copy(&system) {
                             say!("{sector}: {system} has the best chance of {kind}{chance} -- copied to the clipboard");
                         }
@@ -720,8 +737,19 @@ impl App {
             Then::CarrierView { mut carrier } => {
                 let view = match r.remove("carrier_view") {
                     Some(Answer::Carrier(view)) => *view,
-                    _ => CarrierView { pos: carrier.pos, within_ly: None, hop: None, path: Vec::new(), target_within_ly: None },
+                    _ => CarrierView {
+                        pos: carrier.pos,
+                        within_ly: None,
+                        hop: None,
+                        path: Vec::new(),
+                        target_within_ly: None,
+                        burned_ly: carrier.burned.iter().filter_map(|(a, b)| Some(dist(&a.pos?, &b.pos?))).collect(),
+                    },
                 };
+                if let Some(read) = carrier.fuel_read {
+                    carrier.burned_t = journal::route_tritium(view.burned_ly.iter().copied(), carrier.used_t.unwrap_or(0), read);
+                    carrier.fuel = Some(read - carrier.burned_t);
+                }
                 carrier.pos = view.pos;
                 self.carrier_within_ly = view.within_ly;
                 self.carrier_target_within_ly = view.target_within_ly;
@@ -925,7 +953,7 @@ impl App {
             _ => {
                 self.note(
                     &format!(
-                        "no neutron chain to {dest} at {} ly boosted -- not retried until the ship or the \
+                        "no neutron chain to {dest} at {} Ly boosted -- not retried until the ship or the \
                          destination changes",
                         light_years(rng)
                     ),
@@ -938,7 +966,7 @@ impl App {
         self.unsolvable.remove(&label);
         let jumps = hops.len() - 1;
         self.chains.insert(label.clone(), Chain { hops, range: rng, dest: dest.clone() });
-        self.note(&format!("{label}: {jumps} jump(s) to {dest} at {} ly boosted", light_years(rng)));
+        self.note(&format!("{label}: {jumps} jump(s) to {dest} at {} Ly boosted", light_years(rng)));
         self.refresh(false);
     }
 
@@ -1041,7 +1069,7 @@ impl App {
             return if confirmed.is_empty() { "none".into() } else { "distance unknown".into() };
         };
         format!(
-            "{} ly ({})",
+            "{} Ly ({})",
             light_years(row.dist_ly.unwrap_or(0.0)),
             row.type_label.clone().unwrap_or_default()
         )
@@ -1049,6 +1077,15 @@ impl App {
 
     pub fn note(&mut self, text: &str) {
         say!("{text}");
+    }
+
+    fn update_range(&mut self, status: &Value) {
+        let range = self.loadout.as_ref().and_then(|l| ship::current_range(l, status).map(|r| (r, r * ship::neutron_boost(Some(l)))));
+        let text = range.map(|(jump, boosted)| (format!("{jump:.1} Ly"), format!("{} Ly", light_years(boosted))));
+        if text != self.range_text {
+            self.range_text = text;
+            self.redraw();
+        }
     }
 
     fn update_clock(&mut self) {
@@ -1160,6 +1197,22 @@ impl App {
         }
     }
 
+    fn publish(&self, events: &[Value]) {
+        let chosen = prefs::get();
+        for e in events {
+            if chosen.publish_edsm && journal::SALE_EVENTS.contains(&journal::event_name(e)) {
+                let systems = crate::publish::sold_systems(e);
+                if !systems.is_empty() {
+                    say!("EDSM: {} system(s) sold at Universal Cartographics, checking which you discovered", systems.len());
+                    self.publisher.sold(systems);
+                }
+            }
+            if chosen.publish_neutrons && crate::publish::is_neutron_scan(e) {
+                self.publisher.neutron(e.clone());
+            }
+        }
+    }
+
     fn refresh_carrier(&mut self) {
         let carrier = journal::read_carrier(&self.args.journal_dir, now_secs());
         let Some(system) = carrier.system.clone() else {
@@ -1175,6 +1228,7 @@ impl App {
                 pos: carrier.pos,
                 target: self.carrier_target.clone(),
                 target_pos: self.carrier_target_pos,
+                burned: carrier.burned.clone(),
             }],
             Then::CarrierView { carrier },
             false,
@@ -1215,7 +1269,7 @@ impl App {
             Some(c) => self.carrier_sections(c, self.carrier_target.as_deref(), self.carrier_hop.clone()),
             None => Vec::new(),
         };
-        main_window::show_carrier(sections);
+        main_window::show_carrier(sections, self.carrier.as_ref().and_then(|c| c.used_t.zip(c.fuel)));
     }
 
     fn carrier_sections(&self, c: &journal::Carrier, target: Option<&str>, hop: Option<CarrierHop>) -> Vec<Section> {
@@ -1232,24 +1286,31 @@ impl App {
             (None, _) => fields.push(Field::text("Position", "unknown: no coordinates for this system")),
             (Some(_), Some(within)) => fields.push(Field::text(
                 "Position",
-                format!("estimated from its address, within {} ly: nobody has reported this system", light_years(within)),
+                format!("estimated from its address, within {} Ly: nobody has reported this system", light_years(within)),
             )),
             _ => {}
         }
         if let Some(d) = c.pos.zip(self.pos).map(|(a, b)| crate::route::dist(&a, &b)) {
-            fields.push(Field::text("From ship", format!("{} ly", light_years(d))));
+            fields.push(Field::text("From ship", format!("{} Ly", light_years(d))));
         }
         fields.push(Field::text("Status", journal::carrier_phase(c, now_secs())));
         fields.push(Field::text(
             "Tritium",
-            match (c.fuel, &c.stats_at) {
-                (Some(f), Some(at)) => format!("{f} t in the tank, read {}", at.replace('T', " ").trim_end_matches('Z')),
+            match (c.fuel, c.fuel_read, &c.fuel_read_at) {
+                (Some(f), Some(read), Some(at)) if c.burned_t > 0 => format!(
+                    "about {f} t in the tank: {read} t read {}, less about {} t for {} jump{} since",
+                    at.replace('T', " ").trim_end_matches('Z'),
+                    c.burned_t,
+                    c.burned.len(),
+                    if c.burned.len() == 1 { "" } else { "s" },
+                ),
+                (Some(f), _, Some(at)) => format!("{f} t in the tank, read {}", at.replace('T', " ").trim_end_matches('Z')),
                 _ => "unknown: open carrier management to log it".to_string(),
             },
         ));
         let mut sections = vec![section("Carrier", fields)];
         let Some(target) = target else {
-            sections.push(section("Destination", vec![Field::text("Status", "click a sector on the Map tab, then press Carrier Route")]));
+            sections.push(section("Destination", vec![Field::text("Status", "paste a system above and press Plot carrier route, or pick a Tritium station below")]));
             return sections;
         };
         let Some(hop) = hop else {
@@ -1261,17 +1322,17 @@ impl App {
         if let Some(within) = self.carrier_target_within_ly {
             destination.push(Field::text(
                 "Position",
-                format!("estimated from its name, within {} ly: neither the local data nor EDSM has it", light_years(within)),
+                format!("estimated from its name, within {} Ly: neither the local data nor EDSM has it", light_years(within)),
             ));
         }
         if let Some(d) = c.pos.map(|p| crate::route::dist(&p, &hop.target_pos)) {
-            destination.push(Field::text("Distance", format!("{} ly", light_years(d))));
+            destination.push(Field::text("Distance", format!("{} Ly", light_years(d))));
         }
         let Some((CarrierStop { system: next, jump_ly: jump, .. }, left)) = hop.next else {
             sections.push(section("Destination", destination));
             sections.push(section(
                 "Next jump",
-                vec![Field::text("Status", format!("no known system within {} ly gets closer", light_years(database::CARRIER_RANGE_LY)))],
+                vec![Field::text("Status", format!("no known system within {} Ly gets closer", light_years(database::CARRIER_RANGE_LY)))],
             ));
             return sections;
         };
@@ -1281,7 +1342,7 @@ impl App {
         destination.push(Field::text(
             "Jumps",
             format!(
-                "{}{}  \u{00B7}  {} ly",
+                "{}{}  \u{00B7}  {} Ly",
                 if arrives { "" } else { "at least " },
                 stops.len(),
                 light_years(route_ly)
@@ -1298,12 +1359,12 @@ impl App {
         ));
         sections.push(section("Destination", destination));
         let fuel = c.used_t.zip(c.fuel).map(|(u, f)| journal::carrier_tritium(jump, u, f));
-        let then = if left < database::CARRIER_ARRIVED_LY { "arrives at the destination".to_string() } else { format!("{} ly left to the destination", light_years(left)) };
+        let then = if left < database::CARRIER_ARRIVED_LY { "arrives at the destination".to_string() } else { format!("{} Ly left to the destination", light_years(left)) };
         sections.push(section(
             "Next jump",
             vec![
                 Field::system("System", next),
-                Field::text("Jump", format!("{} ly", light_years(jump))),
+                Field::text("Jump", format!("{} Ly", light_years(jump))),
                 Field::text("Tritium", fuel.map_or("unknown: open carrier management to log it".to_string(), |t| format!("about {t} t"))),
                 Field::text("Then", then),
             ],
@@ -1390,7 +1451,7 @@ impl App {
         let region = take_rows(&mut r, "region_totals").unwrap_or_default();
         let summary = match r.remove("sector_summary") {
             Some(Answer::Summary(s)) => s,
-            _ => [0; 4],
+            _ => [0; 3],
         };
         let _p = self.timing.phase("paint");
         self.tables[POIS].show(pois.clone());
@@ -1407,7 +1468,7 @@ impl App {
         targets: Vec<Row>,
         unfound: Vec<Row>,
         region: Vec<Row>,
-        summary: [i64; 4],
+        summary: [i64; 3],
     ) {
         {
             let _p = self.timing.phase("p_nearest");
@@ -1450,7 +1511,7 @@ impl App {
             let _p = self.timing.phase("p_cursor");
             self.place_cursor(false);
         }
-        let [total, visited, settled, catalogued] = summary;
+        let [total, visited, settled] = summary;
         let sector = self.sector.clone().unwrap_or_default();
         if self.crafted {
             let system = self.system.clone().unwrap_or_default();
@@ -1463,12 +1524,7 @@ impl App {
             );
         } else if targets.is_empty() {
             let mut why = if total == 0 {
-                let extra = if catalogued != 0 {
-                    format!(" ({} plot only, excluded)", thousands_i(catalogued))
-                } else {
-                    String::new()
-                };
-                format!("no boxel-predicted systems in {sector}{extra}")
+                format!("no predicted systems in {sector}")
             } else {
                 let parts: Vec<String> = [
                     (visited != 0).then(|| format!("{} visited", thousands_i(visited))),
@@ -1498,12 +1554,11 @@ impl App {
                 targets.iter().map(|t| (t.p[0].map(f64::to_bits), t.p[1].map(f64::to_bits))).collect();
             self.note(
                 &format!(
-                    "{sector}: {} boxel-predicted, {} visited, {} already classed, {} plot only  |  {} distinct \
+                    "{sector}: {} predicted, {} visited, {} already classed  |  {} distinct \
                      BH/WR rate(s) in the top {}  |  nearest confirmed: {}",
                     thousands_i(total),
                     thousands_i(visited),
                     thousands_i(settled),
-                    thousands_i(catalogued),
                     spread.len(),
                     targets.len(),
                     Self::nearest_confirmed(&confirmed)
@@ -2051,7 +2106,7 @@ impl App {
         if direct > route::MAX_ROUTE_LY {
             self.note(
                 &format!(
-                    "{dest} is {} ly away -- neutron routing is capped at {} ly",
+                    "{dest} is {} Ly away -- neutron routing is capped at {} Ly",
                     light_years(direct),
                     light_years(route::MAX_ROUTE_LY)
                 ),
@@ -2097,7 +2152,7 @@ impl App {
             self.end_planning(Some(format!("No neutron route to {dest}")));
             self.note(
                 &format!(
-                    "no neutron route to {dest} ({} ly) at {} ly ({} ly boosted) -- nothing \
+                    "no neutron route to {dest} ({} Ly) at {} Ly ({} Ly boosted) -- nothing \
                      reachable in the corridor",
                     light_years(direct),
                     light_years(jump),
@@ -2223,14 +2278,14 @@ impl App {
         let Some(rows) = take_rows(&mut r, "tour_targets") else { return };
         let radius = light_years(tour::RADIUS_LY);
         if rows.is_empty() {
-            self.note(&format!("no ticked destination within {radius} ly -- no tour"));
+            self.note(&format!("no ticked destination within {radius} Ly -- no tour"));
             return;
         }
         let capped = if rows.len() >= tour::MAX_STOPS { format!(" (the nearest {})", tour::MAX_STOPS) } else { String::new() };
         let here = self.system.clone();
         let stops: Vec<Row> = rows.into_iter().filter(|r| r.system != here).map(Self::letter_labelled).collect();
         if stops.is_empty() {
-            self.note(&format!("no ticked destination within {radius} ly but this system -- no tour"));
+            self.note(&format!("no ticked destination within {radius} Ly but this system -- no tour"));
             return;
         }
         let from = self.pos.unwrap_or(from);
@@ -2242,7 +2297,7 @@ impl App {
         let n = stops.len();
         self.tour = Some(stops);
         self.show_tour();
-        self.copy_tour_stop(&format!("tour of {n} stop(s) within {radius} ly{capped}, {} ly", light_years(total)));
+        self.copy_tour_stop(&format!("tour of {n} stop(s) within {radius} Ly{capped}, {} Ly", light_years(total)));
     }
 
     fn tour_order(stops: Vec<Row>, from: [f64; 3]) -> Vec<Row> {
@@ -2345,29 +2400,36 @@ impl App {
 
     fn update_surface(&mut self) {
         let at = self.surface_at();
-        let sheets: Vec<Sheet> = match self.surface_body() {
-            Some(b) => [exobio::surface_sheet(&self.here, b, &self.system_map, at, &self.colony), exobio::geology_sheet(&self.here, b, &self.geology, at)].into_iter().flatten().collect(),
-            None => Vec::new(),
-        };
-        if sheets != self.surface_sheets {
-            self.surface_sheets = sheets;
+        let line = self.surface_body().and_then(|b| exobio::surface_line(&self.here, b, &self.system_map, &self.geology, at, &self.colony));
+        if line != self.surface_line {
+            self.surface_line = line;
             self.redraw();
         }
     }
 
     fn check_focus(&mut self) {
         self.update_surface();
-        let shown = prefs::get().always_visible || focus::is_foreground();
         let gui = self.gui();
+        if gui != 0 {
+            hotkeys::leave_camera();
+        }
+        let focused = prefs::get().always_visible || focus::is_foreground();
+        let shown = focused && !hotkeys::in_camera();
         self.set_planning(GUI_SHOWS_PLANNING.contains(&gui));
         self.ui.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
-        self.top.set_visible(shown && !GUI_HIDES_TOP.contains(&gui));
+        let cockpit = shown && !GUI_HIDES_TOP.contains(&gui);
+        self.top.set_visible(cockpit && self.jump.is_some() && self.surface_body().is_none());
+        self.nearest_pane.set_visible(cockpit && self.tables[NEAR].visible);
+        self.status_pane.set_visible(cockpit && self.surface_body().is_none() && self.jump.as_ref().is_some_and(|p| p.here.is_some()));
         self.map.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         self.plan.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         self.system_pane.set_visible(shown && gui == GUI_SYSTEM_MAP && (self.system_list.is_some() || !self.system_sheets.is_empty()));
         self.coords_pane.set_visible(shown && gui == GUI_GALAXY_MAP && !self.coord_sheets.is_empty());
-        self.surface_pane.set_visible(shown && !GUI_HIDES_TOP.contains(&gui) && !self.surface_sheets.is_empty());
-        self.clock_pane.set_visible(shown && !self.clock_text.is_empty());
+        self.surface_pane.set_visible(shown && !GUI_HIDES_TOP.contains(&gui) && self.surface_line.is_some());
+        self.clock_pane.set_visible(focused && !self.clock_text.is_empty());
+        let range = self.range_shown();
+        let errands = !self.carrier_state.is_empty() || self.neutron_plot.is_some() || self.tour_line.is_some();
+        self.range_pane.set_visible(shown && (range || (cockpit && errands)));
         if self.route_popup.as_ref().is_some_and(|(_, until)| Instant::now() >= *until) {
             self.route_popup = None;
         }
@@ -2392,6 +2454,10 @@ impl App {
         if let Some(quotes) = self.market.drain() {
             main_window::show_tritium(quotes);
         }
+        for line in self.publisher.drain() {
+            say!("{line}");
+            main_window::show_publish_status(&line);
+        }
         match self.carriers.drain() {
             Some(Ok(rows)) => {
                 if rows.is_empty() {
@@ -2409,8 +2475,8 @@ impl App {
         }
         for ask in main_window::take_asks() {
             match ask {
-                UiAsk::MapRegions { catalogued } => self.ask(
-                    vec![Ask::RegionExpected { catalogued }],
+                UiAsk::MapRegions => self.ask(
+                    vec![Ask::RegionExpected],
                     Then::MapRegions,
                     false,
                     Some("map_regions"),
@@ -2436,8 +2502,8 @@ impl App {
                     self.ask(vec![ask], Then::Codex, false, Some("codex"))
                 }
                 UiAsk::SectorNames => self.ask(vec![Ask::SectorNames], Then::SectorNames, false, Some("sector_names")),
-                UiAsk::SectorView { sector, column, catalogued, limit, locate } => self.ask(
-                    vec![Ask::SectorView { sector: sector.clone(), column, catalogued, limit }],
+                UiAsk::SectorView { sector, column, limit, locate } => self.ask(
+                    vec![Ask::SectorView { sector: sector.clone(), column, limit }],
                     Then::SectorView { sector, locate },
                     false,
                     Some("sector_view"),
@@ -2445,43 +2511,42 @@ impl App {
                 UiAsk::Trade => self.ask_trade(),
                 UiAsk::Engineers | UiAsk::Alien => self.show_engineers(),
                 UiAsk::Carrier => self.refresh_carrier(),
-                UiAsk::CarrierRoute { destination } => match destination.or_else(|| self.last_pick.clone()) {
-                    Some(target) => {
-                        say!("carrier destination set to {target}: the Carrier tab has the next jump");
-                        let callsign = self.carrier.as_ref().and_then(|c| c.callsign.clone()).unwrap_or_default();
-                        self.ask(
-                            vec![Ask::SetCarrierDestination { callsign, destination: target.clone() }],
-                            Then::Saved,
-                            true,
-                            None,
-                        );
-                        self.set_carrier_target(target);
-                        self.refresh_carrier();
-                    }
-                    None => say!("click a sector on the Map tab first: its likeliest target becomes the carrier's destination"),
-                },
+                UiAsk::CarrierRoute { destination: target } => {
+                    say!("carrier destination set to {target}: the Carrier tab has the next jump");
+                    let callsign = self.carrier.as_ref().and_then(|c| c.callsign.clone()).unwrap_or_default();
+                    self.ask(vec![Ask::SetCarrierDestination { callsign, destination: target.clone() }], Then::Saved, true, None);
+                    self.set_carrier_target(target);
+                    self.refresh_carrier();
+                }
                 UiAsk::Outcomes => self.ask(vec![Ask::Outcomes], Then::Outcomes, false, Some("outcomes")),
                 UiAsk::Prefs(chosen) => self.apply_prefs(chosen),
+                UiAsk::EdsmAccount { commander, key } => {
+                    if crate::publish::edsm_account() != (commander.trim().to_string(), key.trim().to_string()) {
+                        say!("EDSM: account set to commander {:?}{}", commander.trim(), if key.trim().is_empty() { ", no API key" } else { "" });
+                        let pairs = crate::publish::set_edsm_account(&commander, &key);
+                        self.ask(vec![Ask::SetSettings { pairs }], Then::Saved, true, None);
+                    }
+                }
                 UiAsk::KeepFssCaptures(on) => {
                     crate::fss::set_keep_all(on);
                     say!("fss: {}", if on { "keeping every capture" } else { "keeping only the latest capture" });
                     let pairs = vec![(crate::fss::KEEP_SETTING.to_string(), on.to_string())];
                     self.ask(vec![Ask::SetSettings { pairs }], Then::Saved, true, None);
                 }
-                UiAsk::SectorBest { sector, catalogued, column, kind } => self.ask(
-                    vec![Ask::SectorBest { sector: sector.clone(), catalogued, column }],
+                UiAsk::SectorBest { sector, column, kind } => self.ask(
+                    vec![Ask::SectorBest { sector: sector.clone(), column }],
                     Then::Picked { sector, kind },
                     false,
                     Some("sector_best"),
                 ),
-                UiAsk::RegionSectors { region_id, catalogued } => self.ask(
-                    vec![Ask::RegionSectors { region_id, catalogued }],
+                UiAsk::RegionSectors { region_id } => self.ask(
+                    vec![Ask::RegionSectors { region_id }],
                     Then::RegionSectors { region_id },
                     false,
                     Some("region_sectors"),
                 ),
-                UiAsk::Sectors { region_id, catalogued, column, limit } => self.ask(
-                    vec![Ask::SectorExpected { region_id, catalogued, column, limit }],
+                UiAsk::Sectors { region_id, column, limit } => self.ask(
+                    vec![Ask::SectorExpected { region_id, column, limit }],
                     Then::Sectors,
                     false,
                     Some("sectors"),
@@ -2576,6 +2641,7 @@ impl App {
                 }
         }
         self.record_revealed(rows, note);
+        self.publish(&events);
         let at = self.surface_at();
         let here = &mut self.here;
         let folded = events.iter().fold(false, |changed, e| {
@@ -2646,6 +2712,7 @@ impl App {
                 let class = self.targeted_class(&status);
                 self.lights.target(class.as_deref());
                 self.lights.ship(Some(&status), self.loadout.as_ref());
+                self.update_range(&status);
             }
         }
         self.update_jump();
@@ -2675,36 +2742,38 @@ impl App {
             if self.system.as_deref() == Some(target.as_str()) || !(ahead || self.charging()) {
                 return None;
             }
-            if !self.infos.contains_key(&target) {
-                let id64 = self.route_hops.iter().find(|h| h.system == target).and_then(|h| h.id64).or(self.next_jump_id64);
-                self.infos.insert(target.clone(), None);
-                self.lookup.ask(&target, id64);
-            }
             let mut p = jump::build(&self.route_hops, &target, class.as_deref(), self.loadout.as_ref().and_then(ship::unboosted_ceiling), self.pos);
-            let info = self.infos.get(&target).and_then(Option::as_ref);
-            p.star = jump::star_text(p.class.as_deref(), &target, info);
-            p.counts = jump::counts_line(info);
-            p.carrier = jump::carrier(info);
-            p.discoverer = jump::discoverer(info);
-            p.bio = self.exo_target_line(&target);
+            if let Some(first) = p.lookahead.first_mut() {
+                first.id64 = first.id64.or(self.next_jump_id64);
+            }
+            for stop in &mut p.lookahead {
+                if !self.infos.contains_key(&stop.system) {
+                    self.infos.insert(stop.system.clone(), None);
+                    self.lookup.ask(&stop.system, stop.id64);
+                }
+                jump::dress(stop, self.infos.get(&stop.system).and_then(Option::as_ref), self.system_local.get(&stop.system));
+            }
             Some(p)
         });
-        let routed = panel.is_some();
         let panel = panel.or_else(|| self.system.as_ref().map(|_| jump::stay())).map(|mut p| {
             p.here = self.system.clone();
             if let Some(here) = &p.here {
                 let class = self.here.star.as_deref().filter(|_| self.here.system.as_ref() == Some(here));
-                p.here_star = jump::star_text(class, here, self.infos.get(here).and_then(Option::as_ref));
-                p.here_rgb = jump::target_rgb(class, here);
+                p.here_class = class.map(String::from);
+                p.here_discoverer = jump::discoverer(self.infos.get(here).and_then(Option::as_ref));
+                p.here_bio = jump::bio(self.system_local.get(here));
             }
             p
         });
-        let target = panel.as_ref().filter(|_| routed).map(|p| p.target.clone());
-        if target.is_some() && target != self.exo_target_for {
-            self.exo_target_for = target.clone();
-            let id64 = self.route_hops.iter().find(|h| Some(&h.system) == target.as_ref()).and_then(|h| h.id64).or(self.next_jump_id64);
-            let system = target.unwrap_or_default();
-            self.ask(vec![Ask::ExobioTarget { system, id64 }], Then::Exobio, false, Some("exobio_target"));
+        let here_id64 = self.here.address.filter(|_| self.here.system == self.system);
+        let wanted: Vec<(String, Option<i64>)> = panel
+            .iter()
+            .flat_map(|p| p.here.iter().map(|h| (h.clone(), here_id64)).chain(p.lookahead.iter().map(|s| (s.system.clone(), s.id64))))
+            .filter(|(s, _)| !self.system_local.contains_key(s))
+            .collect();
+        if !wanted.is_empty() && wanted != self.local_asked {
+            self.local_asked = wanted.clone();
+            self.ask(vec![Ask::SystemLocal { stops: wanted }], Then::Exobio, false, Some("system_local"));
         }
         if self.in_hyperspace() && self.jump.is_some() {
             return;
@@ -2713,6 +2782,10 @@ impl App {
             self.jump = panel;
             self.redraw();
         }
+    }
+
+    fn range_shown(&self) -> bool {
+        self.gui() == 0 && journal::flag(self.status.as_ref(), "InMainShip") == Some(true) && self.range_text.is_some()
     }
 
     fn here_line(&self) -> HereLine {
@@ -2738,11 +2811,8 @@ impl App {
         let bodies_done = self.here.complete || (self.here.body_count.is_some() && !bodies_new);
         let green = jump::green_giants(self.here.green_giants());
         let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
-        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete)) }
-    }
-
-    fn exo_target_line(&self, target: &str) -> Option<(String, Role)> {
-        self.exo_target.as_ref().filter(|t| t.system == target).map(exobio::target_line)
+        let carriers_shut = jump::carriers_shut(&known);
+        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete, self.here.signal_sources)) }
     }
 
     fn seed_here(&mut self) -> bool {
@@ -2770,6 +2840,7 @@ impl App {
             sector: self.sector.clone(),
             pos: self.pos,
             journal_dir: self.args.journal_dir.clone(),
+            dss_min: prefs::get().dss_min_cr(),
         };
         self.ask(vec![ask], Then::Exobio, false, Some("system_map"));
     }
@@ -2781,14 +2852,10 @@ impl App {
     }
 
     fn took_exobio(&mut self, mut r: Results) {
-        if let Some(Answer::ExoSystem(row)) = r.remove("exobio_target") {
-            self.exo_target = row;
-            if let Some(target) = self.jump.as_ref().filter(|j| !j.legs.is_empty()).map(|j| j.target.clone()) {
-                let bio = self.exo_target_line(&target);
-                if let Some(j) = self.jump.as_mut() {
-                    j.bio = bio;
-                }
-            }
+        if let Some(Answer::Local(stops)) = r.remove("system_local") {
+            self.local_asked.clear();
+            self.system_local.extend(stops);
+            self.update_jump();
         }
         if let Some(Answer::ExoSystems(rows)) = r.remove("exobio_nearby") {
             self.exo_near = rows;
@@ -2999,6 +3066,13 @@ impl App {
             Ok(()) => {
                 for (_, action) in hotkeys::BINDINGS {
                     say!("hotkeys: {} -> {}", hotkeys::binding(action), hotkeys::description(action));
+                }
+                let binds = crate::paths::game_bindings();
+                let camera = binds.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|t: String| hotkeys::load_game_bindings(&t)).unwrap_or_default();
+                match &binds {
+                    Some(p) if !camera.is_empty() => say!("camera: {} from {}", camera.join(", "), p.display()),
+                    Some(p) => say!("camera: no keyboard key for the camera suite in {}, so the HUD stays up in camera mode", p.display()),
+                    None => say!("camera: the game's bindings file was not found, so the HUD stays up in camera mode"),
                 }
             }
             Err(e) => {

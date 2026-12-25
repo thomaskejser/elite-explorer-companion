@@ -100,6 +100,21 @@ fn item(module: &Value) -> String {
 }
 
 pub fn jump_range(loadout: &Value) -> Option<f64> {
+    let capacity = loadout.get("FuelCapacity");
+    let tank = capacity.and_then(|c| c.get("Main")).and_then(Value::as_f64)?;
+    let reserve = capacity.and_then(|c| c.get("Reserve")).and_then(Value::as_f64).unwrap_or(0.0);
+    range_at(loadout, tank, reserve, 0.0)
+}
+
+pub fn current_range(loadout: &Value, status: &Value) -> Option<f64> {
+    let fuel = status.get("Fuel")?;
+    let main = fuel.get("FuelMain").and_then(Value::as_f64)?;
+    let reserve = fuel.get("FuelReservoir").and_then(Value::as_f64).unwrap_or(0.0);
+    let cargo = status.get("Cargo").and_then(Value::as_f64).unwrap_or(0.0);
+    range_at(loadout, main, reserve, cargo)
+}
+
+fn range_at(loadout: &Value, fuel: f64, reserve: f64, cargo: f64) -> Option<f64> {
     let mut spec = None;
     let mut optmass = None;
     let mut boost = 0.0;
@@ -122,12 +137,8 @@ pub fn jump_range(loadout: &Value) -> Option<f64> {
     }
     let (fuelmul, fuelpower, maxfuel) = spec?;
     let optmass = optmass?;
-    let capacity = loadout.get("FuelCapacity");
-    let tank = capacity.and_then(|c| c.get("Main")).and_then(Value::as_f64)?;
-    let reserve = capacity.and_then(|c| c.get("Reserve")).and_then(Value::as_f64).unwrap_or(0.0);
     let unladen = loadout.get("UnladenMass").and_then(Value::as_f64).filter(|m| *m != 0.0)?;
-    let fuel = tank;
-    let mass = unladen + fuel + reserve;
+    let mass = unladen + fuel + reserve + cargo;
     Some(optmass / mass * (maxfuel.min(fuel) / fuelmul).powf(1.0 / fuelpower) + boost)
 }
 
@@ -140,7 +151,7 @@ pub fn summary(loadout: &Value) -> Option<String> {
     let boost = neutron_boost(Some(loadout));
     let ship = loadout.get("Ship").and_then(Value::as_str).unwrap_or("None");
     Some(format!(
-        "jump {} ly   neutron {} ly (x{}, {ship})",
+        "jump {} Ly   neutron {} Ly (x{}, {ship})",
         light_years(laden),
         light_years(laden * boost),
         fmt_g(boost)
@@ -155,4 +166,38 @@ pub fn has_shields(loadout: Option<&Value>) -> bool {
     loadout.is_some_and(|l| {
         modules(l).any(|m| m.get("Item").and_then(Value::as_str).unwrap_or("").contains("shieldgenerator"))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn loadout() -> Value {
+        json!({
+            "Ship": "explorer_nx",
+            "UnladenMass": 400.0,
+            "FuelCapacity": { "Main": 32.0, "Reserve": 0.5 },
+            "Modules": [{
+                "Item": "Int_Hyperdrive_Size5_Class5",
+                "Engineering": { "Modifiers": [{ "Label": "FSDOptimalMass", "Value": 1600.0 }] }
+            }]
+        })
+    }
+
+    fn status(main: f64, cargo: f64) -> Value {
+        json!({ "Fuel": { "FuelMain": main, "FuelReservoir": 0.5 }, "Cargo": cargo })
+    }
+
+    #[test]
+    fn the_live_range_follows_the_fuel_and_cargo_aboard() {
+        let l = loadout();
+        let full = current_range(&l, &status(32.0, 0.0)).unwrap();
+        assert!((full - jump_range(&l).unwrap()).abs() < 1e-9);
+        let half = current_range(&l, &status(16.0, 0.0)).unwrap();
+        assert!(half > full);
+        assert!(current_range(&l, &status(16.0, 64.0)).unwrap() < half);
+        assert!(current_range(&l, &status(3.0, 0.0)).unwrap() < current_range(&l, &status(5.0, 0.0)).unwrap());
+        assert_eq!(current_range(&l, &json!({ "Flags": 0 })), None);
+    }
 }

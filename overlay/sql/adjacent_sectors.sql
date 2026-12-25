@@ -18,15 +18,14 @@ named AS (
   LEFT JOIN {{MODEL}}.sector k ON k.sector_id = c.sector_id
 ),
 pool AS (
-  SELECT p.sector, p.system, p.exp_bodies, p.mass_code,
+  SELECT p.sector, p.system, p.exp_bodies, p.mass_code, p.is_catalog,
          sqrt(pow(p.x - s.px, 2) + pow(p.y - s.py, 2) + pow(p.z - s.pz, 2)) AS ship_ly,
          {{P_COLUMNS_P}},
          {{RANK_BY}} AS rank_score
   FROM {{MODEL}}.system_predicted p
   CROSS JOIN ship s
   {{SEEN_JOIN}}
-  WHERE NOT p.is_catalog
-    AND p.sector IN (SELECT sector FROM named WHERE sector IS NOT NULL)
+  WHERE p.sector IN (SELECT sector FROM named WHERE sector IS NOT NULL)
     AND {{OFFERABLE}}
 ),
 agg AS (
@@ -39,8 +38,9 @@ agg AS (
   FROM pool GROUP BY sector
 ),
 best AS (
-  SELECT sector, list(system ORDER BY rn) AS candidates, min_by(ship_ly, rn) AS first_ly FROM (
-    SELECT p.sector, p.system, p.ship_ly,
+  SELECT sector, list(system ORDER BY rn) AS candidates, min_by(ship_ly, rn) AS first_ly,
+         NOT min_by(is_catalog, rn) AS first_approx FROM (
+    SELECT p.sector, p.system, p.ship_ly, p.is_catalog,
            row_number() OVER (
              PARTITION BY p.sector
              ORDER BY p.mass_code DESC NULLS LAST, p.rank_score DESC, p.exp_bodies DESC, p.system) AS rn
@@ -50,7 +50,7 @@ best AS (
   GROUP BY sector
 ),
 n AS (
-  SELECT c.dx, c.dy, c.dz, c.sector, a.n_h, a.n_g, a.n_f, a.n_e, {{P_COLUMNS_A}}, b.candidates, b.first_ly
+  SELECT c.dx, c.dy, c.dz, c.sector, a.n_h, a.n_g, a.n_f, a.n_e, {{P_COLUMNS_A}}, b.candidates, b.first_ly, b.first_approx
   FROM named c
   LEFT JOIN agg a ON a.sector = c.sector
   LEFT JOIN best b ON b.sector = c.sector
@@ -62,7 +62,7 @@ SELECT row_number() OVER (ORDER BY n.dy DESC,
        coalesce(n.sector, '{{UNNAMED_SECTOR}}') AS system,
        n.n_h, n.n_g, n.n_f, n.n_e,
        n.first_ly AS dist_ly,
-       TRUE AS dist_approx,
+       coalesce(n.first_approx, TRUE) AS dist_approx,
        {{P_COLUMNS_N}},
        CASE WHEN n.sector IS NULL THEN {{ROW_SECTOR_UNNAMED}} ELSE {{ROW_SECTOR}} END AS row_grp,
        NULL::VARCHAR AS wide_text,

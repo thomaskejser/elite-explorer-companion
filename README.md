@@ -37,7 +37,7 @@ A plot that adds rare arrival stars shows a popup for two seconds listing them.
 - **Plan pane** (right edge):
   - the ten nearest unvisited points of interest (anomalies, notable stellar phenomena, Guardian and Thargoid sites, generation ships and more);
   - your carrier's next five stops towards the destination set on the Carrier tab;
-  - the most valuable systems within 250 ly with biology nobody has logged.
+  - the most valuable systems within 250 Ly with biology nobody has logged.
 
 ### On the system map
 
@@ -119,7 +119,7 @@ The keys work only while Elite or the overlay is in front, and always pass throu
 | `Shift+Backspace` | mark the selected prediction as not existing: it would not plot, or nothing was there |
 | `Shift+A` | the selected prediction is the plotted route's destination under another name |
 | `Shift+S` | capture the galaxy map, for finding giants on it (`GALAXY_MAP_GIANTS.md`) |
-| `Shift+T` | plan the shortest tour of every confirmed find and POI within 1,000 ly, of the kinds ticked on the Settings tab; again to clear it |
+| `Shift+T` | plan the shortest tour of every confirmed find and POI within 1,000 Ly, of the kinds ticked on the Settings tab; again to clear it |
 
 Paste the copied name into the galaxy map's search and plot.
 
@@ -179,7 +179,7 @@ The project has two halves sharing one data contract:
   3. `etl/refresh_current.py` copies the tables the overlay reads into the app-state file.
   4. `etl/build_seed.py` builds the installer seed, `seed/elite_mapping_seed.duckdb`.
 - On an empty folder the provider windows widen to the full catalogues; after that, the same script refreshes, asking each provider only for the window since the last load.
-- `--window 1day|7days|1month|full` overrides that choice for the system catalogue download, as after an interrupted `system_known` load.
+- `--window 1day|7days|1month|full` overrides that choice for the system catalogue download.
   A first build needs the full catalogue: the prediction model fits its rates from well-scanned sectors, and a delta window on an empty folder has none, so `system_predicted` stops on a NULL rate.
 - Every merge resumes, so after a failure fix the cause and run the script again.
 - Close the overlay first: steps 1 and 3 and the commander-alias export write to or read the app-state file it holds.
@@ -225,7 +225,7 @@ python etl/refresh_current.py                     # after a single-table refresh
 **If it stops**
 
 - Every merge matches on its key and resumes, so fix the cause and run the same command again: finished batches are skipped.
-- After an interrupted `system_known` load, pass the window it staged explicitly (`./build-data.sh --window 7days`), because the batches already merged make the automatic choice too narrow.
+- `system_known` and `system_body` read the run log to skip the batches a killed run finished, and the automatic window still spans the whole gap.
 - If a crash leaves an `elite_mapping.duckdb.wal` that stops the file opening, replay it without loss: attach the file from an in-memory DuckDB (`ATTACH 'elite_mapping.duckdb' AS m`) and run `CHECKPOINT m`.
 
 **After**

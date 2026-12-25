@@ -10,7 +10,7 @@ predicted AS (
     FROM {{MODEL}}.system_predicted p
     JOIN {{MODEL}}.sector sc ON sc.sector = p.sector
     {{SEEN_JOIN}}
-    WHERE (? OR NOT p.is_catalog) AND {{OFFERABLE}}
+    WHERE {{OFFERABLE}}
     GROUP BY 1
 ),
 sectors AS (

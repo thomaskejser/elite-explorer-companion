@@ -139,7 +139,6 @@ pub struct MapView {
     bounds: (usize, usize, usize, usize),
     galaxy_bounds: (usize, usize, usize, usize),
     kind: usize,
-    catalogued: bool,
     selected: Option<u8>,
     hover: Option<u8>,
     cache: Option<Cache>,
@@ -346,7 +345,6 @@ impl MapView {
                 bounds: all,
                 galaxy_bounds: all,
                 kind: 0,
-                catalogued: false,
                 selected: None,
                 hover: None,
                 cache: None,
@@ -377,11 +375,6 @@ impl MapView {
 
     pub fn set_kind(&mut self, kind: usize) {
         self.kind = kind;
-        self.invalidate();
-    }
-
-    pub fn set_catalogued(&mut self, catalogued: bool) {
-        self.catalogued = catalogued;
         self.invalidate();
     }
 

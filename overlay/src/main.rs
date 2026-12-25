@@ -5,6 +5,7 @@ mod app;
 mod args;
 mod database;
 mod dbworker;
+mod dss;
 mod dump;
 mod engineers;
 mod bands;
@@ -28,6 +29,7 @@ mod market;
 mod names;
 mod paths;
 mod prefs;
+mod publish;
 mod neutron_route;
 mod route;
 mod row;
@@ -213,9 +215,12 @@ fn main() {
     let giants_pane = pane(Pane::Giants);
     let surface_pane = pane(Pane::Surface);
     let clock_pane = pane(Pane::Clock);
+    let range_pane = pane(Pane::Range);
+    let nearest_pane = pane(Pane::Nearest);
+    let status_pane = pane(Pane::Status);
     MainWindow::open(&log_path).unwrap_or_else(|e| fail(&format!("cannot create the main window: {e}")));
     let fss = Fss::start(fss::CALIBRATE.then(paths::screenshot_dir));
-    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, fss, game_h, [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane, clock_pane])));
+    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, fss, game_h, [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane, clock_pane, range_pane, nearest_pane, status_pane])));
     with_app(|a| {
         a.run_startup();
         a.ui.start_timer(TICK_TIMER, app::KEY_POLL_MS);
@@ -246,6 +251,7 @@ fn load_settings(state: &std::path::Path, data: &std::path::Path) {
         say!("hotkeys: {warning}");
     }
     fss::set_keep_all(saved.get(fss::KEEP_SETTING).is_some_and(|v| v == "true"));
+    publish::load_settings(&saved);
     let (chosen, mut warnings) = prefs::Prefs::from_settings(&saved);
     warnings.extend(prefs::load_places(&saved));
     for warning in warnings {
@@ -270,11 +276,11 @@ fn install(seed: &std::path::Path, state: &std::path::Path) -> Result<(), String
 }
 
 fn resolve_state(args: &Args, data: &std::path::Path, seed: &std::path::Path) -> PathBuf {
-    if let Some(given) = &args.state {
+    if let Some(given) = args.state.clone().or_else(paths::checkout_state) {
         if !given.exists() {
             fail(&format!("app-state database not found: {}", given.display()));
         }
-        return given.clone();
+        return given;
     }
     let state = data.join(paths::STATE_FILE);
     if seed.exists() {

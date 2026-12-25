@@ -3,7 +3,6 @@ use crate::kinds::{self, KINDS};
 pub const ROW_CONFIRMED: i64 = -1;
 pub const ROW_POI: i64 = 0;
 pub const ROW_PREDICTED: i64 = 1;
-pub const ROW_CATALOG: i64 = 2;
 pub const ROW_TOTAL: i64 = 3;
 pub const ROW_CARRIER: i64 = 4;
 pub const ROW_SECTOR: i64 = 5;

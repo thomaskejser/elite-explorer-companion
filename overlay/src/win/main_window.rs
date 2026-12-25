@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, HICON, IDC_ARROW, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR, LoadCursorW, LoadImageW, MoveWindow,
     PostQuitMessage, RegisterClassExW, SB_VERT, SCROLLINFO, SIF_ALL, SM_CXICON, SM_CXSMICON, SW_HIDE, SW_SHOW,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_METRICS_INDEX, SendMessageW, SetTimer,
-    SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_DPICHANGED, WM_NOTIFY,
+    SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY, WM_DRAWITEM, WM_DPICHANGED, WM_NOTIFY,
     WM_SETFONT, WM_SIZE, WM_TIMER, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE,
     WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
@@ -72,7 +72,7 @@ const SETTINGS_TAB: usize = 8;
 const LOG_TAB: usize = 9;
 const TAB_NAMES: [&str; 10] = ["Map", "Codex", "Trade", "Engineers", "Guardian", "Thargoid", "Carrier", "Stats", "Settings", "Log"];
 const KEYS_PAGE: usize = 1;
-const SETTINGS_PAGE_NAMES: [&str; 5] = ["General", "Keybinds", "Mini Map", "Tour", "Debug"];
+const SETTINGS_PAGE_NAMES: [&str; 6] = ["General", "Keybinds", "Mini Map", "Tour", "Publish", "Debug"];
 const KEY_LABEL_WIDTH: i32 = 440;
 const KEY_BUTTON_WIDTH: i32 = 220;
 const KEY_ROW: i32 = 30;
@@ -90,10 +90,8 @@ const GALAXY_TOTAL: &str = "Galaxy total";
 const SECTOR_ZERO: f64 = 0.05;
 const COMBO_WIDTH: i32 = 220;
 const COMBO_DROP: i32 = 220;
-const CHECK_WIDTH: i32 = 150;
 const CHECK_HEIGHT: i32 = 22;
 const CAPTION_HEIGHT: i32 = CHECK_HEIGHT;
-const INCLUDE_CATALOGUED: &str = "Include plot only";
 const KEEP_CAPTURES: &str = "Keep every FSS screenshot (calibration data; otherwise only the latest)";
 const KEEP_CAPTURES_WIDTH: i32 = 460;
 const PREF_CHECKS: [&str; 5] = [
@@ -107,23 +105,30 @@ const PREF_CHECK_WIDTH: i32 = 270;
 const PREF_COLUMNS: i32 = 3;
 const SIZE_LABEL: &str = "HUD size (100% fits the game window)";
 const OPACITY_LABEL: &str = "HUD opacity";
+const DSS_LABEL: &str = "List bodies worth mapping from";
+const ROUTE_WIDTH_LABEL: &str = "Travel line width (share of the screen)";
 const PREF_LABEL_WIDTH: i32 = 250;
 const MAP_KINDS_LABEL: &str = "Dots on the galaxy map's mini map";
 const TOUR_KINDS_LABEL: &str = "Destinations in the tour";
-const TOUR_HELP: &str = "The tour key (SHIFT+T unless rebound on the Keybinds page) plans the shortest route from where you are through every unvisited system within 1,000 ly holding a ticked kind. A kind counts once you have seen the system's arrival star in a route plot or a jump target and nobody has scanned the system yet; points of interest come from the community's lists. The tour heads the galaxy map's right-hand tables, its first stop is copied to the clipboard, and each arrival at a stop copies the next. Press the key again to clear it. A change here applies to the next tour you plan, not to the one you are flying.";
+const TOUR_HELP: &str = "The tour key (SHIFT+T unless rebound on the Keybinds page) plans the shortest route from where you are through every unvisited system within 1,000 Ly holding a ticked kind. A kind counts once you have seen the system's arrival star in a route plot or a jump target and nobody has scanned the system yet; points of interest come from the community's lists. The tour heads the galaxy map's right-hand tables, its first stop is copied to the clipboard, and each arrival at a stop copies the next. Press the key again to clear it. A change here applies to the next tour you plan, not to the one you are flying.";
 const TOUR_HELP_LINES: i32 = 6;
 const PREF_COMBO_WIDTH: i32 = 90;
+const PUBLISH_EDSM: &str = "Publish the systems I discovered to EDSM when I sell their data at Universal Cartographics";
+const PUBLISH_NEUTRONS: &str = "Publish every neutron star I scan to Spansh, sold or not";
+const PUBLISH_CHECK_WIDTH: i32 = 620;
+const EDSM_NAME_LABEL: &str = "EDSM commander name";
+const EDSM_KEY_LABEL: &str = "EDSM API key";
+const PUBLISH_FIELD_WIDTH: i32 = 360;
+const PUBLISH_HELP: &str = "EDSM: on each sale the overlay looks up every sold system in your journals and sends only those whose arrival star you were the first to scan: the jump there and the scans made there, never the rest of your route. Your API key is on edsm.net under Settings, API key. Spansh takes no uploads of its own: a neutron star goes to EDDN, the public feed that Spansh, EDSM, Inara and the data dumps all read, the moment you scan it, under an anonymous id. Nothing is sent from a Legacy or beta game.";
+const PUBLISH_HELP_LINES: i32 = 5;
+const EN_KILLFOCUS: u32 = 0x0200;
+const ES_PASSWORD: u32 = 0x0020;
 const ROUTE_WIDTH: i32 = 130;
 const ZOOM_OUT: &str = "Zoom out";
 const ZOOM_WIDTH: i32 = 90;
 const MAP_SEARCH_WIDTH: i32 = 220;
 const PLOT_CARRIER: &str = "Plot carrier route";
-const CARRIER_BUTTONS: [(&str, Option<&str>); 3] = [
-    ("To Shinrarta", Some("Shinrarta Dezhra")),
-    ("To Colonia", Some("Colonia")),
-    ("Carrier Route", None),
-];
-const CARRIER_FIXED: usize = 2;
+const CARRIER_BUTTONS: [(&str, &str); 2] = [("To Shinrarta", "Shinrarta Dezhra"), ("To Colonia", "Colonia")];
 const GAP: i32 = 8;
 const SEARCH_WIDTH: i32 = 280;
 const SEARCH_DROP: i32 = 360;
@@ -133,9 +138,10 @@ const CODEX_COMBO_WIDTH: i32 = 320;
 
 pub enum UiAsk {
     Prefs(crate::prefs::Prefs),
+    EdsmAccount { commander: String, key: String },
     KeepFssCaptures(bool),
-    MapRegions { catalogued: bool },
-    RegionSectors { region_id: i64, catalogued: bool },
+    MapRegions,
+    RegionSectors { region_id: i64 },
     MapGrid,
     MapConfirmed,
     MapCarriers,
@@ -146,17 +152,17 @@ pub enum UiAsk {
     Engineers,
     Alien,
     Carrier,
-    CarrierRoute { destination: Option<String> },
+    CarrierRoute { destination: String },
     Outcomes,
-    Sectors { region_id: i64, catalogued: bool, column: &'static str, limit: i64 },
-    SectorBest { sector: String, catalogued: bool, column: &'static str, kind: &'static str },
+    Sectors { region_id: i64, column: &'static str, limit: i64 },
+    SectorBest { sector: String, column: &'static str, kind: &'static str },
     SectorNames,
-    SectorView { sector: String, column: &'static str, catalogued: bool, limit: i64, locate: bool },
+    SectorView { sector: String, column: &'static str, limit: i64, locate: bool },
 }
 
 thread_local! {
     static MAIN: RefCell<Option<MainWindow>> = const { RefCell::new(None) };
-    static ASKS: RefCell<Vec<UiAsk>> = RefCell::new(vec![UiAsk::MapRegions { catalogued: false }, UiAsk::MapGrid, UiAsk::MapConfirmed, UiAsk::MapCarriers, UiAsk::Outcomes]);
+    static ASKS: RefCell<Vec<UiAsk>> = RefCell::new(vec![UiAsk::MapRegions, UiAsk::MapGrid, UiAsk::MapConfirmed, UiAsk::MapCarriers, UiAsk::Outcomes]);
 }
 
 fn pref_flags(p: &crate::prefs::Prefs) -> [bool; 5] {
@@ -169,6 +175,10 @@ pub fn take_asks() -> Vec<UiAsk> {
 
 fn push_ask(ask: UiAsk) {
     ASKS.with(|q| q.borrow_mut().push(ask));
+}
+
+pub(super) fn plot_carrier_to(system: String) {
+    push_ask(UiAsk::CarrierRoute { destination: system });
 }
 
 pub fn show_map_regions(rows: Vec<RegionExpected>) {
@@ -223,12 +233,21 @@ pub fn show_thargoid(rows: Vec<TradeRow>) {
     with_main(|m| m.thargoid.show_rows(rows));
 }
 
-pub fn show_carrier(sections: Vec<Section>) {
-    with_main(|m| m.carrier.show_carrier(sections));
+pub fn show_carrier(sections: Vec<Section>, load: Option<(i64, i64)>) {
+    with_main(|m| m.carrier.show_carrier(sections, load));
 }
 
 pub fn show_tritium(quotes: Quotes) {
     with_main(|m| m.carrier.show_tritium(quotes));
+}
+
+pub fn show_publish_status(line: &str) {
+    with_main(|m| {
+        let text = wide(line);
+        unsafe {
+            let _ = SetWindowTextW(m.publish_status, PCWSTR(text.as_ptr()));
+        }
+    });
 }
 
 pub fn refresh_settings() {
@@ -509,7 +528,6 @@ pub struct MainWindow {
     confirmed_scope: RefCell<Option<ConfirmedScope>>,
     confirmed_systems: Vec<String>,
     combo: HWND,
-    catalogued: HWND,
     keep_captures: Option<HWND>,
     pref_checks: Vec<HWND>,
     pref_labels: Vec<HWND>,
@@ -519,6 +537,11 @@ pub struct MainWindow {
     tour_kinds_label: HWND,
     tour_kind_checks: Vec<HWND>,
     tour_help: HWND,
+    publish_checks: [HWND; 2],
+    edsm_labels: [HWND; 2],
+    edsm_fields: [HWND; 2],
+    publish_help: HWND,
+    publish_status: HWND,
     routes: Vec<HWND>,
     carrier_name: HWND,
     carrier_plot: HWND,
@@ -637,7 +660,7 @@ impl MainWindow {
             let settings_tabs = child(WC_TABCONTROLW, WINDOW_EX_STYLE::default(), WS_CLIPSIBLINGS | WS_TABSTOP)?;
             let keys = KeyBindings::create(hwnd, instance.into())?;
             let outcomes = outcome_table(hwnd, instance.into())?;
-            let confirmed = ReadOnlyTable::create(hwnd, instance.into(), &[(confirmed_heading(0), false), ("LY".to_string(), true)])?;
+            let confirmed = ReadOnlyTable::create(hwnd, instance.into(), &[(confirmed_heading(0), false), ("Ly".to_string(), true)])?;
             let combo = child(w!("COMBOBOX"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE(CBS_DROPDOWNLIST as u32))?;
             let _ = SetWindowTheme(combo, w!("DarkMode_CFD"), PCWSTR::null());
             for kind in &KINDS {
@@ -645,11 +668,6 @@ impl MainWindow {
                 send(combo, CB_ADDSTRING, 0, name.as_ptr() as isize);
             }
             send(combo, CB_SETCURSEL, 0, 0);
-            let catalogued = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32))?;
-            let _ = SetWindowTheme(catalogued, w!(""), w!(""));
-            let label = wide(INCLUDE_CATALOGUED);
-            let _ = SetWindowTextW(catalogued, PCWSTR(label.as_ptr()));
-            let _ = SetWindowPos(catalogued, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             let keep_captures = if crate::fss::CALIBRATE {
                 let check = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32))?;
                 let label = wide(KEEP_CAPTURES);
@@ -670,16 +688,21 @@ impl MainWindow {
             }
             let mut pref_labels = Vec::new();
             let mut pref_combos = Vec::new();
-            for (label, choices, chosen) in [
-                (SIZE_LABEL, &crate::prefs::SIZE_CHOICES[..], prefs.size),
-                (OPACITY_LABEL, &crate::prefs::OPACITY_CHOICES[..], prefs.opacity),
-            ] {
+            let percent = |c: u32| format!("{c}%");
+            let credits = |c: u32| crate::exobio::credits(Some(f64::from(c) * 1000.0));
+            let levels: [(&str, &[u32], u32, &dyn Fn(u32) -> String); 4] = [
+                (SIZE_LABEL, &crate::prefs::SIZE_CHOICES[..], prefs.size, &percent),
+                (OPACITY_LABEL, &crate::prefs::OPACITY_CHOICES[..], prefs.opacity, &percent),
+                (DSS_LABEL, &crate::prefs::DSS_CHOICES[..], prefs.dss_min, &credits),
+                (ROUTE_WIDTH_LABEL, &crate::prefs::ROUTE_WIDTH_CHOICES[..], prefs.route_width, &percent),
+            ];
+            for (label, choices, chosen, shown) in levels {
                 let caption = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
                 let text = wide(label);
                 let _ = SetWindowTextW(caption, PCWSTR(text.as_ptr()));
                 let combo = child(w!("COMBOBOX"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE(CBS_DROPDOWNLIST as u32))?;
                 for c in choices {
-                    let item = wide(&format!("{c}%"));
+                    let item = wide(&shown(*c));
                     send(combo, CB_ADDSTRING, 0, item.as_ptr() as isize);
                 }
                 send(combo, CB_SETCURSEL, choices.iter().position(|c| *c == chosen).unwrap_or(0), 0);
@@ -711,6 +734,33 @@ impl MainWindow {
             let tour_help = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
             let text = wide(TOUR_HELP);
             let _ = SetWindowTextW(tour_help, PCWSTR(text.as_ptr()));
+            let mut publish_checks = Vec::new();
+            for (label, on) in [(PUBLISH_EDSM, prefs.publish_edsm), (PUBLISH_NEUTRONS, prefs.publish_neutrons)] {
+                let check = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32))?;
+                let text = wide(label);
+                let _ = SetWindowTextW(check, PCWSTR(text.as_ptr()));
+                send(check, BM_SETCHECK, on as usize, 0);
+                publish_checks.push(check);
+            }
+            let (commander, key) = crate::publish::edsm_account();
+            let mut edsm_labels = Vec::new();
+            let mut edsm_fields = Vec::new();
+            for (label, value, extra) in [(EDSM_NAME_LABEL, commander, 0), (EDSM_KEY_LABEL, key, ES_PASSWORD)] {
+                let caption = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
+                let text = wide(label);
+                let _ = SetWindowTextW(caption, PCWSTR(text.as_ptr()));
+                let field = child(w!("EDIT"), WS_EX_CLIENTEDGE, WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32 | extra))?;
+                let text = wide(&value);
+                let _ = SetWindowTextW(field, PCWSTR(text.as_ptr()));
+                edsm_labels.push(caption);
+                edsm_fields.push(field);
+            }
+            let publish_help = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
+            let text = wide(PUBLISH_HELP);
+            let _ = SetWindowTextW(publish_help, PCWSTR(text.as_ptr()));
+            let publish_status = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
+            let text = wide("Nothing published since the overlay started.");
+            let _ = SetWindowTextW(publish_status, PCWSTR(text.as_ptr()));
             let mut routes = Vec::new();
             for (label, _) in CARRIER_BUTTONS {
                 let route = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_OWNERDRAW as u32))?;
@@ -739,16 +789,13 @@ impl MainWindow {
                 tabs,
                 pages: {
                     let mut pages = vec![Vec::new(); TAB_NAMES.len()];
-                    let (fixed, picked): (Vec<_>, Vec<_>) = routes.iter().zip(CARRIER_BUTTONS).partition(|(_, (_, to))| to.is_some());
-                    let (fixed, picked): (Vec<HWND>, Vec<HWND>) = (fixed.into_iter().map(|(r, _)| *r).collect(), picked.into_iter().map(|(r, _)| *r).collect());
-                    pages[MAP_TAB] =
-                        [vec![combo, catalogued, zoom_out, sector_search], picked, vec![map.hwnd, sectors.list, sector_systems.list, confirmed.list]].concat();
+                    pages[MAP_TAB] = vec![combo, zoom_out, sector_search, map.hwnd, sectors.list, sector_systems.list, confirmed.list];
                     pages[CODEX_TAB] = [vec![codex_region], codex.lists()].concat();
                     pages[TRADE_TAB] = vec![trade.list];
                     pages[ENGINEERS_TAB] = vec![engineers.list];
                     pages[GUARDIAN_TAB] = vec![guardian.list];
                     pages[THARGOID_TAB] = vec![thargoid.list];
-                    pages[CARRIER_TAB] = [vec![carrier_name, carrier_plot], fixed, vec![carrier.hwnd]].concat();
+                    pages[CARRIER_TAB] = [vec![carrier_name, carrier_plot], routes.clone(), vec![carrier.hwnd]].concat();
                     pages[STATS_TAB] = vec![stats.hwnd];
                     pages[SETTINGS_TAB] = vec![settings_tabs];
                     pages[LOG_TAB] = vec![edit];
@@ -781,6 +828,7 @@ impl MainWindow {
                         keys.controls(),
                         [vec![map_kinds_label], map_kind_checks.clone()].concat(),
                         [vec![tour_kinds_label], tour_kind_checks.clone(), vec![tour_help]].concat(),
+                        [publish_checks.clone(), edsm_labels.clone(), edsm_fields.clone(), vec![publish_help, publish_status]].concat(),
                     ];
                     sub.extend(keep_captures.map(|c| vec![c]));
                     sub
@@ -791,7 +839,6 @@ impl MainWindow {
                 confirmed_scope: RefCell::new(None),
                 confirmed_systems: Vec::new(),
                 combo,
-                catalogued,
                 keep_captures,
                 pref_checks,
                 pref_labels,
@@ -801,6 +848,11 @@ impl MainWindow {
                 tour_kinds_label,
                 tour_kind_checks,
                 tour_help,
+                publish_checks: [publish_checks[0], publish_checks[1]],
+                edsm_labels: [edsm_labels[0], edsm_labels[1]],
+                edsm_fields: [edsm_fields[0], edsm_fields[1]],
+                publish_help,
+                publish_status,
                 routes,
                 route_flash: None,
                 carrier_name,
@@ -846,6 +898,10 @@ impl MainWindow {
             draggable: on[4],
             size: pick(0, &crate::prefs::SIZE_CHOICES, was.size),
             opacity: pick(1, &crate::prefs::OPACITY_CHOICES, was.opacity),
+            dss_min: pick(2, &crate::prefs::DSS_CHOICES, was.dss_min),
+            route_width: pick(3, &crate::prefs::ROUTE_WIDTH_CHOICES, was.route_width),
+            publish_edsm: send(self.publish_checks[0], BM_GETCHECK, 0, 0) == 1,
+            publish_neutrons: send(self.publish_checks[1], BM_GETCHECK, 0, 0) == 1,
             map_kinds,
             tour_kinds,
         }
@@ -877,7 +933,6 @@ impl MainWindow {
         send(self.combo, WM_SETFONT, ui, 1);
         send(self.codex_region, WM_SETFONT, ui, 1);
         self.codex.set_font(ui);
-        send(self.catalogued, WM_SETFONT, ui, 1);
         for &control in self
             .keep_captures
             .iter()
@@ -889,6 +944,10 @@ impl MainWindow {
             .chain([&self.tour_kinds_label])
             .chain(&self.tour_kind_checks)
             .chain([&self.tour_help])
+            .chain(&self.publish_checks)
+            .chain(&self.edsm_labels)
+            .chain(&self.edsm_fields)
+            .chain([&self.publish_help, &self.publish_status])
         {
             send(control, WM_SETFONT, ui, 1);
         }
@@ -937,12 +996,16 @@ impl MainWindow {
             place(check, left + col * px(PREF_CHECK_WIDTH), top + row * px(CHECK_HEIGHT), px(PREF_CHECK_WIDTH), px(CHECK_HEIGHT));
         }
         let levels_top = top + check_rows * px(CHECK_HEIGHT) + px(GAP / 2);
+        let step = px(PREF_LABEL_WIDTH) + px(PREF_COMBO_WIDTH) + px(GAP) * 3;
+        let per_row = ((sub_w + px(GAP) * 3) / step).max(1);
         for (i, (&caption, &combo)) in self.pref_labels.iter().zip(&self.pref_combos).enumerate() {
-            let x = left + i as i32 * (px(PREF_LABEL_WIDTH) + px(PREF_COMBO_WIDTH) + px(GAP) * 3);
-            place(caption, x, levels_top + px(3), px(PREF_LABEL_WIDTH), px(CHECK_HEIGHT));
-            place(combo, x + px(PREF_LABEL_WIDTH) + px(GAP), levels_top, px(PREF_COMBO_WIDTH), px(COMBO_DROP));
+            let (row, col) = (i as i32 / per_row, i as i32 % per_row);
+            let (x, y) = (left + col * step, levels_top + row * (px(CHECK_HEIGHT) + px(GAP)));
+            place(caption, x, y + px(3), px(PREF_LABEL_WIDTH), px(CHECK_HEIGHT));
+            place(combo, x + px(PREF_LABEL_WIDTH) + px(GAP), y, px(PREF_COMBO_WIDTH), px(COMBO_DROP));
         }
-        let summary_top = levels_top + px(CHECK_HEIGHT) + px(GAP * 2);
+        let level_rows = (self.pref_combos.len() as i32 + per_row - 1) / per_row;
+        let summary_top = levels_top + level_rows * (px(CHECK_HEIGHT) + px(GAP)) + px(GAP);
         let summary_h = (list_height(self.outcomes.list, KINDS.len()) + px(4)).min(sub.bottom - px(GAP) - summary_top);
         place(self.outcomes.list, left, summary_top, sub_w, summary_h);
         for (i, (&label, &button)) in self.keys.labels.iter().zip(&self.keys.buttons).enumerate() {
@@ -963,6 +1026,19 @@ impl MainWindow {
         let tour_rows = (self.tour_kind_checks.len() as i32 + PREF_COLUMNS - 1) / PREF_COLUMNS;
         let help_top = top + (1 + tour_rows) * px(CHECK_HEIGHT) + px(GAP * 2);
         place(self.tour_help, left, help_top, sub_w.min(PREF_COLUMNS * px(PREF_CHECK_WIDTH)), TOUR_HELP_LINES * px(CHECK_HEIGHT));
+        for (i, &check) in self.publish_checks.iter().enumerate() {
+            place(check, left, top + i as i32 * px(CHECK_HEIGHT), px(PUBLISH_CHECK_WIDTH).min(sub_w), px(CHECK_HEIGHT));
+        }
+        let fields_top = top + 2 * px(CHECK_HEIGHT) + px(GAP);
+        for (i, (&caption, &field)) in self.edsm_labels.iter().zip(&self.edsm_fields).enumerate() {
+            let y = fields_top + i as i32 * (px(CHECK_HEIGHT) + px(GAP));
+            place(caption, left, y + px(3), px(PREF_LABEL_WIDTH), px(CHECK_HEIGHT));
+            place(field, left + px(PREF_LABEL_WIDTH + GAP), y, px(PUBLISH_FIELD_WIDTH), px(CHECK_HEIGHT + 2));
+        }
+        let publish_help_top = fields_top + 2 * (px(CHECK_HEIGHT) + px(GAP)) + px(GAP);
+        let help_w = sub_w.min(px(PUBLISH_CHECK_WIDTH + 80));
+        place(self.publish_help, left, publish_help_top, help_w, PUBLISH_HELP_LINES * px(CHECK_HEIGHT));
+        place(self.publish_status, left, publish_help_top + (PUBLISH_HELP_LINES + 1) * px(CHECK_HEIGHT), help_w, 3 * px(CHECK_HEIGHT));
         if let Some(check) = self.keep_captures {
             place(check, left, top, px(KEEP_CAPTURES_WIDTH).min(sub_w), px(CHECK_HEIGHT));
         }
@@ -971,16 +1047,13 @@ impl MainWindow {
         let table_h = (self.sectors.height_for(SECTOR_ROWS + 1) + px(4)).min(page.bottom - table_top);
         place(self.map.hwnd, page.left, page.top, w, h);
         place(self.combo, page.left + px(GAP), page.top + px(5), px(COMBO_WIDTH), px(COMBO_DROP));
-        place(self.catalogued, page.left + px(GAP * 2 + COMBO_WIDTH), page.top + px(6), px(CHECK_WIDTH), px(CHECK_HEIGHT));
         place(self.zoom_out, page.left + px(GAP), page.top + px(MAP_BAND + GAP), px(ZOOM_WIDTH), px(CHECK_HEIGHT + 4));
-        let search_left = GAP * 3 + COMBO_WIDTH + CHECK_WIDTH;
+        let search_left = GAP * 2 + COMBO_WIDTH;
         place(self.sector_search, page.left + px(search_left), page.top + px(5), px(MAP_SEARCH_WIDTH), px(SEARCH_DROP));
         place(self.carrier_name, page.left + px(GAP), page.top + px(5), px(SEARCH_WIDTH), px(CHECK_HEIGHT + 2));
         place(self.carrier_plot, page.left + px(GAP * 2 + SEARCH_WIDTH), page.top + px(4), px(ROUTE_WIDTH), px(CHECK_HEIGHT + 4));
-        let mut fixed = 0;
-        for (&route, _) in self.routes.iter().zip(CARRIER_BUTTONS).rev().filter(|(_, (_, to))| to.is_some()) {
-            fixed += 1;
-            let x = page.left + px(GAP * 2 + SEARCH_WIDTH + (GAP + ROUTE_WIDTH) * (CARRIER_FIXED as i32 + 1 - fixed));
+        for (i, &route) in self.routes.iter().enumerate() {
+            let x = page.left + px(GAP * 2 + SEARCH_WIDTH + (GAP + ROUTE_WIDTH) * (i as i32 + 1));
             place(route, x, page.top + px(4), px(ROUTE_WIDTH), px(CHECK_HEIGHT + 4));
         }
         place(self.carrier.hwnd, page.left, page.top, w, h);
@@ -1002,7 +1075,7 @@ impl MainWindow {
     fn show_selected(&self) {
         let selected = send(self.tabs, TCM_GETCURSEL, 0, 0).max(0) as usize;
         if selected == MAP_TAB {
-            push_ask(UiAsk::MapRegions { catalogued: self.include_catalogued() });
+            push_ask(UiAsk::MapRegions);
             push_ask(UiAsk::MapConfirmed);
             self.confirmed_scope.replace(None);
             self.check_confirmed();
@@ -1074,7 +1147,7 @@ impl MainWindow {
         self.square = false;
         self.sector_systems.clear();
         self.fit_tables();
-        push_ask(UiAsk::RegionSectors { region_id, catalogued: self.include_catalogued() });
+        push_ask(UiAsk::RegionSectors { region_id });
         self.ask_sectors(Some(region_id));
         self.show_map_level();
     }
@@ -1108,10 +1181,10 @@ impl MainWindow {
         let (x, y, w, most) = self.table_box;
         let dpi = unsafe { GetDpiForWindow(self.hwnd) }.max(96) as i32;
         let px = |v: i32| v * dpi / 96;
-        let (gap, button_w, button_h) = (px(GAP), px(ROUTE_WIDTH), px(CHECK_HEIGHT + 4));
+        let gap = px(GAP);
         let shown = if self.map.zoomed_region().is_some() && !self.square { self.sector_systems.list } else { self.sectors.list };
         let confirmed_h = list_height(self.confirmed.list, CONFIRMED_ROWS);
-        let reserved = gap + button_h + gap + confirmed_h;
+        let reserved = gap + confirmed_h;
         for list in [self.sectors.list, self.sector_systems.list] {
             let h = fitted_height(list).min(self.sectors.height_for(SECTOR_ROWS + 1) + px(4)).min(most - reserved).max(0);
             unsafe {
@@ -1120,16 +1193,8 @@ impl MainWindow {
             if list != shown {
                 continue;
             }
-            let row = y + h + gap;
             self.map.set_caption_line(px(CAPTION_HEIGHT));
-            let mut right = x + w;
-            for (&route, _) in self.routes.iter().zip(CARRIER_BUTTONS).rev().filter(|(_, (_, to))| to.is_none()) {
-                unsafe {
-                    let _ = MoveWindow(route, right - button_w, row, button_w, button_h, true);
-                }
-                right -= button_w + gap;
-            }
-            let below = row + button_h + gap;
+            let below = y + h + gap;
             unsafe {
                 let _ = MoveWindow(self.confirmed.list, x, below, w, confirmed_h, true);
             }
@@ -1157,13 +1222,13 @@ impl MainWindow {
 
     fn ask_sector_view(&self, sector: String, locate: bool) {
         let column = KINDS[self.map.kind()].column;
-        push_ask(UiAsk::SectorView { sector, column, catalogued: self.include_catalogued(), limit: SECTOR_SYSTEMS_LIMIT, locate });
+        push_ask(UiAsk::SectorView { sector, column, limit: SECTOR_SYSTEMS_LIMIT, locate });
     }
 
     fn sector_clicked(&self, sector: String) {
         let kind = &KINDS[self.map.kind()];
         self.ask_sector_view(sector.clone(), false);
-        push_ask(UiAsk::SectorBest { sector, catalogued: self.include_catalogued(), column: kind.column, kind: kind.name });
+        push_ask(UiAsk::SectorBest { sector, column: kind.column, kind: kind.name });
     }
 
     fn show_sector_view(&mut self, view: SectorView, locate: bool) {
@@ -1223,8 +1288,7 @@ impl MainWindow {
     fn ask_sectors(&self, region_id: Option<i64>) {
         if let Some(region_id) = region_id {
             let column = KINDS[self.map.kind()].column;
-            let catalogued = self.include_catalogued();
-            push_ask(UiAsk::Sectors { region_id, catalogued, column, limit: SECTOR_ROWS as i64 });
+            push_ask(UiAsk::Sectors { region_id, column, limit: SECTOR_ROWS as i64 });
         }
     }
 
@@ -1282,23 +1346,6 @@ impl MainWindow {
         }
     }
 
-    fn include_catalogued(&self) -> bool {
-        send(self.catalogued, BM_GETCHECK, 0, 0) == 1
-    }
-
-    fn catalogued_changed(&mut self) {
-        let catalogued = self.include_catalogued();
-        self.map.set_catalogued(catalogued);
-        push_ask(UiAsk::MapRegions { catalogued });
-        self.ask_sectors(self.map.selected_region());
-        if let Some(region_id) = self.map.zoomed_region() {
-            push_ask(UiAsk::RegionSectors { region_id, catalogued });
-        }
-        if let Some(sector) = self.map.picked_sector() {
-            self.ask_sector_view(sector, false);
-        }
-    }
-
     fn draw_route(&self, item: &DRAWITEMSTRUCT) {
         let pressed = item.itemState.0 & ODS_SELECTED.0 != 0 || self.route_flash == Some(item.hwndItem);
         let (back, text) = if item.itemState.0 & ODS_DISABLED.0 != 0 {
@@ -1350,20 +1397,12 @@ impl MainWindow {
             return;
         }
         self.flash_route(Some(self.carrier_plot));
-        push_ask(UiAsk::CarrierRoute { destination: Some(name) });
+        push_ask(UiAsk::CarrierRoute { destination: name });
     }
 
     fn colour_edit(&self, dc: HDC) -> LRESULT {
         unsafe {
             SetTextColor(dc, colorref(TABLE_TEXT));
-            SetBkColor(dc, colorref(TABLE_ROW));
-        }
-        LRESULT(self.band.0 as isize)
-    }
-
-    fn colour_check(&self, dc: HDC) -> LRESULT {
-        unsafe {
-            SetTextColor(dc, colorref(HEADER_TEXT));
             SetBkColor(dc, colorref(TABLE_ROW));
         }
         LRESULT(self.band.0 as isize)
@@ -1432,6 +1471,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_COMMAND => {
             let code = ((wparam.0 >> 16) & 0xffff) as u32;
+            if code == EN_KILLFOCUS {
+                with_main(|m| {
+                    if m.edsm_fields.iter().any(|f| f.0 as isize == lparam.0) {
+                        push_ask(UiAsk::EdsmAccount { commander: window_text(m.edsm_fields[0]), key: window_text(m.edsm_fields[1]) });
+                    }
+                });
+            }
             if code == CBN_EDITCHANGE || code == CBN_SELENDOK {
                 with_main(|m| {
                     if m.sector_search.0 as isize == lparam.0 {
@@ -1458,10 +1504,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             if code == BN_CLICKED {
                 with_main(|m| {
-                    if m.catalogued.0 as isize == lparam.0 {
-                        m.catalogued_changed();
-                    }
-                    if m.pref_checks.iter().chain(&m.map_kind_checks).chain(&m.tour_kind_checks).any(|c| c.0 as isize == lparam.0) {
+                    if m.pref_checks.iter().chain(&m.map_kind_checks).chain(&m.tour_kind_checks).chain(&m.publish_checks).any(|c| c.0 as isize == lparam.0) {
                         push_ask(UiAsk::Prefs(m.chosen_prefs()));
                     }
                     if let Some(check) = m.keep_captures.filter(|c| c.0 as isize == lparam.0) {
@@ -1480,7 +1523,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     }
                     if let Some(i) = m.routes.iter().position(|r| r.0 as isize == lparam.0) {
                         m.flash_route(Some(m.routes[i]));
-                        push_ask(UiAsk::CarrierRoute { destination: CARRIER_BUTTONS[i].1.map(String::from) });
+                        push_ask(UiAsk::CarrierRoute { destination: CARRIER_BUTTONS[i].1.to_string() });
                     }
                 });
             }
@@ -1495,16 +1538,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 Err(_) => None,
             });
             coloured.unwrap_or_else(|| unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) })
-        }
-        WM_CTLCOLORSTATIC => {
-            let checked = MAIN.with(|cell| match cell.try_borrow() {
-                Ok(guard) => guard
-                    .as_ref()
-                    .filter(|m| m.catalogued.0 as isize == lparam.0)
-                    .map(|m| m.colour_check(HDC(wparam.0 as *mut _))),
-                Err(_) => None,
-            });
-            checked.unwrap_or_else(|| unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) })
         }
         WM_NOTIFY => {
             let header = unsafe { &*(lparam.0 as *const NMHDR) };
@@ -1555,7 +1588,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                                 let kind = &KINDS[m.map.kind()];
                                 push_ask(UiAsk::SectorBest {
                                     sector,
-                                    catalogued: m.include_catalogued(),
                                     column: kind.column,
                                     kind: kind.name,
                                 });

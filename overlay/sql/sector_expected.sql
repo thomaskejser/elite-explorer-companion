@@ -10,7 +10,7 @@ JOIN {{MODEL}}.sector sc ON sc.sector = p.sector
 LEFT JOIN {{MODEL}}.sector_known k ON k.sector_id = sc.sector_id
 LEFT JOIN conf f ON f.sector = p.sector
 {{SEEN_JOIN}}
-WHERE sc.region_id = ? AND (? OR NOT p.is_catalog) AND {{OFFERABLE}}
+WHERE sc.region_id = ? AND {{OFFERABLE}}
 GROUP BY p.sector
 ORDER BY {{P_ORDER}} DESC
 LIMIT ?
