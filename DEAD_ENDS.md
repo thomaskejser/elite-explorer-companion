@@ -18,7 +18,7 @@ Facts were verified against the model database when written.
 
 Why it is dead before a scan:
 
-1. **No spatial pattern.** The 67 systems are scattered galaxy-wide: galactocentric radius 604 → 41,247 ly, Sol-distance 300 → 56,707 ly, with only a faint near-core hint (the Byoomao systems).
+1. **No spatial pattern.** The 67 systems are scattered galaxy-wide: galactocentric radius 604 → 41,247 Ly, Sol-distance 300 → 56,707 Ly, with only a faint near-core hint (the Byoomao systems).
 2. **No property pattern short of the scan.** Only mild subtype enrichment (Class IV ~1.5×, water-based-life ~1.4×), diluted because a green system holds several gas giants of which only one is green.
    The trigger is a surface temperature exact to the last bit of a 32-bit float, which no boxel or system-level property carries.
 3. **Atmosphere composition is not the trigger**, so re-extracting it from the raw Spansh dump would not help.
@@ -108,7 +108,7 @@ Even then, resolve the ~8,500 in-game names against SIMBAD individually: a few t
 - **Filling a boxel's index range from 0.**
   It inflates the boxel-gap layer from 207,776 to 1,069,699,995 systems that need not exist; gaps are enumerated only between known indices.
 - **Wolf-Rayet counts from mass-code-h gap systems.**
-  They made Wolf-Rayets look richer than black holes on the fringe (~2,630 vs ~630) and gave 7–17 per sector near Sol, yet no unscanned h system lies within 5,000 ly of Sol; every such count came from fabricated h gap systems.
+  They made Wolf-Rayets look richer than black holes on the fringe (~2,630 vs ~630) and gave 7–17 per sector near Sol, yet no unscanned h system lies within 5,000 Ly of Sol; every such count came from fabricated h gap systems.
 - **A radius-only rate curve.**
   It fails a spatial hold-out, because density has arm and directional structure; the loader fits per mass code and radius band on explored boxels.
 - **A k-nearest-boxel local rate.**
@@ -121,7 +121,7 @@ Even then, resolve the ~8,500 in-game names against SIMBAD individually: a few t
 **Status:** closed; no generator of a system's position from its id64 can be identified from the data.
 
 - **Target:** find the pseudorandom function the Stellar Forge uses to place a system inside its boxel, so a boxel-predicted system could be given its exact coordinates.
-- **Why it looked possible:** the id64 decodes exactly to sector, boxel, mass code and n2 (100% of 6,428,929 sampled systems match their names, 99.9999% sit inside the decoded boxel), and coordinates are stored to 1/32 ly, so each system carries 25–40 bits of the generator's output.
+- **Why it looked possible:** the id64 decodes exactly to sector, boxel, mass code and n2 (100% of 6,428,929 sampled systems match their names, 99.9999% sit inside the decoded boxel), and coordinates are stored to 1/32 Ly, so each system carries 25–40 bits of the generator's output.
   The right generator would reproduce millions of systems exactly, and a wrong one would match almost none.
 - **Why it is dead:** every fingerprint of a weak generator is absent, over the 8,043,750 systems with n2 ≥ 8 in the eight densest sectors.
   - **Low bits:** the lowest bits of the 1/32-ly offset depend on neither n2, the boxel nor each other (24 contingency tests, one at p = 0.029, the rest 0.09–0.97).
@@ -133,7 +133,7 @@ Even then, resolve the ~8,500 in-game names against SIMBAD individually: a few t
   Position correlation is +0.21 to +0.28 at lag 1, +0.11 to +0.13 at lag 2, +0.05 to +0.08 at lag 3, and a flat +0.01 to +0.06 from lag 8, where a good hash of each id64 would give 0 and a weak one a constant step.
   That is a sequential process per boxel, n2 being the order stars come out of it, so placing star n means replaying stars 0 to n−1, most of which are missing from the known systems.
 - **What the data does show, and stays usable:**
-  - The first system of a boxel (n2 = 0) lies about half the time (0.47–0.50 by mass code) uniformly in the cube [0, 3L) minus the cube [0, L) at the boxel's lowest corner, with L = 1, 2, 2, 5 and 10 ly for mass codes a to e, edges exact to the whole light year; the rest are uniform over the boxel.
+  - The first system of a boxel (n2 = 0) lies about half the time (0.47–0.50 by mass code) uniformly in the cube [0, 3L) minus the cube [0, L) at the boxel's lowest corner, with L = 1, 2, 2, 5 and 10 Ly for mass codes a to e, edges exact to the whole light year; the rest are uniform over the boxel.
     The weight falls to about 0.09, 0.03, 0.013 and 0.007 for n2 = 1 to 4, and the class mix inside the shell equals the one outside it.
   - A primary's mass is a whole number of 1/256 solar masses, near-uniform inside its mass code's band (b: 51–114, c: 115–229).
   - Arrival class carries 2.78 bits with nothing known, 1.26 given the mass code and 1.20 adding height above the plane and galactocentric radius; n2, the shell and the position inside the boxel add nothing.

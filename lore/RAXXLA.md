@@ -21,8 +21,8 @@ Started: 2026-07-13.
 
 ### F2 — Ruled out: Raxxla is not a "disguised" procedural system
 
-- Procedural names are spatially deterministic (a sector = one ~1280 ly cube).
-- Across all ~194.5M procedural systems, the **maximum** deviation of a system from its own sector's centroid is **1,681 ly**, and **zero** systems lie beyond 2,500 ly.
+- Procedural names are spatially deterministic (a sector = one ~1280 Ly cube).
+- Across all ~194.5M procedural systems, the **maximum** deviation of a system from its own sector's centroid is **1,681 Ly**, and **zero** systems lie beyond 2,500 Ly.
 - No system's name is inconsistent with its location: no hand-placed system hides under a fake procedural name in the visible data.
 
 ### F3 — The special-system landscape (candidate pool, all known)
@@ -36,8 +36,8 @@ Started: 2026-07-13.
 ### F4 — Geometric anomalies (option 3): explained, not mysterious
 
 - **Off-plane (|y|):** the disk is thin — 178.8M systems at |y|<1000; only **49** above |y|>6000 (extreme |y| = 39,518).
-  Beyond-rim max galactocentric radius ≈ 50,095 ly.
-- **Isolation:** **14,872 systems have no known neighbour within ~100 ly** (beyond normal jump range).
+  Beyond-rim max galactocentric radius ≈ 50,095 Ly.
+- **Isolation:** **14,872 systems have no known neighbour within ~100 Ly** (beyond normal jump range).
 - The extreme off-plane, beyond-rim and isolated systems are **overwhelmingly hand-named real catalogue stars** (HIP/HD/PSR/X-ray binaries like `Swift J1753.5-0127`) at their true 3D coordinates — geometrically extreme but *explained by real astronomy*.
 - Geometry surfaces **no unexplained procedural outlier**: nothing in the visible data is both anomalous and inexplicable.
 
@@ -57,7 +57,7 @@ F6 shows this premise does not follow from its source.
 
 ### F5 — Translation measured, lore reviewed (2026-07-13)
 
-- **Name<->coordinate translation validated**: name->coordinate via data-anchored sector lookup; median locate error **546 ly** (p95 863) on known systems — sector-level precision as expected for 1280 ly sectors.
+- **Name<->coordinate translation validated**: name->coordinate via data-anchored sector lookup; median locate error **546 Ly** (p95 863) on known systems — sector-level precision as expected for 1280 Ly sectors.
   It reported whether a clue system is present/absent, refined to boxel level, covered the 12,064 sectors that have uploaded systems, and `near x y z r` listed neighbours of any coordinate.
 - **Lore compiled → `RAXXLA_LORE.md`** with per-clue interpretation:
   - **Reorte→Riedquat line (C1)** verified: unit (−0.787, 0, −0.616) to the −x/−z rim = the Formidine Rift.

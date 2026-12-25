@@ -74,7 +74,7 @@ The other targets gate the same way:
 - **The rate is not uniform within a band.**
   Across the 423 sectors with at least 50 scanned mass-h systems, the per-sector counts scatter 31× (Wolf-Rayet) and 36× (black hole) the binomial spread of a shared rate per 2 kly band and grid layer.
 - **One grid layer is a population of its own.**
-  Sectors are 1,280 ly cubes, and the layer spanning y = −25 to +1,255 is Wolf-Rayet-rich and black-hole-poor; the step sits on the sector face, not on a gradient in height.
+  Sectors are 1,280 Ly cubes, and the layer spanning y = −25 to +1,255 is Wolf-Rayet-rich and black-hole-poor; the step sits on the sector face, not on a gradient in height.
 
   | sector layer (y) | sectors | scanned systems | Wolf-Rayet | black hole |
   | --- | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ The other targets gate the same way:
   | −25 to +1,255 | 212 | 24,949 | 0.393 | 0.057 |
   | +1,255 to +2,535 | 195 | 26,729 | 0.156 | 0.389 |
 
-  - In the 320 ly below y = −25 the shares are 0.155 and 0.379 (7,442 systems); in the 320 ly above y = 0 they are 0.404 and 0.057 (6,256 systems).
+  - In the 320 Ly below y = −25 the shares are 0.155 and 0.379 (7,442 systems); in the 320 Ly above y = 0 they are 0.404 and 0.057 (6,256 systems).
   - 102 of the 104 sectors in that layer with at least 50 scanned systems have a black-hole share below 0.15.
 - **In the other layers each sector draws its own type.**
   A Wolf-Rayet sector holds about 0.39 Wolf-Rayets and 0.07 black holes per scanned system, a black-hole sector about 0.13 and 0.44, and the two shares correlate at −0.66 across the 426 sectors with at least 50 scanned systems.
@@ -91,7 +91,7 @@ The other targets gate the same way:
 - **A neighbour says nothing about a sector's type once its layer is known.**
   Face-adjacent sectors in one layer share a type 72% of the time, and the layer's own mix gives 74% by chance; sectors 3–8 cells apart agree as often.
 - **The type does not blend at a sector face.**
-  Across faces where a Wolf-Rayet sector meets a black-hole sector, the Wolf-Rayet share stays 0.386–0.408 on one side and 0.125–0.135 on the other in every 160 ly slice from the face inward.
+  Across faces where a Wolf-Rayet sector meets a black-hole sector, the Wolf-Rayet share stays 0.386–0.408 on one side and 0.125–0.135 on the other in every 160 Ly slice from the face inward.
 - **Sector totals hold within a type.**
   In the six sectors the mass-h plot experiment left at least 80% observed, all black-hole sectors, the band rate times the sector's numbers gives 517 Wolf-Rayets and 1,558 black holes against 517 and 1,559 estimated from scans, plots and the plotted rate for the rest.
   In the five Wolf-Rayet sectors it plotted, the band rate gives 1,501 black holes where about 126 are found or estimated.
@@ -103,7 +103,7 @@ The other targets gate the same way:
 - A sector's count of mass-h systems is its highest known h number plus one.
   A random galaxy-map probe of 48 sectors at every radius, outside the cross, found the next number in 8 and the number five above it in none, so the count is within 4 of the end everywhere the probe reached.
 - Check: the 4,421 procedural sectors outside the cross with at least one known mass-h system, measured 2026-11-05 on the log of the count; a sector with no known mass-h system is not in the fit.
-- **Distance to the core alone explains 18% of the spread**; disk radius together with the 1,280 ly grid layer explains 76%.
+- **Distance to the core alone explains 18% of the spread**; disk radius together with the 1,280 Ly grid layer explains 76%.
 
   | fit | residual variance of ln count |
   | --- | --- |
@@ -155,23 +155,23 @@ The other targets gate the same way:
 
 - The void cross is a plus sign of sector strips through Sol on a top-down map, the macro `void_cross`, where the Stellar Forge suppresses mass-h systems and the rare objects they hold (GLOSSARY.md).
 - Within it, rare objects are also suppressed in two slabs straddling the x = 0 and z = 0 planes, by distance from the plane.
-  - Players report it as a Stellar Forge suppression of black holes, neutron stars, white dwarfs, Wolf-Rayets, blue and large stars near the galaxy's axes, an 800 ly gap on EDAstro's star-type maps ([Scott Manley, 2019](https://x.com/DJSnM/status/1166234048919822336), [Stellar Forge wiki](https://elite-dangerous.fandom.com/wiki/Stellar_Forge)).
+  - Players report it as a Stellar Forge suppression of black holes, neutron stars, white dwarfs, Wolf-Rayets, blue and large stars near the galaxy's axes, an 800 Ly gap on EDAstro's star-type maps ([Scott Manley, 2019](https://x.com/DJSnM/status/1166234048919822336), [Stellar Forge wiki](https://elite-dangerous.fandom.com/wiki/Stellar_Forge)).
   - No source found gives its edges, so the edges below are this project's measurements.
-  - The 800 ly gap is the core within about 400 ly of a plane, where black holes, neutrons and supergiants are near 0.
+  - The 800 Ly gap is the core within about 400 Ly of a plane, where black holes, neutrons and supergiants are near 0.
   - It is a slab, not an axis: at |x| < 300 the core is near 0 at every height, |y| < 300 through |y| > 1,500, and the Wolf-Rayet strip holds none at any height.
 - Wolf-Rayets are absent in whole sector cells, not within a distance of the planes: sector columns 38–40 (x = −1,345 to +2,495) and rows 18–19 (z = −1,065 to +1,495), the void cross.
-  - The void cross is not centred on Sol: it reaches 2,495 ly on +x and only 1,065 ly on −z.
-  - 0 of 3,882 scanned mass-h systems inside hold a Wolf-Rayet, 1,368 of them beyond 1,200 ly of either plane.
-  - Outside, the share is about 19%, and it jumps to that within 20 ly of the x edges at −1,345 and +2,495.
+  - The void cross is not centred on Sol: it reaches 2,495 Ly on +x and only 1,065 Ly on −z.
+  - 0 of 3,882 scanned mass-h systems inside hold a Wolf-Rayet, 1,368 of them beyond 1,200 Ly of either plane.
+  - Outside, the share is about 19%, and it jumps to that within 20 Ly of the x edges at −1,345 and +2,495.
   - The z edges rest on fewer systems: none of 81 scanned mass-h systems inside the z strip and outside the x strip holds one, where about 15 are expected.
   - Mass-h systems themselves are about 10× sparser inside the x strip.
-  - Check: scanned mass-h systems with |z| > 2,500, in 20 ly bins of x across each edge, measured 2026-11-06.
-- Black holes are not zero there, only ~1,000× rarer: 7 within 100 ly of a plane where 3,144 were expected.
+  - Check: scanned mass-h systems with |z| > 2,500, in 20 Ly bins of x across each edge, measured 2026-11-06.
+- Black holes are not zero there, only ~1,000× rarer: 7 within 100 Ly of a plane where 3,144 were expected.
 - Check: 2.86M scanned e/f/g/h systems measured by `least(|x|, |z|)` against rates fitted outside the slabs.
 
 | distance to nearer plane | BH | WR | neutron | white dwarf | O-type | supergiant |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0–100 ly | 0.001× | **0×** | **0×** | 0.005× | 0.054× | **0×** |
+| 0–100 Ly | 0.001× | **0×** | **0×** | 0.005× | 0.054× | **0×** |
 | 100–200 | 0.006× | **0×** | **0×** | 0.013× | 0.126× | 0.002× |
 | 200–400 | 0.031× | **0×** | 0.023× | 0.014× | 0.157× | 0.017× |
 | 400–600 | 0.262× | **0×** | 0.230× | 0.008× | 0.690× | 0.312× |
@@ -180,11 +180,11 @@ The other targets gate the same way:
 | 2000+ | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× |
 
 - Every other target changes at the strip edges too, beyond the distance suppression near the planes.
-  - Beyond 1,000 ly of a plane, black holes run 1.03–1.25× their rate outside the strips, while neutron stars run 0.82–0.99×, white dwarfs about 0.8–0.87× and supergiants about 0.7–0.87×.
+  - Beyond 1,000 Ly of a plane, black holes run 1.03–1.25× their rate outside the strips, while neutron stars run 0.82–0.99×, white dwarfs about 0.8–0.87× and supergiants about 0.7–0.87×.
   - Herbig Ae/Be runs 0.56–0.76× across the strips, stepping at x = −1,345.
-  - O-types step down at x = −1,345, and on +x recover near 1,700 ly rather than at the edge.
-  - Near the planes the suppression follows distance, not the grid: black holes, neutrons and supergiants are near 0 within about 350 ly of x = 0 and about half-rate out to about 900 ly.
-  - Check: observed / expected per 160 ly bin of x for scanned e–h systems with |z| > 2,600, and of z for systems outside the x strip, measured 2026-11-06.
+  - O-types step down at x = −1,345, and on +x recover near 1,700 Ly rather than at the edge.
+  - Near the planes the suppression follows distance, not the grid: black holes, neutrons and supergiants are near 0 within about 350 Ly of x = 0 and about half-rate out to about 900 Ly.
+  - Check: observed / expected per 160 Ly bin of x for scanned e–h systems with |z| > 2,600, and of z for systems outside the x strip, measured 2026-11-06.
 - `pred_cross` keys every factor by distance band and by `void_cross`, so each target is measured separately inside and outside the strips; inside them a factor may exceed 1.
 - Wolf-Rayet takes 0 in every cell inside `void_cross` because none is observed there, not because it is assumed.
 - A mass-h name priced from its sector's budget takes the factor capped at 1, since the sector's own count already carries the rise.
@@ -207,7 +207,7 @@ The other targets gate the same way:
 
 - **Catalogued** (`is_catalog` TRUE): real systems in the dumps with exact coordinates that nobody has detail-scanned.
   This is the reliable pool.
-- **Boxel-predicted** (`is_catalog` FALSE): systems in no dump, inferred from internal gaps in a boxel's index sequence or guessed as the first system of a sector's h or g boxel, at boxel-centroid coordinates (±≤1280 ly).
+- **Boxel-predicted** (`is_catalog` FALSE): systems in no dump, inferred from internal gaps in a boxel's index sequence or guessed as the first system of a sector's h or g boxel, at boxel-centroid coordinates (±≤1280 Ly).
   - Gaps are enumerated only in boxels at least 50% observed, which skew hard toward explored space: 93% of gap systems sit inside 20 kly galactocentric.
     The layer is thin and core-biased, so it is no basis for fringe estimates.
   - Gaps lie only between known indices of a boxel; index 0 is guessed only by `pred_boxel_first`, weighted by `p_exist`.

@@ -32,7 +32,7 @@ K goes no higher than giant, and M is the only letter with both a giant and a su
 
 Per class and mass code, from `main.system_body` joined to `main.body` and `main.system_known`:
 
-| class | mass code | bodies | median solar masses | median \|y\| (ly) | share primary |
+| class | mass code | bodies | median solar masses | median \|y\| (Ly) | share primary |
 | --- | --- | --- | --- | --- | --- |
 | red giant | b | 106,153 | 0.27 | 177 | 0.84 |
 | red giant | c | 42,104 | 0.27 | 220 | 0.00 |
@@ -49,8 +49,8 @@ Per class and mass code, from `main.system_body` joined to `main.body` and `main
   They are most likely the M7/M8 IVb red giants that the map draws as regular M stars (see *How the map draws them*), so the detector does not expect to find them.
 - **The detectable targets are mass code d and up**: about 82,000 red giants and 38,000 K giants of a solar mass or more, nearly all the primary star of their system.
 - **Giants and supergiants sit far from the galactic plane.**
-  Their median height is 932–1,700 ly against 238 ly for every known system.
-  This is more than their mass code explains: mass-d red giants sit at 1,151 ly, all mass-d systems at 351 ly.
+  Their median height is 932–1,700 Ly against 238 Ly for every known system.
+  This is more than their mass code explains: mass-d red giants sit at 1,151 Ly, all mass-d systems at 351 Ly.
 - **Secondary stars probably cannot be seen on the map**, which is believed to draw each system's primary only; no c-mass red giant is a primary.
   The screenshots must confirm this.
 - **The 16,092 non-procedural K giants are real catalogue stars** at known positions: calibration points, not discoveries.
@@ -61,7 +61,7 @@ What players report about realistic mode:
 
 - Giants and supergiants are "big spheres that are distinctly larger than regular stars"; supergiants are "big blue-white, white and red spheres" ([HerzbubeWiki, EDExploration](https://wiki.herzbube.ch/wiki/EDExploration)).
 - The M7 IVb and M8 IVb red giants are the exception and look like regular class M stars (same source).
-- Supergiants "tend to be visible from relatively far away" but are "not easy to spot"; panning with the grid at 10 or 100 ly per square works moderately well (same source).
+- Supergiants "tend to be visible from relatively far away" but are "not easy to spot"; panning with the grid at 10 or 100 Ly per square works moderately well (same source).
 - A supergiant shifts less than its neighbours when the view rotates, because it is farther away than it looks (same source).
 - Size alone "doesn't help to distinguish regular B class stars from blue-white supergiants" (same source).
 - Betelgeuse "stands out, and appears bigger" on the map ([Steam discussion](https://steamcommunity.com/app/359320/discussions/0/595144308454099345)).
@@ -159,7 +159,7 @@ Each piece reuses something the overlay already has:
 ## The experiment that decides it
 
 1. Pick a spot near known giants and supergiants of the hard pairs: a red supergiant beside red giants, a blue-white supergiant beside B stars, a G supergiant, and a K giant.
-2. Take about ten captures in realistic mode with `SHIFT+S`, at grid spacings of 10 and 100 ly, noting the system each is centred on.
+2. Take about ten captures in realistic mode with `SHIFT+S`, at grid spacings of 10 and 100 Ly, noting the system each is centred on.
    Take some as pairs with the camera nudged between them.
 3. Measure offline, in Python, whether the known giants separate from their neighbours on width, on height off the plane and on parallax.
 4. If they separate, build the pipeline; if not, record the measurements in `DEAD_ENDS.md`.
@@ -168,7 +168,7 @@ Each piece reuses something the overlay already has:
 
 Realistic mode draws a black hole as a disc of pure black, every pixel (0, 0, 0), with a hard edge and no glow: the known black hole Eol Prou IW-W e1-3121 is a 13 px disc.
 Nothing else on the map is that black except the game's own panels and the gaps in their text, so `stars::scan` keeps a pure-black patch (every channel at most 16) only when it is round (filling at least 0.6 of its box, since a hard-edged disc of 13 px fills only 0.66 once its single tip pixels widen the box, and at most 1.3 times as long as wide plus one pixel, since a 10 px disc is 4 by 3), at least 6 px in area, outside the UI mask, and on lit map all round: in the ring from 1.6 to 3 radii out, at most 2% of pixels are dark and the median is at least 50.
-Across all the captures this finds 119 discs, every one an isolated round black disc like the known one, from 3 to 20 px across; the Colonia region holds 15 known black holes within 110 ly.
+Across all the captures this finds 119 discs, every one an isolated round black disc like the known one, from 3 to 20 px across; the Colonia region holds 15 known black holes within 110 Ly.
 The disc shrinks with zoom: IW-W e1-3121 is 180 px in area close up, 39 one zoom step out and 10 two steps out, and from three steps out it is below a pixel and not drawn at all, so a black hole is found only within about two zoom steps of close.
 Below 6 px the map holds hundreds of 2 by 2 black specks, which are not kept until a hover shows what they are.
 The HUD rings each one in `BLACK_HOLE_RING` and the popup counts them.
