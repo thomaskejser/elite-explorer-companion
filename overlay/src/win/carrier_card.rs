@@ -1,6 +1,6 @@
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, DRAW_TEXT_FORMAT, DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_END_ELLIPSIS, DrawTextW, EndPaint,
+    BeginPaint, DRAW_TEXT_FORMAT, DT_CENTER, DT_LEFT, DT_RIGHT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_END_ELLIPSIS, DrawTextW, EndPaint,
     GetTextExtentPoint32W, HDC, HFONT, HGDIOBJ, InvalidateRect, PAINTSTRUCT, SelectObject, SetBkMode, SetTextColor,
     TRANSPARENT,
 };
@@ -14,9 +14,9 @@ use windows::core::{PCWSTR, w};
 
 use crate::database::CARRIER_RANGE_LY;
 use crate::journal::route_tritium;
-use crate::market::{BULK_SUPPLY, FRESH_DAYS, Quotes, RADIUS_LY, Tritium};
+use crate::market::{BULK_SUPPLY, FRESH_DAYS, Quote, Quotes, RADIUS_LY, Search, Tritium};
 use crate::table::{light_years, thousands_i};
-use crate::theme::{FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, MAP_LABEL, Rgb, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
+use crate::theme::{Role, FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, MAP_LABEL, Rgb, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
 use crate::win::clipboard;
 
 use super::expected_table::{colorref, fill};
@@ -27,11 +27,19 @@ const LABEL_W: i32 = 96;
 const ROW_GAP: i32 = 6;
 const SECTION_GAP: i32 = 18;
 const BUTTON_W: i32 = 64;
+const ARROW_W: i32 = 32;
+const CELL_GAP: i32 = 28;
 const BUTTON_GAP: i32 = 12;
 const FLASH_TIMER: usize = 1;
 const FLASH_MS: u32 = 350;
 const COPY: &str = "Copy";
 const PLOT: &str = "Plot";
+const BACK: &str = "\u{25C0}";
+const FORWARD: &str = "\u{25B6}";
+const DISTANCE: &str = "DISTANCE";
+const TRITIUM: &str = "TRITIUM";
+
+pub type Cell = (String, Rgb);
 
 #[derive(Clone, Debug)]
 pub struct Field {
@@ -39,28 +47,46 @@ pub struct Field {
     pub value: String,
     pub copy: bool,
     pub plot: bool,
+    pub cells: Option<[Cell; 2]>,
+    pub step: Option<Search>,
 }
 
 #[derive(Clone, Debug)]
 enum Press {
     Copy(String),
     Plot(String),
+    Step(Search, i32),
 }
 
 impl Field {
     pub fn text(label: &str, value: impl Into<String>) -> Field {
-        Field { label: label.to_string(), value: value.into(), copy: false, plot: false }
+        Field { label: label.to_string(), value: value.into(), copy: false, plot: false, cells: None, step: None }
     }
 
     pub fn system(label: &str, value: impl Into<String>) -> Field {
         let value = value.into();
-        Field { label: label.to_string(), copy: !value.is_empty(), plot: false, value }
+        Field { copy: !value.is_empty(), ..Field::text(label, value) }
     }
 
     pub fn destination(label: &str, value: impl Into<String>) -> Field {
         Field { plot: true, ..Field::system(label, value) }
     }
+
+    pub fn with(self, distance: Cell, tritium: Cell) -> Field {
+        Field { cells: Some([distance, tritium]), ..self }
+    }
 }
+
+pub fn ly_cell(ly: Option<f64>) -> Cell {
+    (ly.map(|d| format!("{} Ly", light_years(d))).unwrap_or_default(), TABLE_TEXT)
+}
+
+pub fn tons_cell(need: Option<(i64, i64)>) -> Cell {
+    match need {
+        Some((need, tank)) if need > tank => (format!("{need} t"), Role::Hot.rgb()),
+        Some((need, _)) => (format!("{need} t"), TABLE_TEXT),
+        None => ("unknown".to_string(), TABLE_TEXT),
+    }}
 
 #[derive(Clone, Debug)]
 pub struct Section {
@@ -73,6 +99,7 @@ pub struct CarrierCard {
     carrier: Vec<Section>,
     load: Option<(i64, i64)>,
     tritium: Quotes,
+    picks: [usize; 2],
     buttons: Vec<(RECT, Press)>,
     flash: Option<usize>,
     font: HFONT,
@@ -81,41 +108,48 @@ pub struct CarrierCard {
     top: i32,
 }
 
-pub fn trip_tritium(dist_ly: f64, load: Option<(i64, i64)>) -> String {
+pub fn trip_tritium(dist_ly: f64, load: Option<(i64, i64)>) -> Option<(i64, i64)> {
     let jumps = (dist_ly / CARRIER_RANGE_LY).ceil().max(1.0);
-    match load {
-        Some((used, tank)) => {
-            let need = route_tritium(std::iter::repeat_n(dist_ly / jumps, jumps as usize), used, tank);
-            let trip = format!("about {need} t for {} jump{}", jumps as i64, if jumps > 1.0 { "s" } else { "" });
-            if need > tank { format!("{trip}, {tank} t in the tank: {} t short", need - tank) } else { format!("{trip}, {tank} t in the tank") }
-        }
-        None => "unknown: open carrier management to log it".to_string(),
+    load.map(|(used, tank)| (route_tritium(std::iter::repeat_n(dist_ly / jumps, jumps as usize), used, tank), tank))
+}
+
+fn slot(search: Search) -> usize {
+    match search {
+        Search::Cheapest => 0,
+        Search::Bulk => 1,
     }
 }
 
-fn tritium_section(heading: String, t: &Tritium, none: String, load: Option<(i64, i64)>) -> Section {
-    let fields = match t {
-        Tritium::Waiting => vec![Field::text("Status", "waiting for the carrier's position")],
-        Tritium::Searching => vec![Field::text("Status", "asking Spansh\u{2026}")],
-        Tritium::NoneNear => vec![Field::text("Status", format!("{none} (prices from the last {FRESH_DAYS} days)"))],
-        Tritium::Failed(e) => vec![Field::text("Status", format!("Spansh did not answer: {e}"))],
-        Tritium::Found(q) => {
-            let age = match q.age_days {
-                Some(0) => "updated today".to_string(),
-                Some(1) => "updated 1 day ago".to_string(),
-                Some(d) => format!("updated {d} days ago"),
-                None => "update time unknown".to_string(),
-            };
-            vec![
-                Field::destination("System", q.system.clone()),
+fn age(q: &Quote) -> String {
+    match q.age_days {
+        Some(0) => "updated today".to_string(),
+        Some(1) => "updated 1 day ago".to_string(),
+        Some(d) => format!("updated {d} days ago"),
+        None => "update time unknown".to_string(),
+    }
+}
+
+fn tritium_section(heading: String, t: &Tritium, none: String, load: Option<(i64, i64)>, search: Search, pick: usize) -> Section {
+    let status = |s: String| Section { heading: heading.clone(), fields: vec![Field::text("Status", s)] };
+    match t {
+        Tritium::Waiting => status("waiting for the carrier's position".into()),
+        Tritium::Searching => status("asking Spansh\u{2026}".into()),
+        Tritium::NoneNear => status(format!("{none} (prices from the last {FRESH_DAYS} days)")),
+        Tritium::Failed(e) => status(format!("Spansh did not answer: {e}")),
+        Tritium::Found(all) => {
+            let pick = pick.min(all.len() - 1);
+            let q = &all[pick];
+            let heading = if all.len() > 1 { format!("{heading}  \u{00B7}  {} of {}", pick + 1, all.len()) } else { heading };
+            let system = Field { step: (all.len() > 1).then_some(search), ..Field::destination("System", q.system.clone()) }
+                .with(ly_cell(Some(q.dist_ly)), tons_cell(trip_tritium(q.dist_ly, load)));
+            let fields = vec![
+                system,
                 Field::text("Station", format!("{}  \u{00B7}  {}", q.station, q.station_type)),
-                Field::text("Distance", format!("{} Ly", light_years(q.dist_ly))),
-                Field::text("Tritium", trip_tritium(q.dist_ly, load)),
-                Field::text("Price", format!("{} Cr  \u{00B7}  {} t in stock  \u{00B7}  {age}", thousands_i(q.price), thousands_i(q.supply))),
-            ]
+                Field::text("Price", format!("{} Cr  \u{00B7}  {} t in stock  \u{00B7}  {}", thousands_i(q.price), thousands_i(q.supply), age(q))),
+            ];
+            Section { heading, fields }
         }
-    };
-    Section { heading, fields }
+    }
 }
 
 fn extent(dc: HDC, text: &str) -> SIZE {
@@ -168,6 +202,7 @@ impl CarrierCard {
                 carrier: Vec::new(),
                 load: None,
                 tritium: Quotes::all(Tritium::Waiting),
+                picks: [0, 0],
                 buttons: Vec::new(),
                 flash: None,
                 font: HFONT::default(),
@@ -198,6 +233,7 @@ impl CarrierCard {
 
     pub fn show_tritium(&mut self, quotes: Quotes) {
         self.tritium = quotes;
+        self.picks = [0, 0];
         self.invalidate();
     }
 
@@ -214,12 +250,16 @@ impl CarrierCard {
             &self.tritium.cheapest,
             format!("no station sells it within {} Ly", light_years(RADIUS_LY.into())),
             self.load,
+            Search::Cheapest,
+            self.picks[0],
         ));
         all.push(tritium_section(
             format!("Tritium, {} t or more", thousands_i(BULK_SUPPLY)),
             &self.tritium.bulk,
             format!("no station holds {} t", thousands_i(BULK_SUPPLY)),
             self.load,
+            Search::Bulk,
+            self.picks[1],
         ));
         all
     }
@@ -242,6 +282,16 @@ impl CarrierCard {
             let line_small = extent(dc, "Hg").cy;
             let (left, right) = (client.left + px(PAD), client.right - px(PAD));
             let value_left = left + px(LABEL_W);
+            let head_w = |s: &str| extent(dc, s).cx;
+            let (dist_head, trit_head) = (head_w(DISTANCE), head_w(TRITIUM));
+            SelectObject(dc, HGDIOBJ(self.big.0));
+            let rows: Vec<(&Field, &[Cell; 2])> = sections.iter().flat_map(|s| &s.fields).filter_map(|f| Some((f, f.cells.as_ref()?))).collect();
+            let name_w = rows.iter().map(|(f, _)| extent(dc, &f.value).cx).max().unwrap_or(0);
+            let cell_w = |i: usize, head: i32| rows.iter().map(|(_, c)| extent(dc, &c[i].0).cx).max().unwrap_or(0).max(head);
+            let (dist_w, trit_w) = (cell_w(0, dist_head), cell_w(1, trit_head));
+            let dist_left = value_left + name_w + px(CELL_GAP);
+            let trit_left = dist_left + dist_w + px(CELL_GAP);
+            let cell_rects = [(dist_left, dist_left + dist_w), (trit_left, trit_left + trit_w)];
             let mut y = client.top + self.top + px(PAD);
             for (i, section) in sections.iter().enumerate() {
                 if i > 0 {
@@ -250,28 +300,42 @@ impl CarrierCard {
                     y += px(SECTION_GAP) / 2;
                 }
                 let heading = section.heading.to_uppercase();
-                text(dc, self.small, &heading, HEADER_TEXT, RECT { left, right, top: y, bottom: y + line_small }, DT_LEFT);
+                let head = RECT { left, right, top: y, bottom: y + line_small };
+                text(dc, self.small, &heading, HEADER_TEXT, head, DT_LEFT);
+                if section.fields.iter().any(|f| f.cells.is_some()) {
+                    for ((l, r), label) in cell_rects.iter().zip([DISTANCE, TRITIUM]) {
+                        text(dc, self.small, label, HEADER_TEXT, RECT { left: *l, right: *r, ..head }, DT_RIGHT);
+                    }
+                }
                 y += line_small + px(ROW_GAP);
                 for field in &section.fields {
                     let row = RECT { left, right, top: y, bottom: y + line_big - px(ROW_GAP) };
                     text(dc, self.font, &field.label, TABLE_TEXT, RECT { right: value_left, ..row }, DT_LEFT | DT_VCENTER);
                     let mut presses = Vec::new();
+                    if let Some(search) = field.step {
+                        presses.push((BACK, ARROW_W, Press::Step(search, -1)));
+                        presses.push((FORWARD, ARROW_W, Press::Step(search, 1)));
+                    }
                     if field.plot && field.copy {
-                        presses.push((PLOT, Press::Plot(field.value.clone())));
+                        presses.push((PLOT, BUTTON_W, Press::Plot(field.value.clone())));
                     }
                     if field.copy {
-                        presses.push((COPY, Press::Copy(field.value.clone())));
+                        presses.push((COPY, BUTTON_W, Press::Copy(field.value.clone())));
                     }
-                    let room = right - value_left - presses.len() as i32 * px(BUTTON_W + BUTTON_GAP);
+                    let buttons_left = right - presses.iter().map(|(_, w, _)| px(w + BUTTON_GAP)).sum::<i32>();
                     let colour = if field.copy { MAP_LABEL } else { TABLE_TEXT };
-                    text(dc, self.big, &field.value, colour, RECT { left: value_left, right: value_left + room, ..row }, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
-                    let mut bx = right - presses.len() as i32 * px(BUTTON_W + BUTTON_GAP) + px(BUTTON_GAP);
-                    for (label, press) in presses {
-                        let button = RECT { left: bx, right: bx + px(BUTTON_W), top: row.top, bottom: row.bottom };
+                    let value_right = if field.cells.is_some() { dist_left - px(CELL_GAP) / 2 } else { buttons_left };
+                    text(dc, self.big, &field.value, colour, RECT { left: value_left, right: value_right.min(buttons_left), ..row }, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
+                    for ((l, r), (s, rgb)) in cell_rects.iter().zip(field.cells.iter().flatten()) {
+                        text(dc, self.big, s, *rgb, RECT { left: *l, right: *r, ..row }, DT_RIGHT | DT_VCENTER);
+                    }
+                    let mut bx = buttons_left + px(BUTTON_GAP);
+                    for (label, w, press) in presses {
+                        let button = RECT { left: bx, right: bx + px(w), top: row.top, bottom: row.bottom };
                         let pressed = self.flash == Some(buttons.len());
                         draw_button(dc, self.font, button, label, pressed);
                         buttons.push((button, press));
-                        bx += px(BUTTON_W + BUTTON_GAP);
+                        bx += px(w + BUTTON_GAP);
                     }
                     y += line_big;
                 }
@@ -293,6 +357,16 @@ impl CarrierCard {
                 }
             }
             Press::Plot(system) => main_window::plot_carrier_to(system),
+            Press::Step(search, d) => {
+                let list = match search {
+                    Search::Cheapest => &self.tritium.cheapest,
+                    Search::Bulk => &self.tritium.bulk,
+                };
+                if let Tritium::Found(all) = list {
+                    let pick = &mut self.picks[slot(search)];
+                    *pick = (*pick as i32 + d).rem_euclid(all.len() as i32) as usize;
+                }
+            }
         }
         self.flash = Some(i);
         self.invalidate();
@@ -357,11 +431,18 @@ mod tests {
 
     #[test]
     fn the_trip_splits_into_equal_jumps_of_at_most_the_carrier_range() {
-        assert_eq!(trip_tritium(120.0, Some((6_426, 500))), format!("about {} t for 1 jump, 500 t in the tank", carrier_tritium(120.0, 6_426, 500)));
+        assert_eq!(trip_tritium(120.0, Some((6_426, 500))), Some((carrier_tritium(120.0, 6_426, 500), 500)));
         let one = carrier_tritium(400.0, 6_426, 100);
         let two = one + carrier_tritium(400.0, 6_426, 100 - one);
-        assert_eq!(trip_tritium(800.0, Some((6_426, 100))), format!("about {two} t for 2 jumps, 100 t in the tank: {} t short", two - 100));
-        assert_eq!(trip_tritium(1_200.0, Some((0, 1_000))), format!("about {} t for 3 jumps, 1000 t in the tank", route_tritium([400.0; 3], 0, 1_000)));
-        assert_eq!(trip_tritium(10.0, None), "unknown: open carrier management to log it");
+        assert_eq!(trip_tritium(800.0, Some((6_426, 100))), Some((two, 100)));
+        assert_eq!(trip_tritium(1_200.0, Some((0, 1_000))), Some((route_tritium([400.0; 3], 0, 1_000), 1_000)));
+        assert_eq!(trip_tritium(10.0, None), None);
+    }
+
+    #[test]
+    fn a_trip_the_tank_cannot_cover_is_red() {
+        assert_eq!(tons_cell(Some((120, 100))), ("120 t".to_string(), Role::Hot.rgb()));
+        assert_eq!(tons_cell(Some((30, 500))), ("30 t".to_string(), TABLE_TEXT));
+        assert_eq!(tons_cell(None).0, "unknown");
     }
 }

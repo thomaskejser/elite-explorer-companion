@@ -366,7 +366,7 @@ pub struct HereLine {
     pub stations: Option<String>,
     pub carriers: Option<String>,
     pub carriers_shut: bool,
-    pub survey: Vec<(Option<Family>, usize)>,
+    pub survey: Vec<(crate::exobio::Surveyed, usize)>,
     pub surveyed: bool,
 }
 

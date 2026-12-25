@@ -166,7 +166,7 @@ impl Overlay {
         if let Some(name) = &p.here {
             star(here_x, p.here_class.as_deref(), name);
             label(here_x, &light_years(0.0), true);
-            self.draw_column(dc, b, here_x, name, JUMP_CYAN, columns.next().map_or(&[][..], Vec::as_slice), Some(Role::Fg.rgb()));
+            self.draw_column(dc, b, here_x, name, JUMP_CYAN, columns.next().map_or(&[][..], Vec::as_slice));
         }
         let n = p.lookahead.len();
         for (k, s) in p.lookahead.iter().enumerate() {
@@ -176,7 +176,7 @@ impl Overlay {
                 label(x, &light_years(ly), true);
             }
             let name_rgb = if k > 0 && k + 1 == n { JUMP_ORANGE } else { ROUTE_NEXT };
-            self.draw_column(dc, b, x, &s.system, name_rgb, columns.next().map_or(&[][..], Vec::as_slice), None);
+            self.draw_column(dc, b, x, &s.system, name_rgb, columns.next().map_or(&[][..], Vec::as_slice));
         }
         for (j, leg) in ahead.iter().enumerate().filter(|&(j, _)| !detailed[j]) {
             let x = xs[j];
@@ -226,15 +226,14 @@ impl Overlay {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn draw_column(&self, dc: HDC, b: &RouteBox, x: i32, name: &str, name_rgb: Rgb, lines: &[Vec<HerePart>], rgb: Option<Rgb>) {
+    pub(super) fn draw_column(&self, dc: HDC, b: &RouteBox, x: i32, name: &str, name_rgb: Rgb, lines: &[Vec<HerePart>]) {
         let f = &self.fonts;
         let name = self.clipped(f.row, names::local_name(name), b.col);
         let name_y = b.text_y + b.row_h;
         text(dc, f.row, x - self.text_w(f.row, &name) / 2, name_y + 1 + BD, &name, name_rgb);
         for (i, parts) in lines.iter().enumerate() {
             let w = self.parts_w(parts).min(b.col);
-            self.draw_parts(dc, x - w / 2, name_y + (1 + i as i32) * b.row_h, w, parts, rgb);
+            self.draw_parts(dc, x - w / 2, name_y + (1 + i as i32) * b.row_h, w, parts);
         }
     }
 }

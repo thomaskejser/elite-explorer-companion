@@ -572,11 +572,13 @@ Predicted icons are drawn above the line where the game will draw them below it,
 What the system the ship is in holds, in the tables' font, shown twice: under the system's name at the start of the route (see *Next jump*), and as the status pane's here item (`Overlay::here_status`).
 
 - On the status pane it is two centred rows: the full system name in `JUMP_CYAN` and the arrival star's type as the game names it (`jump::star_name`) in the star's colour, left out when the class is unknown; then the icons and numbers below and the biology value; the discoverer is on the travel line alone.
-  - Only there, the line also tallies what this commander has scanned (`Here::survey`), each icon followed by its count in `CLOCK_TEXT`, after the body count: stars (any `Scan` with a `StarType`, drawn as a white main-sequence star icon of size `SURVEY_STAR`), then gas giants, rocky and metal bodies, and icy bodies, each as the FSS bar's icon for its family (`vector::body()`); Earth-like, water and ammonia worlds keep their own entries below.
+  - In hyperspace, from `StartJump` to the arrival (see *In hyperspace* under the travel line), the pane shows only the system being jumped to: its name and its star type from `StartJump`'s `StarSystem` and `StarClass`, in the same colours, glowing up and down with the travel line's arrowhead (`App::hyper_to`, `Scene::hyper_to`).
+    On arrival it shows the new system's name, star and icons as usual.
+  - Only there, the line also tallies what this commander has scanned (`Here::survey`), each icon followed by its count in `CLOCK_TEXT`, after the body count: stars, one icon per star type in the order the scans came (any `Scan` with a `StarType`, drawn as that type's own star icon in its colour, as on the travel line), then gas giants, rocky and metal bodies, and icy bodies, each as the FSS bar's icon for its family (`vector::body()`); Earth-like, water and ammonia worlds keep their own entries below.
     A family not scanned yet is left out.
     Once every body is scanned (`Here::all_scanned`: `FSSAllBodiesFound`, or as many scans as the honk's `BodyCount`), the system icon and its body count leave the line and only the tallies stay.
 - It is icons and numbers (`jump::here_line`, drawn by `Overlay::draw_parts`), each icon `HERE_ICON_PCT` (95%) of the row's height and followed by its number after `HERE_ICON_GAP_PCT` (30%) of its width:
-  - **Bodies**: the game's star-system icon from the galaxy map's tab column, a star inside two orbits with two planets on each (`system_icon()`), in the line's text colour, then the body count.
+  - **Bodies**: the game's star-system icon from the galaxy map's tab column, a star inside two orbits with two planets on each (`system_icon()`), in the line's text colour (`CLOCK_TEXT`), then the body count; the same in the travel line's columns as on the status pane.
     After a honk the count is the honk's (`FSSDiscoveryScan` `BodyCount`), or `FSSAllBodiesFound`'s `Count` when every body was scanned on arrival without one; before either, Spansh's; with none it is left out.
     The icon is green (`Role::Fg`) when this commander is first on any body here: the arrival star's `Scan` says it was not discovered before (`WasDiscovered`, `Here::star_discovered`), or any star's or planet's `Scan` in the system does (`Here::first`).
     Otherwise it is grey once every body in the system is found, by this commander's FSS or in EDSM and Spansh (`HereLine::bodies_done`: after a honk, the count white, below), so there is nothing left to scan and nothing of it is this commander's; and the line's text colour until then.
@@ -1236,17 +1238,20 @@ Two tabs, one per category: the nearest site of every kind the Canonn codex reco
 Where the fleet carrier is, where it is going, the next system to send it to, and the Tritium to fill it with.
 It is no table but a card (`win/carrier_card.rs`), painted on the window's dark background: one section per subject under an orange heading, each a column of labelled fields, and a **Copy** button at the right edge of every system's line that puts it on the clipboard and flashes.
 The two Tritium stations' System lines also have a **Plot** button left of **Copy**, which makes that system the carrier's destination as **Plot carrier route** does, and flashes.
+Every section's system line carries two more columns, headed DISTANCE and TRITIUM on the section's heading line, so they line up down the whole card: each column is right-aligned and as wide as its widest value or heading, and starts past the widest system name on the card.
+TRITIUM is a bare tonnage (`30 t`), red (`Role::Hot`) when the tank cannot cover it, and `unknown` until carrier management has logged a `CarrierStats`.
+Each Tritium station line has back and forward arrows left of **Plot** that step through the three stations Spansh returned (`STATIONS`), wrapping at either end; the heading says which one is shown (`2 of 3`), and a new search starts both lists again at the first.
 Above the card, a text box and **Plot carrier route**: paste any system name and press it to make that system the carrier's destination.
 Beside them, **To Shinrarta** and **To Colonia** make Shinrarta Dezhra or Colonia the destination.
 These buttons are drawn like **Zoom out** and flash white text on bright orange (`FLASH_TEXT` on `TABLE_FLASH`) while pressed and for 350 ms after a click, on a one-shot timer, so a click can be seen.
 
-| section | fields |
-|---|---|
-| Carrier | name and callsign, Location (Copy), the position's error when estimated, the distance From ship, the jump Status, and the Tritium in the tank: the latest reading, less the jumps since |
-| Destination | the System set by a carrier button or **Plot carrier route** (Copy), its Position when only estimated, its Distance from the carrier, the Jumps of the planned route with their total length, and the Tritium for the whole route against what is in the tank |
-| Next jump | the known System no more than 500 Ly from the carrier that ends closest to the destination (`sql/carrier_next.sql`, Copy), the Jump's length, its Tritium, and the distance left Then |
-| Tritium, cheapest | the cheapest station selling it within 250 Ly of the carrier, asked of Spansh: System (Plot, Copy), Station and its type, Distance, the Tritium the carrier burns to get there against what is in the tank, Price with the stock and the price's age |
-| Tritium, 1,000 t or more | the nearest station holding at least 1,000 t (`BULK_SUPPLY`), at any distance, the same fields |
+| section | system line: DISTANCE, TRITIUM | other fields |
+|---|---|---|
+| Carrier | Location (Copy): from the ship, the Tritium in the tank (the latest reading less the jumps since) | name and callsign, the position's error when estimated, the jump Status, and the Tank reading those jumps are taken from |
+| Destination | the System set by a carrier button or **Plot carrier route** (Copy): from the carrier, the Tritium for the whole planned route | its Position when only estimated, the Jumps of the planned route with their total length |
+| Next jump | the known System no more than 500 Ly from the carrier that ends closest to the destination (`sql/carrier_next.sql`, Copy): the jump's length, its Tritium | the distance left Then |
+| Tritium, cheapest | the three cheapest stations selling it within 250 Ly of the carrier, asked of Spansh, one at a time: System (Plot, Copy): from the carrier, the Tritium the carrier burns to get there | Station and its type, Price with the stock and the price's age |
+| Tritium, 1,000 t or more | the three nearest stations holding at least 1,000 t (`BULK_SUPPLY`), at any distance | the same fields |
 
 - `journal::read_carrier` reads the newest journals backwards, at most 60 files, for the carrier's `CarrierLocation`s, `CarrierStats`, `CarrierDepositFuel`, `CarrierJumpRequest` and `CarrierJumpCancelled`.
 - **The Tritium in the tank** is the latest reading, `FuelLevel` from `CarrierStats` or `Total` from `CarrierDepositFuel`, less the estimated Tritium of every jump that locked down after it (`journal::burned_since`).
@@ -1271,7 +1276,7 @@ These buttons are drawn like **Zoom out** and flash white text on bright orange 
   - A Tritium station's trip is the straight line from the carrier split into the fewest equal jumps of at most 500 Ly (`carrier_card::trip_tritium`), the tank shrinking jump by jump; real jumps land on systems, so it is a slight underestimate.
   It reproduces the three carrier jumps in the commander's journals to the ton: 30, 28 and 99 t.
 - **The planned route** is the next-jump pick repeated from each stop at the full 500 Ly until the destination is reached (`Database::carrier_path`, at most `CARRIER_PATH_HOPS`, 100); the Jumps are its stops counted, "at least" when the cap or a stop with no closer system cuts it short.
-  The route's Tritium (`journal::route_tritium`) charges each jump with the tank as the jumps before it left it, says how many tons short the tank is when it is, and is unknown until carrier management has logged a `CarrierStats`, whose used space it needs.
+  The route's Tritium (`journal::route_tritium`) charges each jump with the tank as the jumps before it left it, turns red when the tank cannot cover it, and is unknown until carrier management has logged a `CarrierStats`, whose used space it needs.
 - **The destination's coordinates**, in order:
   - EDSM's (`api-v1/system?showCoordinates=1`, `lookup::Locate`, on its own thread, asked whenever the destination changes; the view is re-read when it answers);
   - the overlay's own data, as for any target (`sql/carrier_next.sql`): `system_predicted`, `system_seen`, a station's system, so a confirmed find seen on a route plot is placed exactly although EDSM has never heard of it;

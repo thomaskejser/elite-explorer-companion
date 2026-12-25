@@ -29,7 +29,7 @@ use crate::spectrum::Tip;
 use crate::win::screen;
 use crate::win::vector::{self, Icon};
 use crate::database::{MINIMAP_BLOCK_LY, MiniDensity};
-use crate::exobio::{self, BodyLine, BodyList, RowIcon, Sheet, SurfaceLine};
+use crate::exobio::{self, BodyLine, BodyList, RowIcon, Sheet, SurfaceLine, Surveyed};
 use crate::jump::{self, HereLine, MapRoute, Panel, RoutePopup};
 use crate::names;
 use crate::row::{ROW_SECTOR_UNNAMED, Row};
@@ -230,6 +230,7 @@ pub struct Scene<'a> {
     pub ship: Option<[f64; 3]>,
     pub ship_r: i32,
     pub hyper_glow: Option<f64>,
+    pub hyper_to: Option<(&'a str, Option<&'a str>)>,
 }
 
 type BackdropCache = (MiniBox, [u64; 2], Rc<Backdrop>);

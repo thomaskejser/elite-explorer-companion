@@ -444,7 +444,6 @@ pub const FIRST_FOOTFALL: Rgb = Rgb::hex(0x3cff6e);
 pub const GEO_VOLCANO: Rgb = Rgb::hex(0xff7a33);
 pub const GEO_CONE: Rgb = Rgb::hex(0x8a7866);
 pub const HERE_ICON_PCT: i32 = 95;
-pub const SURVEY_STAR: f64 = 0.32;
 pub const STAR_SPIKES: usize = 8;
 pub const STAR_SPIKE_INNER: f64 = 0.6;
 pub const HERE_ICON_GAP_PCT: i32 = 30;

@@ -62,10 +62,10 @@ impl Overlay {
         if total && !l.bodies.is_empty() {
             parts.push(HerePart::Tinted(l.bodies.clone(), exobio::geo_rgb(l.bodies_new)));
         }
-        for &(family, count) in l.survey.iter().filter(|_| survey) {
-            parts.push(match family {
-                Some(f) => HerePart::Family(f),
-                None => HerePart::Star(jump::StarShape::Dwarf(SURVEY_STAR), CLOCK_TEXT),
+        for (what, count) in l.survey.iter().filter(|_| survey) {
+            parts.push(match what {
+                Surveyed::Planets(f) => HerePart::Family(*f),
+                Surveyed::Star(class) => HerePart::Star(jump::star_shape(Some(class), ""), jump::target_rgb(Some(class), "")),
             });
             parts.push(HerePart::Text(count.to_string()));
         }
@@ -135,11 +135,11 @@ impl Overlay {
         let full = lines.iter().map(|l| self.parts_w(l)).max().unwrap_or(0);
         for (i, parts) in lines.iter().enumerate() {
             let w = self.parts_w(parts);
-            self.draw_parts(dc, self.px(PAD_X) + (full - w) / 2, i as i32 * Self::label_h(self.fonts.row), w, parts, None);
+            self.draw_parts(dc, self.px(PAD_X) + (full - w) / 2, i as i32 * Self::label_h(self.fonts.row), w, parts);
         }
     }
 
-    pub(super) fn draw_parts(&self, dc: HDC, x: i32, y: i32, max_w: i32, parts: &[HerePart], rgb: Option<Rgb>) {
+    pub(super) fn draw_parts(&self, dc: HDC, x: i32, y: i32, max_w: i32, parts: &[HerePart]) {
         let f = &self.fonts;
         let gap = NOTABLE_GAP * f.row.char_w;
         let mid = y + Self::label_h(f.row) / 2;
@@ -156,7 +156,7 @@ impl Overlay {
                 HerePart::Tinted(t, rgb) => text(dc, f.row, at, y + 1 + BD, &self.clipped(f.row, t, x + max_w - at), *rgb),
                 HerePart::Dna => self.icons.borrow_mut().push(vector::dna(centre, w as f64, EXO_DNA)),
                 HerePart::Genus(g) => self.icons.borrow_mut().push(vector::genus(g, centre, w as f64, genus_rgb(g))),
-                HerePart::System(star) => system_icon(dc, POINT { x: at + w / 2, y: mid }, w, star.or(rgb).unwrap_or(CLOCK_TEXT)),
+                HerePart::System(star) => system_icon(dc, POINT { x: at + w / 2, y: mid }, w, star.unwrap_or(CLOCK_TEXT)),
                 HerePart::Volcano => self.icons.borrow_mut().extend(vector::volcano(centre, w as f64, GEO_CONE, GEO_VOLCANO)),
                 HerePart::Carrier(shut) => carrier_icon(dc, at + w / 2, mid, w, if *shut { JUMP_CARRIER_SHUT } else { JUMP_CARRIER }),
                 HerePart::Family(family) => {

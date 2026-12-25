@@ -33,7 +33,7 @@ use crate::lookup::{Locate, Lookup, SystemInfo};
 use crate::win::overlay::{FLASH_TIMER, HYPER_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Scene, Style, pulse_radius, standby_glow};
 use crate::prefs::{self, Prefs};
 use crate::win::screen;
-use crate::win::carrier_card::{Field, Section};
+use crate::win::carrier_card::{Field, Section, ly_cell, tons_cell};
 use crate::win::main_window::{self, UiAsk};
 use crate::win::{clipboard, focus, notify};
 
@@ -193,6 +193,7 @@ macro_rules! scene {
             ship: $s.pos,
             ship_r: $s.ship_r,
             hyper_glow: $s.hyper_glow,
+            hyper_to: $s.hyper_to.as_ref().filter(|_| $s.hyper_glow.is_some()).map(|(n, c)| (n.as_str(), c.as_deref())),
         }
     };
 }
@@ -316,6 +317,7 @@ pub struct App {
     pulse_epoch: Instant,
     ship_r: i32,
     hyperspace: Option<Instant>,
+    hyper_to: Option<(String, Option<String>)>,
     hyper_glow: Option<f64>,
 }
 
@@ -472,6 +474,7 @@ impl App {
             pulse_epoch: Instant::now(),
             ship_r: theme::MINIMAP_SHIP_R.0,
             hyperspace: None,
+            hyper_to: None,
             hyper_glow: None,
         };
         app
@@ -657,6 +660,7 @@ impl App {
         self.hyper_glow = Some(glow);
         let scene = scene!(self);
         self.top.refresh(&scene);
+        self.status_pane.refresh(&scene);
     }
 
     fn ask(&mut self, asks: Vec<Ask>, then: Then, write: bool, key: Option<&str>) {
@@ -1281,7 +1285,9 @@ impl App {
             (Some(n), Some(cs)) => format!("{n}  \u{00B7}  {cs}"),
             (n, cs) => n.clone().or(cs.clone()).unwrap_or_else(|| "unnamed".into()),
         };
-        let mut fields = vec![Field::text("Name", name), Field::system("Location", system)];
+        let from_ship = c.pos.zip(self.pos).map(|(a, b)| crate::route::dist(&a, &b));
+        let tank = c.fuel.map_or(("unknown".to_string(), crate::theme::TABLE_TEXT), |f| tons_cell(Some((f, f))));
+        let mut fields = vec![Field::text("Name", name), Field::system("Location", system).with(ly_cell(from_ship), tank)];
         match (c.pos, self.carrier_within_ly) {
             (None, _) => fields.push(Field::text("Position", "unknown: no coordinates for this system")),
             (Some(_), Some(within)) => fields.push(Field::text(
@@ -1290,22 +1296,19 @@ impl App {
             )),
             _ => {}
         }
-        if let Some(d) = c.pos.zip(self.pos).map(|(a, b)| crate::route::dist(&a, &b)) {
-            fields.push(Field::text("From ship", format!("{} Ly", light_years(d))));
-        }
         fields.push(Field::text("Status", journal::carrier_phase(c, now_secs())));
         fields.push(Field::text(
-            "Tritium",
-            match (c.fuel, c.fuel_read, &c.fuel_read_at) {
-                (Some(f), Some(read), Some(at)) if c.burned_t > 0 => format!(
-                    "about {f} t in the tank: {read} t read {}, less about {} t for {} jump{} since",
+            "Tank",
+            match (c.fuel_read, &c.fuel_read_at) {
+                (Some(read), Some(at)) if c.burned_t > 0 => format!(
+                    "{read} t read {}, less about {} t for {} jump{} since",
                     at.replace('T', " ").trim_end_matches('Z'),
                     c.burned_t,
                     c.burned.len(),
                     if c.burned.len() == 1 { "" } else { "s" },
                 ),
-                (Some(f), _, Some(at)) => format!("{f} t in the tank, read {}", at.replace('T', " ").trim_end_matches('Z')),
-                _ => "unknown: open carrier management to log it".to_string(),
+                (_, Some(at)) => format!("read {}", at.replace('T', " ").trim_end_matches('Z')),
+                _ => "open carrier management to log it".to_string(),
             },
         ));
         let mut sections = vec![section("Carrier", fields)];
@@ -1318,15 +1321,15 @@ impl App {
             sections.push(section("Destination", vec![Field::system("System", target), Field::text("Status", status)]));
             return sections;
         };
-        let mut destination = vec![Field::system("System", target)];
+        let to_target = c.pos.map(|p| crate::route::dist(&p, &hop.target_pos));
+        let route_fuel = c.used_t.zip(c.fuel).map(|(u, f)| (journal::route_tritium(self.carrier_stops.iter().map(|s| s.jump_ly), u, f), f));
+        let route_cell = if hop.next.is_some() { tons_cell(route_fuel) } else { (String::new(), crate::theme::TABLE_TEXT) };
+        let mut destination = vec![Field::system("System", target).with(ly_cell(to_target), route_cell)];
         if let Some(within) = self.carrier_target_within_ly {
             destination.push(Field::text(
                 "Position",
                 format!("estimated from its name, within {} Ly: neither the local data nor EDSM has it", light_years(within)),
             ));
-        }
-        if let Some(d) = c.pos.map(|p| crate::route::dist(&p, &hop.target_pos)) {
-            destination.push(Field::text("Distance", format!("{} Ly", light_years(d))));
         }
         let Some((CarrierStop { system: next, jump_ly: jump, .. }, left)) = hop.next else {
             sections.push(section("Destination", destination));
@@ -1348,24 +1351,13 @@ impl App {
                 light_years(route_ly)
             ),
         ));
-        let route_fuel = c.used_t.zip(c.fuel).map(|(u, f)| (journal::route_tritium(stops.iter().map(|s| s.jump_ly), u, f), f));
-        destination.push(Field::text(
-            "Tritium",
-            match route_fuel {
-                Some((need, tank)) if need > tank => format!("about {need} t for the route, {tank} t in the tank: {} t short", need - tank),
-                Some((need, tank)) => format!("about {need} t for the route, {tank} t in the tank"),
-                None => "unknown: open carrier management to log it".to_string(),
-            },
-        ));
         sections.push(section("Destination", destination));
-        let fuel = c.used_t.zip(c.fuel).map(|(u, f)| journal::carrier_tritium(jump, u, f));
+        let fuel = c.used_t.zip(c.fuel).map(|(u, f)| (journal::carrier_tritium(jump, u, f), f));
         let then = if left < database::CARRIER_ARRIVED_LY { "arrives at the destination".to_string() } else { format!("{} Ly left to the destination", light_years(left)) };
         sections.push(section(
             "Next jump",
             vec![
-                Field::system("System", next),
-                Field::text("Jump", format!("{} Ly", light_years(jump))),
-                Field::text("Tritium", fuel.map_or("unknown: open carrier management to log it".to_string(), |t| format!("about {t} t"))),
+                Field::system("System", next).with(ly_cell(Some(jump)), tons_cell(fuel)),
                 Field::text("Then", then),
             ],
         ));
@@ -2664,6 +2656,7 @@ impl App {
             }
             if name == "StartJump" && e.get("JumpType").and_then(Value::as_str) == Some("Hyperspace") {
                 self.hyperspace = Some(Instant::now());
+                self.hyper_to = e.get("StarSystem").and_then(Value::as_str).map(|s| (s.to_string(), e.get("StarClass").and_then(Value::as_str).map(str::to_string)));
             }
             if journal::POS_EVENTS.contains(&name) {
                 self.hyperspace = None;

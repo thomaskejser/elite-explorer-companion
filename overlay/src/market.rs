@@ -23,6 +23,7 @@ const STATION_TYPES: [&str; 10] = [
 pub const RADIUS_LY: u32 = 250;
 pub const BULK_SUPPLY: i64 = 1000;
 pub const FRESH_DAYS: u64 = 30;
+pub const STATIONS: usize = 3;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug)]
@@ -40,7 +41,7 @@ pub struct Quote {
 pub enum Tritium {
     Waiting,
     Searching,
-    Found(Quote),
+    Found(Vec<Quote>),
     NoneNear,
     Failed(String),
 }
@@ -97,8 +98,8 @@ impl Market {
 
 fn fetch(pos: [f64; 3], search: Search) -> Tritium {
     match query(pos, search) {
-        Ok(Some(q)) => Tritium::Found(q),
-        Ok(None) => Tritium::NoneNear,
+        Ok(q) if q.is_empty() => Tritium::NoneNear,
+        Ok(q) => Tritium::Found(q),
         Err(e) => Tritium::Failed(e),
     }
 }
@@ -124,13 +125,13 @@ fn body(pos: [f64; 3], search: Search, now: SystemTime) -> Value {
     json!({
         "filters": filters,
         "sort": sort,
-        "size": 1,
+        "size": STATIONS,
         "page": 0,
         "reference_coords": {"x": pos[0], "y": pos[1], "z": pos[2]}
     })
 }
 
-fn query(pos: [f64; 3], search: Search) -> Result<Option<Quote>, String> {
+fn query(pos: [f64; 3], search: Search) -> Result<Vec<Quote>, String> {
     let now = SystemTime::now();
     let body = body(pos, search, now);
     let text = ureq::post(URL)
@@ -142,12 +143,13 @@ fn query(pos: [f64; 3], search: Search) -> Result<Option<Quote>, String> {
         .into_string()
         .map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    let Some(r) = v["results"].as_array().and_then(|a| a.first()) else { return Ok(None) };
-    let Some(m) = r["market"].as_array().and_then(|m| m.iter().find(|c| c["commodity"] == COMMODITY)) else {
-        return Ok(None);
-    };
     let now_days = now.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64 / 86_400).unwrap_or(0);
-    Ok(Some(Quote {
+    Ok(v["results"].as_array().into_iter().flatten().filter_map(|r| quote(r, now_days)).collect())
+}
+
+fn quote(r: &Value, now_days: i64) -> Option<Quote> {
+    let m = r["market"].as_array()?.iter().find(|c| c["commodity"] == COMMODITY)?;
+    Some(Quote {
         station: r["name"].as_str().unwrap_or_default().to_string(),
         station_type: r["type"].as_str().unwrap_or_default().to_string(),
         system: r["system_name"].as_str().unwrap_or_default().to_string(),
@@ -155,7 +157,7 @@ fn query(pos: [f64; 3], search: Search) -> Result<Option<Quote>, String> {
         price: m["buy_price"].as_i64().unwrap_or(0),
         supply: m["supply"].as_i64().unwrap_or(0),
         age_days: r["market_updated_at"].as_str().and_then(days_since_epoch).map(|d| now_days - d),
-    }))
+    })
 }
 
 fn days_since_epoch(iso: &str) -> Option<i64> {
@@ -181,10 +183,12 @@ mod tests {
         assert_eq!(bulk["filters"]["market"][0]["supply"]["value"][0], "1000");
         assert!(bulk["filters"].get("distance").is_none());
         assert!(bulk["sort"][0].get("distance").is_some());
+        assert_eq!(bulk["size"], STATIONS);
         let cheapest = body([1.0, 2.0, 3.0], Search::Cheapest, now);
         assert_eq!(cheapest["filters"]["market"][0]["supply"]["value"][0], "1");
         assert_eq!(cheapest["filters"]["distance"]["max"], RADIUS_LY.to_string());
         assert!(cheapest["sort"][0].get("market_buy_price").is_some());
+        assert_eq!(cheapest["size"], STATIONS);
     }
 
     #[test]

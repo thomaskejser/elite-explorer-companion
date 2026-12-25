@@ -79,6 +79,12 @@ impl Surface {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Surveyed {
+    Star(String),
+    Planets(Family),
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Here {
     pub address: Option<i64>,
@@ -320,9 +326,16 @@ impl Here {
         !self.complete && self.body_count.is_some_and(|n| (self.scanned.union(known).count() as i64) < n)
     }
 
-    pub fn survey(&self) -> Vec<(Option<Family>, usize)> {
+    pub fn survey(&self) -> Vec<(Surveyed, usize)> {
+        let mut stars: Vec<(Surveyed, usize)> = Vec::new();
+        for class in self.stars.values() {
+            match stars.iter_mut().find(|(s, _)| *s == Surveyed::Star(class.clone())) {
+                Some((_, n)) => *n += 1,
+                None => stars.push((Surveyed::Star(class.clone()), 1)),
+            }
+        }
         let planets = |f: Family| self.bodies.iter().filter(|(id, b)| self.scanned.contains(id) && b.cls.is_some() && family_of_class(b.cls.as_deref()) == f).count();
-        [(None, self.stars.len())].into_iter().chain([Family::Gas, Family::Rock, Family::Ice].map(|f| (Some(f), planets(f)))).filter(|&(_, n)| n > 0).collect()
+        stars.into_iter().chain([Family::Gas, Family::Rock, Family::Ice].map(|f| (Surveyed::Planets(f), planets(f)))).filter(|(_, n)| *n > 0).collect()
     }
 
     pub fn all_scanned(&self) -> bool {
@@ -954,15 +967,17 @@ mod tests {
     fn the_survey_counts_scanned_stars_and_planets_by_family_until_every_body_is_scanned() {
         let mut h = Here::default();
         h.fold(&ev(r#"{"event":"FSDJump","StarSystem":"X","SystemAddress":7}"#));
-        h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":4}"#));
+        h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":6}"#));
         h.seed(&[KnownBody { id: 9, name: "X 9".into(), cls: Some("Icy body".into()), ..KnownBody::default() }]);
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X","BodyID":0,"SystemAddress":7,"StarType":"K","DistanceFromArrivalLS":0.0}"#));
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X 1","BodyID":1,"SystemAddress":7,"PlanetClass":"Sudarsky class I gas giant"}"#));
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":2,"SystemAddress":7,"PlanetClass":"High metal content body"}"#));
-        assert_eq!(h.survey(), vec![(None, 1), (Some(Family::Gas), 1), (Some(Family::Rock), 1)]);
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X B","BodyID":4,"SystemAddress":7,"StarType":"M","DistanceFromArrivalLS":900.0}"#));
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X C","BodyID":5,"SystemAddress":7,"StarType":"K","DistanceFromArrivalLS":1900.0}"#));
+        assert_eq!(h.survey(), vec![(Surveyed::Star("K".into()), 2), (Surveyed::Star("M".into()), 1), (Surveyed::Planets(Family::Gas), 1), (Surveyed::Planets(Family::Rock), 1)]);
         assert!(!h.all_scanned());
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X 3","BodyID":3,"SystemAddress":7,"PlanetClass":"Rocky ice body"}"#));
-        assert_eq!(h.survey().last(), Some(&(Some(Family::Ice), 1)));
+        assert_eq!(h.survey().last(), Some(&(Surveyed::Planets(Family::Ice), 1)));
         assert!(h.all_scanned());
     }
 
