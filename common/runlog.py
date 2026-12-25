@@ -69,7 +69,7 @@ def start(name=None):
     sink.write(f"\n=== {_stamp()}  {' '.join(sys.argv)}\n")
     _run = {"run_id": str(uuid.uuid4()), "script": script, "argv": " ".join(sys.argv[1:]),
             "started_utc": _now(), "done": False, "error": None, "interrupted": False,
-            "last_err": "", "err_last": False, "steps": []}
+            "last_err": "", "err_last": False, "steps": [], "flushed": 0}
     out, err = sys.stdout, sys.stderr
     sys.stdout = _Tee(out, sink, _saw_out)
     sys.stderr = _Tee(err, sink, _saw_err)
@@ -89,6 +89,7 @@ def start(name=None):
 
     atexit.register(stop)
     atexit.register(_record)
+    _flush()
     return path
 
 
@@ -106,17 +107,104 @@ def _saw_err(text):
         _run["err_last"] = True
 
 
-def note_step(kind, table, rows_before=None, rows_after=None, inserted=None, updated=None, orphaned=None):
+def note_step(kind, table, rows_before=None, rows_after=None, inserted=None, updated=None, orphaned=None,
+              detail=None):
     if _run is None:
         return
     _run["steps"].append({"kind": kind, "table_name": str(table), "at_utc": _now(),
                           "rows_before": rows_before, "rows_after": rows_after,
-                          "inserted": inserted, "updated": updated, "orphaned": orphaned})
+                          "inserted": inserted, "updated": updated, "orphaned": orphaned,
+                          "detail": detail})
+    _flush()
 
 
-def _row():
+def resume(scope, key):
+    if _run is None:
+        return []
+    try:
+        con = _connect(read_only=True)
+    except Exception as exc:
+        print(f"  run log: {LOG_DB.name} unreadable ({exc}); {scope} starts from the beginning")
+        note_step("resume", scope, detail=key)
+        return []
+    try:
+        last = con.execute("""SELECT r.run_id, r.status, s.detail, r.started_utc
+                              FROM main.etl_run r JOIN main.etl_run_step s USING (run_id)
+                              WHERE s.kind = 'resume' AND s.table_name = ? AND r.run_id <> ?
+                              ORDER BY r.started_utc DESC LIMIT 1""",
+                           [scope, _run["run_id"]]).fetchone()
+        done = []
+        if last and last[1] != "ok" and last[2] == key:
+            done = [d for (d,) in con.execute("""SELECT detail FROM main.etl_run_step
+                                                 WHERE run_id = ? AND kind = 'part' AND table_name = ?
+                                                 ORDER BY step_no""",
+                                              [last[0], scope]).fetchall()]
+    finally:
+        con.close()
+    note_step("resume", scope, detail=key)
+    if last and last[1] != "ok":
+        how = "killed" if last[1] == "running" else last[1]
+        if done:
+            print(f"  resuming {scope} from the {how} run of {last[3]:%Y-%m-%d %H:%M}Z: "
+                  f"{len(done)} part(s) already done")
+        else:
+            print(f"  {scope}: the {how} run of {last[3]:%Y-%m-%d %H:%M}Z read other input or finished "
+                  f"no part, so this run starts from the beginning")
+        for d in done:
+            note_step("part", scope, detail=d)
+    return done
+
+
+def note_part(scope, part):
+    note_step("part", scope, detail=part)
+
+
+def caught_up_utc(table, stagers):
+    try:
+        con = _connect(read_only=True)
+    except Exception:
+        return None
+    try:
+        return con.execute("""WITH merged AS (
+                                  SELECT max(r.started_utc) AS at
+                                  FROM main.etl_run r JOIN main.etl_run_step s USING (run_id)
+                                  WHERE r.status = 'ok' AND s.kind = 'merge' AND s.table_name = ?)
+                              SELECT coalesce((SELECT max(r.started_utc) FROM main.etl_run r
+                                               WHERE r.status = 'ok' AND list_contains(?, r.script)
+                                                 AND r.started_utc <= merged.at),
+                                              merged.at)
+                              FROM merged""", [table, list(stagers)]).fetchone()[0]
+    finally:
+        con.close()
+
+
+def _connect(read_only=False):
+    import duckdb
+    con = duckdb.connect(str(LOG_DB), read_only=read_only)
+    con.execute("SET TimeZone='UTC'")
+    return con
+
+
+def _flush():
+    row = _row("running")
+    try:
+        con = _connect()
+        try:
+            con.execute("BEGIN TRANSACTION")
+            _write(con, [row], _run["flushed"])
+            con.execute("COMMIT")
+        finally:
+            con.close()
+    except Exception:
+        return
+    _run["flushed"] = len(row["steps"])
+
+
+def _row(status=None):
     finished = _now()
-    if _run["done"]:
+    if status:
+        error = None
+    elif _run["done"]:
         status, error = "ok", None
     elif _run["interrupted"]:
         status, error = "interrupted", _run["error"]
@@ -139,27 +227,28 @@ def _pending():
     return [json.loads(line) for line in PENDING.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _write(con, runs):
+def _write(con, runs, skip=0):
     for table in RUN_TABLES:
         con.execute((SCHEMA / f"{table}.sql").read_text(encoding="utf-8"))
     for r in runs:
-        con.execute("""INSERT INTO main.etl_run BY NAME
+        con.execute("""INSERT OR REPLACE INTO main.etl_run BY NAME
                        SELECT ?::VARCHAR AS run_id, ?::VARCHAR AS script, ?::VARCHAR AS argv,
                               ?::TIMESTAMPTZ AS started_utc, ?::TIMESTAMPTZ AS finished_utc,
-                              ?::DOUBLE AS seconds, ?::VARCHAR AS status, ?::VARCHAR AS error
-                       WHERE NOT EXISTS (SELECT 1 FROM main.etl_run WHERE run_id = ?)""",
+                              ?::DOUBLE AS seconds, ?::VARCHAR AS status, ?::VARCHAR AS error""",
                     [r["run_id"], r["script"], r["argv"], r["started_utc"], r["finished_utc"],
-                     r["seconds"], r["status"], r["error"], r["run_id"]])
-        for i, s in enumerate(r["steps"], 1):
+                     r["seconds"], r["status"], r["error"]])
+        for i, s in enumerate(r["steps"][skip:], skip + 1):
             con.execute("""INSERT INTO main.etl_run_step BY NAME
                            SELECT ?::VARCHAR AS run_id, ?::INTEGER AS step_no, ?::VARCHAR AS kind,
                                   ?::VARCHAR AS table_name, ?::TIMESTAMPTZ AS at_utc,
                                   ?::BIGINT AS rows_before, ?::BIGINT AS rows_after,
-                                  ?::BIGINT AS inserted, ?::BIGINT AS updated, ?::BIGINT AS orphaned
+                                  ?::BIGINT AS inserted, ?::BIGINT AS updated, ?::BIGINT AS orphaned,
+                                  ?::VARCHAR AS detail
                            WHERE NOT EXISTS (SELECT 1 FROM main.etl_run_step
                                              WHERE run_id = ? AND step_no = ?)""",
                         [r["run_id"], i, s["kind"], s["table_name"], s["at_utc"], s["rows_before"],
-                         s["rows_after"], s["inserted"], s["updated"], s["orphaned"], r["run_id"], i])
+                         s["rows_after"], s["inserted"], s["updated"], s["orphaned"], s.get("detail"),
+                         r["run_id"], i])
 
 
 def _record():
@@ -168,9 +257,7 @@ def _record():
     row = _row()
     runs = _pending() + [row]
     try:
-        import duckdb
-        con = duckdb.connect(str(LOG_DB))
-        con.execute("SET TimeZone='UTC'")
+        con = _connect()
         try:
             con.execute("BEGIN TRANSACTION")
             _write(con, runs)

@@ -174,7 +174,8 @@ def window_for_gap(feed, gap_days):
     The counterpart to window_covering, and it points the other way on purpose. An
     explicit --window is a BUDGET, so it never fetches more than it was asked for. An
     automatic window is a REQUIREMENT computed from how far behind the model actually is
-    -- max(system_known.first_seen) against now -- and a dump narrower than the gap would
+    -- the wider of max(system_known.first_seen) and the run log's last complete load,
+    against now -- and a dump narrower than the gap would
     leave a hole nothing later fills, because tomorrow's delta only reaches back a day.
     """
     for w, span in sorted(WINDOW_SPAN_DAYS.items(), key=lambda kv: kv[1]):
@@ -248,6 +249,15 @@ def staged_source(con, role):
         """SELECT staging_table, is_delta, ingested_at_utc, row_count
            FROM staging.ingest_manifest WHERE role = ?
            ORDER BY ingested_at_utc DESC LIMIT 1""", [role]).fetchone()
+
+
+def input_key(con, roles, *extra):
+    parts = []
+    for role in roles:
+        row = con.execute("""SELECT staging_table, row_count, raw_bytes FROM staging.ingest_manifest
+                             WHERE role = ? ORDER BY ingested_at_utc DESC LIMIT 1""", [role]).fetchone()
+        parts.append(f"{role}={'/'.join(str(v) for v in row) if row else '-'}")
+    return " ".join(parts + [str(e) for e in extra])
 
 
 # Child -> parent for every reference the model has. This is the ONLY record of which

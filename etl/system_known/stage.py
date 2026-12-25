@@ -1,3 +1,4 @@
+import datetime
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent))
 from common.db import (bind_role, connect, is_delta_window, model_gap_days,
@@ -6,8 +7,10 @@ from common.db import (bind_role, connect, is_delta_window, model_gap_days,
 from common.sources import (RAW, download, read_staged_state, source_meta,
                             validator, write_staged_state)
 from common import spansh
+from common.runlog import caught_up_utc
 
 WINDOWS = ("1day", "7days", "1month", "full")
+STAGERS = ("system_known-stage", "system_known-refresh")
 
 EDSM = {
     "7days": ("https://www.edsm.net/dump/systemsWithCoordinates7days.json.gz",
@@ -99,8 +102,14 @@ def stage(con, window=None, only=None, force=False):
             gap = float("inf")
             print("  no first_seen in main.system_known -- taking the full catalogue")
         else:
-            print(f"  main.system_known last gained a row {gap:.2f} day(s) ago; "
-                  f"asking each provider for the narrowest window that spans it")
+            print(f"  main.system_known last gained a row {gap:.2f} day(s) ago")
+            logged = caught_up_utc("system_known", STAGERS)
+            if logged is not None:
+                since = (datetime.datetime.now(datetime.timezone.utc) - logged).total_seconds() / 86400
+                print(f"  the run log's last complete system_known load read a stage begun "
+                      f"{since:.2f} day(s) ago")
+                gap = max(gap, since)
+            print(f"  asking each provider for the narrowest window that spans {gap:.2f} day(s)")
 
     if "spansh" in only:
         w = pick(spansh.WINDOWS, window, gap)

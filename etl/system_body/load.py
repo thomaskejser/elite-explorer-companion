@@ -1,7 +1,8 @@
 import sys, pathlib, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent))
-from common.db import (connect, merge_counts, prepare_table, report_merge,
+from common.db import (connect, input_key, merge_counts, prepare_table, report_merge,
                        run_sql_file, staged_source, table_count, transform_file)
+from common.runlog import note_part, resume
 
 HERE = pathlib.Path(__file__).resolve().parent
 TABLE = "system_body"
@@ -46,13 +47,16 @@ def buckets_for(con, override):
     return max(BUCKETS_MIN, -(-staged // BUCKET_ROWS))
 
 
-def merge_buckets(con, buckets, limit):
+def merge_buckets(con, buckets, limit, done):
     run_sql_file(con, transform_file(TABLE))
     inserted = updated = upgraded = 0
     todo = buckets if not limit else min(limit, buckets)
     print(f"\n  merging {todo} of {buckets} bucket(s) (abs((system_id >> 3) % {buckets}))...",
           flush=True)
     for b in range(todo):
+        part = f"bucket {b}/{buckets}"
+        if part in done:
+            continue
         t0 = time.time()
         run_sql_file(con, HERE / "transform.sql", [buckets, b] * 7)
         g = run_sql_file(con, HERE / "upgrade_counts.sql", [buckets, b]).fetchone()[0]
@@ -60,6 +64,7 @@ def merge_buckets(con, buckets, limit):
             run_sql_file(con, HERE / "upgrade.sql", [buckets, b])
         i, u = run_sql_file(con, HERE / "counts.sql", [buckets, b]).fetchone()
         run_sql_file(con, HERE / "load.sql", [buckets, b])
+        note_part(TABLE, part)
         inserted += i
         updated += u
         upgraded += g
@@ -128,7 +133,8 @@ def load(con, buckets=None, limit=None):
           f"{table_count(con, 'transform.system_body_rare'):,} row(s)")
 
     n = buckets_for(con, buckets)
-    inserted, updated, upgraded, complete = merge_buckets(con, n, limit)
+    done = set(resume(TABLE, input_key(con, ROLES, f"system_known={table_count(con, 'main.system_known')}")))
+    inserted, updated, upgraded, complete = merge_buckets(con, n, limit, done)
     cascaded = cascade(con) if complete else 0
     if not complete:
         print("\n  --limit: primary cascade skipped until every bucket is merged")

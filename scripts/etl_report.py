@@ -30,10 +30,12 @@ ORDER BY r.started_utc DESC
 
 HISTORY = """
 SELECT r.run_id, strftime(r.started_utc, '%Y-%m-%d %H:%M:%S') AS started, r.script, r.status, r.seconds,
-       st.kind, st.table_name, st.rows_before, st.rows_after, st.inserted, st.updated, st.orphaned, r.argv
+       st.kind, st.table_name, st.rows_before, st.rows_after, st.inserted, st.updated, st.orphaned, r.argv,
+       (SELECT count(*) FROM main.etl_run_step p
+        WHERE p.run_id = r.run_id AND p.kind = 'part' AND p.table_name = st.table_name) AS parts
 FROM main.etl_run r
 LEFT JOIN main.etl_run_step st USING (run_id)
-WHERE r.script ILIKE ?
+WHERE r.script ILIKE ? AND st.kind IS DISTINCT FROM 'part'
 ORDER BY r.started_utc DESC, st.step_no
 LIMIT ?
 """
@@ -66,7 +68,7 @@ def latest(con, pattern):
 def history(con, pattern, limit):
     rows = con.execute(HISTORY, [pattern, limit]).fetchall()
     last = None
-    for run_id, started, script, status, seconds, kind, table, before, after, ins, upd, orphans, argv in rows:
+    for run_id, started, script, status, seconds, kind, table, before, after, ins, upd, orphans, argv, parts in rows:
         if run_id != last:
             print(f"\n{started}  {script}  {status}  {duration(seconds)}  {argv}")
             last = run_id
@@ -75,6 +77,8 @@ def history(con, pattern, limit):
                   f"{num(before):>14} -> {num(after):<14} {num(orphans)} orphaned")
         elif kind == "stage":
             print(f"    stage {table:<34} {num(after):>12} row(s)")
+        elif kind == "resume":
+            print(f"    parts {table:<34} {num(parts):>12} done")
 
 
 def main():

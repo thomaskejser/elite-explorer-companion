@@ -1,9 +1,10 @@
 import datetime
 import sys, pathlib, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent))
-from common.db import (check_references, connect, merge_counts, prepare_table,
+from common.db import (check_references, connect, input_key, merge_counts, prepare_table,
                        report_merge, run_sql_file, staged_source, staging_file,
                        table_count, transform_file)
+from common.runlog import note_part, resume
 
 HERE = pathlib.Path(__file__).resolve().parent
 TABLE = "system_known"
@@ -105,13 +106,22 @@ def sector_batches(con, rows_per_batch=ROWS_PER_BATCH):
     return batches
 
 
+def shaped(con):
+    if not con.execute("""SELECT count(*) FROM duckdb_tables()
+                          WHERE schema_name = 'transform' AND table_name = 'system_known'""").fetchone()[0]:
+        return None
+    return f"transform {table_count(con, 'transform.system_known')}"
+
+
 def load(con, rows_per_batch=None, shape=True):
     at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
     before = prepare_table(con, TABLE, "transform.system_known")
     full = provenance(con)
+    done = set(resume(TABLE, input_key(con, ROLES, f"sector={table_count(con, 'main.sector')}")))
 
-    if shape:
+    if shape and shaped(con) not in done:
         staged = build_transform(con)
+        note_part(TABLE, shaped(con))
     else:
         staged = table_count(con, "transform.system_known")
         print(f"  transform.system_known: {staged:,} row(s), shaped already")
@@ -141,7 +151,10 @@ def load(con, rows_per_batch=None, shape=True):
     print(f"\n  merging {len(batches)} sector batch(es), first_seen = {at}...",
           flush=True)
     for i, (lo, hi) in enumerate(batches, 1):
-        run_sql_file(con, HERE / "load.sql", [lo, hi, at])
+        part = f"sectors {lo}..{hi}"
+        if part not in done:
+            run_sql_file(con, HERE / "load.sql", [lo, hi, at])
+            note_part(TABLE, part)
         if i % 8 == 0:
             con.execute("CHECKPOINT")
         if i % max(1, len(batches) // 8) == 0 or i == len(batches):

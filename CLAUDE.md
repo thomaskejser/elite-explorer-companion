@@ -16,7 +16,7 @@ Every rule in it exists because breaking it cost real work, and the file states 
 | file | what | who writes |
 |---|---|---|
 | `elite_mapping.duckdb` (**90.9 GiB**, gitignored) | **the model** — the galaxy per Spansh/EDSM/EDAstro/Canonn. `main` = the model tables (one per `schema/*.sql`), `staging` = the provider downloads (48 tables, 35 of them `RAW SOURCE`, read through 15 role views) plus the loaders' work tables, `transform` = each load's reshaped input | `etl/` |
-| `etl_log.duckdb` (KBs) | the **run log**: how long each script ran, its outcome, and the rows each stage and merge touched; `schema/etl_run.sql` and `schema/etl_run_step.sql` | `common/runlog.py`, at every script's exit |
+| `etl_log.duckdb` (KBs) | the **run log**: how long each script ran, its outcome, the rows each stage and merge touched, and the parts a resumable load finished; `schema/etl_run.sql` and `schema/etl_run_step.sql` | `common/runlog.py`, at a script's start, at each step and at its exit |
 | `elite_mapping_current.duckdb` (~1.2 GB) | `main` = **app state** — what *this commander* has seen, visited and found, and the overlay's settings, **not reproducible, back it up**. `model` = a **mirror** of the model tables the overlay reads, pure cache | the overlay writes `main`; `etl/refresh_current.py` rebuilds `model` |
 | `seed/elite_mapping_seed.duckdb` (~1.2 GB, gitignored) | the **installer seed** and release asset: the app-state tables empty, the model mirror, and `model.seed_info` naming the build | `etl/build_seed.py`, from the model |
 
@@ -212,12 +212,12 @@ ELITE_TEMP_DIR=<spill directory> python etl/system_body/refresh.py
 
 - **The big loads batch and resume: re-run the identical command to continue.**
   Every merge matches on the key, so a finished batch is a no-op the second time.
+  `system_known` and `system_body` also skip what a killed or failed run finished: each records its input's fingerprint and every finished part in `etl_log.duckdb` as it goes (`common/runlog.py:resume`, `note_part`), and a run of the same input picks up after them.
 - `system_known` merges in sector-range batches cut at ~4,000,000 staged rows each (`ROWS_PER_BATCH`).
 - `system_body` merges in buckets on `abs((system_id >> 3) % n)`: one per 2,500,000 staged rows (`BUCKET_ROWS`), at least 8, so a full catalogue takes about 240.
   At 5,000,000 rows a bucket the merge outgrows the 2 GB cap.
   Never bucket on `system_id % n`: its low three bits are the mass code, and those buckets take 35-294 s each.
-- **After an interrupted `system_known` load, pass `--window` explicitly.**
-  The automatic window reads `max(first_seen)`, which the merged batches moved forward, so it asks for a narrower dump than the gap and leaves a hole no later delta fills.
+- The automatic `system_known` window spans the wider of `max(first_seen)` and the run log's last complete load, so batches a killed load merged cannot narrow it.
 
 ## Comments describe the code as it is
 

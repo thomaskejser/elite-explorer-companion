@@ -8,14 +8,15 @@ Each rule exists because breaking it has cost real work or would silently corrup
 | file | what it is | who writes it | size |
 |---|---|---|---|
 | `elite_mapping.duckdb` | **the model**: the galaxy per Spansh/EDSM/EDAstro/Canonn. `main` holds the model, `staging` the downloaded sources, `transform` the reshaping between them. | `etl/` | ~91 GiB |
-| `etl_log.duckdb` | **the run log**: `etl_run`, one row per run of any script that calls `common.runlog.start()`, and `etl_run_step`, one row per stage or merge it reported. | `common/runlog.py` at process exit | KBs |
+| `etl_log.duckdb` | **the run log**: `etl_run`, one row per run of any script that calls `common.runlog.start()`, and `etl_run_step`, one row per stage, merge or resume point it reported. | `common/runlog.py`, as the run goes | KBs |
 | `elite_mapping_current.duckdb` | **app state**: what *this commander* has seen, visited and found. Its `model` schema is a mirror of the model tables the overlay reads. | the overlay (`main`); `etl/refresh_current.py` (`model`); `etl/route/load.py` (`route`) | ~1.2 GB |
 | `seed/elite_mapping_seed.duckdb` | **the installer seed**: the app-state tables empty, the model mirror, and `model.seed_info` naming the build; a player's app-state file starts as a copy of it. | `etl/build_seed.py` | ~1.2 GB |
 
 - **The run log is its own file** so recording a run never waits on the model's single writer.
-  `common/runlog.py` writes it when the process exits: the run's start, end, seconds and outcome, and each `report_merge` (inserted, updated, orphaned) and `record_ingest` (rows staged).
-  A run is `ok` when it printed its `DONE_` line, `failed` on an exception or when its last output went to stderr (an uncaught `SystemExit("...")` prints there), `interrupted` on Ctrl+C.
-  When the file is locked, the record waits in `log/etl_run.pending.jsonl` and the next run that can write flushes it.
+  `common/runlog.py` writes the run as `running` when it starts and adds each step as it is reported: each `report_merge` (inserted, updated, orphaned), `record_ingest` (rows staged), and the resume points of §"Resuming a batched load".
+  At exit it writes the end, seconds and outcome: `ok` when the run printed its `DONE_` line, `failed` on an exception or when its last output went to stderr (an uncaught `SystemExit("...")` prints there), `interrupted` on Ctrl+C.
+  A process killed outright (the memory reaper, Task Manager) runs no exit code, so its row stays `running` with the steps it finished, and `finished_utc` says when it was last seen.
+  A step reported while the file is locked is written with the next one; the exit record waits in `log/etl_run.pending.jsonl` and the next run that can write flushes it.
   `python scripts/etl_report.py [script] [--history N]` reads it; `ETL_LOG_DB` points both at another file.
 - **The overlay writes to `elite_mapping_current.duckdb` and nothing else.**
   It never opens the model; it reads the mirror.
@@ -270,7 +271,7 @@ Never a fixed number of sectors: the 12,100 sectors differ by orders of magnitud
   |---|---:|---:|---|
   | one sector | 57.5 ms | **3.0 ms** | 19x faster |
   | sector range | — | 6.1 ms | |
-  | 100 ly x/y/z box | 386.9 ms | **531.5 ms** | 1.4x SLOWER |
+  | 100 Ly x/y/z box | 386.9 ms | **531.5 ms** | 1.4x SLOWER |
 
 - **The box regression is the price.**
   `sector_id` packs as `x + 128y + 16384z`, so consecutive sectors are adjacent in x and jump in y and z, scattering a spatial box across row groups.
@@ -322,9 +323,9 @@ A provider publishes deltas at fixed widths and the widths differ per provider, 
   `system_known.first_seen` records when each row was inserted, so `now() - max(first_seen)` is how far behind the model is.
   `common.db.window_for_gap()` asks each provider for the narrowest window that spans that gap, because a narrower dump leaves a hole no later delta reaches back to.
   A load that inserts nothing leaves `max(first_seen)` in place, so the next run asks for a wider dump; an empty or `first_seen`-less table takes the full catalogue.
-- **An interrupted load fools the gap.**
-  The batches that merged stamp this run's `first_seen`, so `max(first_seen)` says the model is current when most of the window never arrived.
-  After a killed or failed `system_known` load, re-run with the same explicit `--window`.
+- **An interrupted load cannot narrow the gap.**
+  The batches a killed load merged stamp its `first_seen`, so `max(first_seen)` alone would say the model is current when most of the window never arrived.
+  The gap is the wider of that and the run log's: the start of the latest `ok` `system_known` stage at or before the latest `ok` run that merged `system_known` (`common.runlog.caught_up_utc`).
 
 ```
 python etl/system_known/refresh.py                  # however far behind we are
@@ -519,6 +520,14 @@ python etl/body_poi/refresh.py                      # the POIs placed on a named
 
 A run that dies leaves whole completed batches and untouched ones, never a half-written one, because each batch is one statement.
 **Re-run the same command to resume**: the merge matches on the key, so a finished batch is a no-op the second time.
+
+`system_known` and `system_body` go further and skip the finished parts, because re-merging a no-op batch still scans the table:
+
+- Before its first part a loader calls `common.runlog.resume(table, key)`, where the key fingerprints its input: each staged role's table, row count and download size (`common.db.input_key`), plus the model table it resolves against (`sector` for `system_known`, `system_known` for `system_body`).
+- After each part it calls `note_part(table, name)`, written to `etl_log.duckdb` at once: `system_known` notes the shaped `transform.system_known` with its row count and each sector batch, `system_body` each bucket.
+- `resume` finds the latest earlier run that recorded a key for the same table.
+  If that run did not end `ok` and its key is this run's, it returns the parts that run finished, and this run records them as its own so a second kill loses none.
+  A different key (a new stage, a changed `sector`, another bucket count) or an `ok` run starts from the beginning.
 
 - `system_known` merges in `sector_id` ranges cut on a running row count (§4).
 - Before it merges, `system_known` shapes its staged feeds into `transform.system_known` in hash buckets of `system_id` when the widest feed is catalogue-sized, and in one pass for a delta.

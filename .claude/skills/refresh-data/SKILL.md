@@ -36,8 +36,8 @@ Run the steps in order; later tables resolve against earlier ones.
      The reaper stops only the capture of the background task's output: the runner shell and its `python.exe` children usually keep going, through the rest of the queued steps, and the overlay keeps running too.
      Before resuming, find out what actually ran rather than trusting the task output:
      - the process query above shows the loader still running; wait for it to exit, or the next one dies on the lock;
-     - each `log/<folder>-<script>.log` has a `=== <UTC stamp>` header per run and `=== ended` when it finishes, and `python scripts/etl_report.py` lists each script's latest run and outcome;
-     - resume after the last step that ended `ok`.
+     - `python scripts/etl_report.py` lists each script's latest run and outcome; a run still `running` with no process alive was killed, and its `finished_utc` is when it was last seen;
+     - resume after the last step that ended `ok`, by re-running the killed step's identical command: `system_known` and `system_body` read the run log and skip the shaping, batches and buckets the killed run finished, and `etl_report.py <script> --history 5` shows how many parts each run had done.
      Re-running a step that already ran is harmless (its merge reports 0 inserted, 0 updated), but it wastes the time and can trip the reaper again.
 4. **A leftover `elite_mapping.duckdb.wal`** after a crash can make the file refuse to open at all.
    Replay it without losing anything:
@@ -113,7 +113,6 @@ What each must print, and what to do when it does not:
   That adds no EDSM system newer than the copy, and Spansh's `1month` covers the gap, so let it run and say so in the report.
   `--force` fetches the real full EDSM file instead; do that only when the commander asks.
   A refresh within 7 days of the last one keeps EDSM on its `7days` delta and avoids this.
-  **After an interrupted `system_known` load, re-run with an explicit `--window`** equal to the one it staged: the batches that merged moved `max(first_seen)` forward, so the automatic window undercounts the gap and leaves a hole.
 - **`system_body --limit 1`** merges one bucket and skips the primary cascade, so its `systems with >1 is_primary row ... BROKEN` line is expected.
   The full run reuses the Spansh window `system_known` merged, and must end with that line at `0 (ok)`.
 - **`system_predicted --refresh-value`** after every `system_body` load: the per-system scan values are cached in `staging.sys_value` and are stale otherwise.
