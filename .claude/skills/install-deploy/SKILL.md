@@ -98,6 +98,7 @@ Write the notes to `notes.md` in the scratchpad, for players rather than develop
 - what is new, from the commits since the last tag, in plain words;
 - the date of the reference data, from `model.seed_info`;
 - how to install: download the `.msi`, open it, and at the blue SmartScreen box choose *More info*, then *Run anyway*;
+- that Windows 11's Smart App Control blocks the app when it is on, and can make the installer sit at "Preparing to install" for a few minutes while it is evaluating;
 - that updating keeps the commander's history and settings;
 - the disk space it needs: about 3 GB, and another 1.2 GB for each update, because the previous state file is kept.
 

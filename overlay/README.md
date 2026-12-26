@@ -64,6 +64,7 @@ dotnet build -c Release installer      # in overlay/: the MSI, target/dist/insta
 - The MSI never touches `state.duckdb`: the next start finds the new seed and migrates the commander's tables as above.
 - Uninstalling removes everything it installed, the shortcut and any folder left empty; the commander's state and the log stay.
 - The MSI is not signed, so SmartScreen warns on first run.
+  Windows 11's Smart App Control blocks unsigned programs when it is on. While it is only evaluating, as in Windows Sandbox, Windows can hold the MSI for about two minutes, twice, before a ten-second install.
 - The `install-deploy` skill (`.claude/skills/install-deploy/SKILL.md`) checks an MSI and publishes it.
 
 ## Run
