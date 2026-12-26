@@ -372,7 +372,7 @@ pub struct HereLine {
 
 impl HereLine {
     pub fn is_empty(&self) -> bool {
-        self.star_discovered.is_none() && self.bodies.is_empty() && self.bio.is_none() && self.geo.is_none() && self.worlds.is_empty() && self.green.is_none() && self.pois.is_none() && self.stations.is_none() && self.carriers.is_none()
+        self.star_discovered.is_none() && self.bodies.is_empty() && self.bio.is_none() && self.genera.is_empty() && self.geo.is_none() && self.worlds.is_empty() && self.green.is_none() && self.pois.is_none() && self.stations.is_none() && self.carriers.is_none()
     }
 }
 
@@ -380,6 +380,7 @@ impl HereLine {
 pub struct HereCounts {
     pub bodies: usize,
     pub bio_bodies: usize,
+    pub bio_named: usize,
     pub predicted_bio: usize,
     pub geo: usize,
     pub stations: usize,
@@ -428,7 +429,7 @@ pub fn here_line(c: HereCounts, worlds: Vec<(Family, String, bool)>) -> HereLine
         bio: match (c.bio_bodies, c.predicted_bio) {
             (0, 0) => None,
             (0, p) => Some(format!("~{p}")),
-            (b, _) => Some(b.to_string()),
+            (b, _) => Some(b.saturating_sub(c.bio_named)).filter(|left| *left > 0).map(|left| left.to_string()),
         },
         geo: (c.geo > 0).then(|| c.geo.to_string()),
         worlds,
@@ -614,6 +615,8 @@ mod tests {
         let l = here_line(c, Vec::new());
         assert_eq!((l.bodies.as_str(), l.bio.as_deref(), l.geo.as_deref(), l.stations.as_deref(), l.carriers.as_deref()), ("21", Some("~3"), Some("4"), None, Some("1")));
         assert_eq!(here_line(HereCounts { bio_bodies: 2, ..c }, Vec::new()).bio.as_deref(), Some("2"));
+        assert_eq!(here_line(HereCounts { bio_bodies: 2, bio_named: 1, ..c }, Vec::new()).bio.as_deref(), Some("1"));
+        assert_eq!(here_line(HereCounts { bio_bodies: 2, bio_named: 2, ..c }, Vec::new()).bio, None);
         assert!(here_line(HereCounts::default(), Vec::new()).is_empty());
     }
 

@@ -52,6 +52,14 @@ impl Body {
         let first = |was: Option<bool>| was == Some(false);
         Some(crate::dss::mapped_value(self.cls.as_deref()?, self.terraformable, self.mass?, first(self.discovered), first(self.mapped_before)))
     }
+
+    fn named(&self) -> BTreeSet<&String> {
+        self.genera.iter().chain(self.species.keys()).chain(&self.logged_genera).collect()
+    }
+
+    fn all_named(&self) -> bool {
+        self.bio > 0 && (!self.genera.is_empty() || self.named().len() as i64 >= self.bio)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -370,6 +378,14 @@ impl Here {
         (bio_bodies, self.bodies.values().map(|b| b.bio).sum(), self.bodies.values().map(|b| b.geo).sum())
     }
 
+    pub fn bio_named(&self) -> usize {
+        self.bodies.values().filter(|b| b.all_named()).count()
+    }
+
+    fn short<'a>(&self, name: &'a str) -> &'a str {
+        self.system.as_deref().and_then(|s| name.strip_prefix(s)?.strip_prefix(' ')).unwrap_or(name)
+    }
+
     pub fn seed(&mut self, known: &[KnownBody]) -> bool {
         let mut changed = false;
         for k in known {
@@ -409,14 +425,12 @@ impl Here {
     }
 
     pub fn json(&self) -> String {
-        let prefix = self.system.as_deref().map(|s| format!("{s} ")).unwrap_or_default();
         let bodies: Vec<Value> = self
             .bodies
             .iter()
             .map(|(id, b)| {
-                let short = b.name.strip_prefix(&prefix).unwrap_or(&b.name);
                 json!({
-                    "body": short,
+                    "body": self.short(&b.name),
                     "cls": b.cls,
                     "atmo": b.atmo,
                     "temp": b.temp,
@@ -472,14 +486,26 @@ impl Sheet {
     }
 }
 
-pub fn revealed_genera(map: &SystemMap) -> Vec<(String, String, bool)> {
+fn odds_on<'a>(map: &'a SystemMap, short: &str) -> &'a [GenusOdds] {
+    map.bodies.iter().find(|r| r.body.eq_ignore_ascii_case(short)).map(|r| r.genera.as_slice()).unwrap_or_default()
+}
+
+pub fn revealed_genera(here: &Here, map: &SystemMap) -> Vec<(String, String, bool)> {
     let mut by_genus: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
-    for g in map.bodies.iter().flat_map(|b| &b.genera).filter(|g| g.chance.is_none()) {
-        let entry = by_genus.entry(g.genus.as_str()).or_default();
-        entry.0 += 1;
-        entry.1 |= g.new;
+    for body in here.bodies.values() {
+        let odds = odds_on(map, here.short(&body.name));
+        for g in body.named().into_iter().filter(|g| !body.logged_genera.contains(*g)) {
+            let entry = by_genus.entry(g.as_str()).or_default();
+            entry.0 += 1;
+            entry.1 |= odds.iter().any(|o| &o.genus == g && o.new);
+        }
     }
     by_genus.into_iter().map(|(g, (n, new))| (g.to_string(), n.to_string(), new)).collect()
+}
+
+pub fn unnamed_bio_new(here: &Here, map: &SystemMap) -> bool {
+    let named: BTreeSet<&str> = here.bodies.values().filter(|b| b.all_named()).map(|b| here.short(&b.name)).collect();
+    map.bodies.iter().filter(|r| !named.contains(r.body.as_str())).any(|r| r.genera.iter().any(|g| g.new))
 }
 
 pub fn geo_rgb(new: bool) -> Rgb {
@@ -601,8 +627,7 @@ pub fn codex_key(name: &str) -> String {
 
 fn surface_body<'a>(here: &'a Here, body_name: &'a str) -> Option<(i64, &'a Body, &'a str)> {
     let (&id, body) = here.bodies.iter().find(|(_, b)| b.name.eq_ignore_ascii_case(body_name))?;
-    let prefix = here.system.as_deref().map(|s| format!("{s} ")).unwrap_or_default();
-    Some((id, body, body_name.strip_prefix(&prefix).unwrap_or(body_name)))
+    Some((id, body, here.short(body_name)))
 }
 
 fn sites_scanned(body: &Body, geology: &[(String, String)], at: Option<Surface>) -> i64 {
@@ -664,8 +689,8 @@ pub fn geology_item(here: &Here, body_name: &str, geology: &[(String, String)], 
 
 pub fn biology_items(here: &Here, body_name: &str, map: &SystemMap, at: Option<Surface>, colony: &HashMap<String, f64>) -> Vec<SurfaceItem> {
     let Some((id, body, short)) = surface_body(here, body_name) else { return Vec::new() };
-    let odds = map.bodies.iter().find(|r| r.body.eq_ignore_ascii_case(short)).map(|r| r.genera.as_slice()).unwrap_or_default();
-    let known: BTreeSet<&String> = body.genera.iter().chain(body.species.keys()).chain(&body.logged_genera).collect();
+    let odds = odds_on(map, short);
+    let known = body.named();
     let named = known.len() as i64;
     let mut items: Vec<SurfaceItem> = known
         .into_iter()
@@ -1069,6 +1094,32 @@ mod tests {
         assert_eq!(h.bodies[&3].genera.len(), 2);
         let j: Value = serde_json::from_str(&h.json()).unwrap();
         assert_eq!(j[0]["genera"], json!(["Bacterium", "Stratum"]));
+    }
+
+    #[test]
+    fn a_body_leaves_the_biology_count_once_its_genera_are_named() {
+        let mut h = Here::at(7, "X");
+        let signals = |id: i64, bio: i64| ev(&format!(r#"{{"event":"FSSBodySignals","BodyName":"X {id}","BodyID":{id},"SystemAddress":7,"Signals":[{{"Type":"$SAA_SignalType_Biological;","Count":{bio}}}]}}"#));
+        let organic = |scan: &str, body: i64, genus: &str| ev(&format!(r#"{{"event":"ScanOrganic","ScanType":"{scan}","Genus_Localised":"{genus}","Species":"{genus} a","SystemAddress":7,"Body":{body}}}"#));
+        for (id, bio) in [(1, 2), (2, 1), (3, 2)] {
+            h.fold(&signals(id, bio));
+        }
+        let odds = |genus: &str, chance: Option<f64>| GenusOdds { genus: genus.into(), chance, cr: None, new: true };
+        let map = SystemMap { bodies: vec![SystemBodyRow { genera: vec![odds("Stratum", None)], ..target("1") }], pois: Vec::new() };
+        let shown = |h: &Here| revealed_genera(h, &map).into_iter().map(|(g, n, new)| format!("{g} {n} {new}")).collect::<Vec<_>>();
+        assert_eq!((h.signals().0, h.bio_named(), shown(&h).len()), (3, 0, 0));
+        assert!(unnamed_bio_new(&h, &map));
+
+        h.fold(&ev(r#"{"event":"SAASignalsFound","BodyName":"X 1","BodyID":1,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Biological;","Count":2}],"Genuses":[{"Genus_Localised":"Bacterium"},{"Genus_Localised":"Stratum"}]}"#));
+        assert_eq!((h.bio_named(), shown(&h)), (1, vec!["Bacterium 1 false".to_string(), "Stratum 1 true".to_string()]));
+        assert!(!unnamed_bio_new(&h, &map));
+
+        h.fold(&organic("Log", 2, "Bacterium"));
+        h.fold(&organic("Log", 3, "Tussock"));
+        assert_eq!((h.bio_named(), shown(&h)), (2, vec!["Bacterium 2 false".to_string(), "Stratum 1 true".to_string(), "Tussock 1 false".to_string()]));
+
+        h.fold(&organic("Analyse", 2, "Bacterium"));
+        assert_eq!((h.bio_named(), shown(&h)[0].as_str()), (2, "Bacterium 1 false"));
     }
 
     fn target(body: &str) -> SystemBodyRow {

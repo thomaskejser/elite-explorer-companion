@@ -2813,6 +2813,7 @@ impl App {
         let counts = jump::HereCounts {
             bodies: self.here.body_count.map_or(known.bodies, |n| n.max(0) as usize),
             bio_bodies: bio_bodies.max(known.bio_bodies),
+            bio_named: self.here.bio_named(),
             predicted_bio: match self.prediction() {
                 Some(p) if !self.here.complete => bands::bio_candidates(&p.marks, &self.here.scanned_with_atmosphere()),
                 _ => 0,
@@ -2823,8 +2824,8 @@ impl App {
         };
         let predicted = self.prediction().map_or(&[][..], |p| p.notable.as_slice());
         let geo_new = self.system_map.bodies.iter().any(|b| b.geo_new == Some(true));
-        let bio_new = self.system_map.bodies.iter().any(|b| b.genera.iter().any(|g| g.new));
-        let genera = exobio::revealed_genera(&self.system_map);
+        let bio_new = exobio::unnamed_bio_new(&self.here, &self.system_map);
+        let genera = exobio::revealed_genera(&self.here, &self.system_map);
         let star_discovered = self.here.star_discovered;
         let bodies_new = self.here.bodies_unscanned(&known.body_ids);
         let bodies_done = self.here.complete || (self.here.body_count.is_some() && !bodies_new);
