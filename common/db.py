@@ -270,6 +270,8 @@ REFERENCES = [
     ("codex_sighting",    "region_id",            "region",       "region_id"),
     ("codex_sighting",    "sector_id",            "sector",       "sector_id"),
     ("codex_sighting",    "system_id",            "system_known", "system_id"),
+    ("exobio_region_variant", "region_id",        "region",       "region_id"),
+    ("exobio_region_variant", "variant",          "exobio_variant", "variant"),
     ("sector",            "region_id",            "region",       "region_id"),
     ("region_map",        "region_id",            "region",       "region_id"),
     ("system_catalog",    "system_id",            "system_known", "system_id"),

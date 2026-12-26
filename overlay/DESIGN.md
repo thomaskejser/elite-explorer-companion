@@ -1069,7 +1069,7 @@ A standard application window beside the HUD, for what does not belong over the 
 - Closing it quits the app, HUD included; minimising it leaves the HUD running.
 - Both windows run on the UI thread and share one message loop.
 - The tabs are a Win32 tab control; `build.rs` embeds the manifest that selects common controls 6, without which they draw in the Windows 95 style.
-- The tabs run Map, Codex, Trade, Engineers, Guardian, Thargoid, Carrier, Stats, Settings, Log, and the window opens on Map, the first.
+- The tabs run Map, Codex, Exobiology, Trade, Engineers, Guardian, Thargoid, Carrier, Stats, Settings, Log, and the window opens on Map, the first.
   Each `*_TAB` constant in `win/main_window.rs` is both the tab's position and the index of its page in `pages`, which is filled by those constants, so reordering the tabs is a change to the constants and `TAB_NAMES` alone.
 - Every tab keeps one margin, `GAP` (8 px, scaled for DPI), between its content and the page's edges, and between the band of controls at the top and what lies below it: the Map tab's dropdown, search box, lists and legend, the Codex tab's tables and the gap between them, the lists of the Trade, Engineers, Guardian, Thargoid and Log tabs, the Carrier tab's name field and cards (`carrier_card::PAD`), the Stats tab's charts (`stats::PAD`) and the Settings pages.
   The tab control's page is light, so a dark backdrop (`MainWindow::backdrop`, painted `TABLE_ROW` through `WM_CTLCOLORSTATIC`) lies under the tabs whose lists do not fill the page, and the margin reads as part of the dark panel.
@@ -1219,19 +1219,46 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
 
 The codex entries of one galactic region the commander has not logged yet, and where to find them.
 
-- The dropdown lists the 42 regions as `Odin's Hold · 34 of 752 logged`.
+- The dropdown lists the 42 regions as `Inner Scutum-Centaurus Arm · 73 of 129 logged`.
   The tab opens on the region the ship is in (`sql/region_of.sql`) until one is picked, and keeps the pick after that.
 - **Logged** comes from the game journals: every `CodexEntry` event in every `Journal.*.log`, keyed on its `Name` token (`$Codex_Ent_DAB_Type_Name;` becomes `codex_ent_dab_type`) and the region id in its `Region` token.
   `journal::read_codex` runs on the `db` thread and caches each file's events by modification time, so only the live journal is read again; it reads only what is still on disk, so an entry logged in a deleted journal shows as not logged.
-- **The entries** come from `codex_sighting`, EDSM's codex reports reduced per entry, region and sector (`etl/codex_sighting/`), the only source covering stars and planets as well as biology.
+- **The entries** come from `codex_sighting`, EDSM's codex reports reduced per entry, region and sector (`etl/codex_sighting/`), the only source covering stars and planets.
+  Biology is left out, here and in the counts: the Exobiology tab has it.
   It is a floor: the game publishes no list of what each region holds, so an entry nobody has reported to EDSM in a region is missing here.
-- One table per category, in `theme::CODEX_CATEGORIES` order (`win/codex.rs`), each headed `Biology · 12 of 40 not logged` and listing only the entries not logged, by name.
+- One table per category, in `theme::CODEX_CATEGORIES` order (`win/codex.rs`), each headed `Geology · 10 of 22 not logged` and listing only the entries not logged, by name.
   A category with nothing left reads `<all N logged>`, one with no reports in the region `<none reported in this region>`.
 - The tables fill two columns, split where the two are closest in height; a column too short for its tables shares the height in proportion to their rows, at least three rows each, and scrolls.
 - The columns are Entry, Systems reported (in the region), Nearest reported and its distance.
   Nearest is the closest of one system per sector, the first in it to report the entry (`sql/codex_entries.sql`), so it can miss a nearer report in the same sector.
 - Clicking a row copies its nearest reported system.
 - It is re-read when the tab is opened or another region is picked; an entry logged while the tab is open shows after that.
+
+### The Exobiology tab
+
+What is left to find of the galaxy's biology, region by region: the Map tab's galaxy, coloured by what the commander's codex lacks.
+
+- The page (`win/exobio_page.rs`) draws on the same `win/canvas.rs` as the Map tab and has two levels, the galaxy and one region; there is no sector level.
+  Clicking a region selects it, double-clicking it or its row in the list opens it, and Zoom out or a right-click goes back.
+- **Without the checkbox** a region's colour counts the species Canonn has a report of there and the commander has not logged there.
+  A species with one colour logged counts as logged.
+- **With `Show variants never reported`** the colour counts the variants that should grow in the region and that nobody has reported there, at both levels.
+  It counts variants because nearly every species that can grow in a region is already on record there.
+- The scale runs from the lowest count above zero to the highest, not from zero: every region lacks dozens of species, so a scale from zero would draw them all alike.
+  A region with nothing left has no colour.
+- The list on the right follows the level:
+
+  | showing | list | second column |
+  | ------- | ---- | ------------- |
+  | no region selected | every region, most left first | its count |
+  | a region selected | the species not logged | distinct variants reported in the region |
+  | a region open | the variants not logged, most reported first | none |
+  | the checkbox set, a region selected or open | the variants never reported | bodies expected to hold it |
+
+- The title over the map names the region and its count; with a region open it counts both species and variants not logged, since the colour counts the one and the list the other.
+- Clicking a variant opens a note at the map's bottom left saying what to look for (`exobio_codex::advice`): the star the planet orbits or the material it must have, whichever decides that species' colour, then the planets and temperatures most reports come from.
+- **The rows** come from `exobio_region_variant` and `exobio_variant` (mirrored), and what is logged from the journals, as on the Codex tab; `sql/exobio_codex.sql` joins the two.
+  They are read again each time the tab is opened.
 
 ### The Trade tab
 
@@ -1445,7 +1472,10 @@ Each concern has exactly one home.
 | `win/vector.rs` | anti-aliased icons: strokes, per-pixel coverage, blending into the frame, and each icon's geometry | where an icon goes |
 | `win/main_window.rs` | the application window, its tabs and the Log tab's tail of the run log | the HUD, the database |
 | `win/expected_table.rs` | the sortable expected-objects table, used by the Map tab's list of a region's top sectors | where its rows come from |
-| `win/map.rs` | the Map tab's map at both levels: region shading, labels, the sector grid of an open region, hover, click, double-click and zoom | the database, the dropdown, the search box |
+| `win/canvas.rs` | the galaxy canvas the Map and Exobiology tabs draw on: the region grid, zoom, hit testing, borders, region labels, caption and legend | what the colours mean |
+| `win/exobio_page.rs` | the Exobiology tab: its map, checkbox, list and note | where its rows come from |
+| `exobio_codex.rs` | which species and variants are not logged or never reported, and what to look for | the database, the drawing |
+| `win/map.rs` | the Map tab's map at both levels: region shading, the sector grid of an open region, hover, click, double-click and zoom | the database, the dropdown, the search box |
 | `win/sector_systems.rs` | the Map tab's list of one sector's systems and click-to-copy | where its rows come from |
 | `win/trade.rs` | the Trade tab's table and click-to-copy | where its rows come from |
 | `win/codex.rs` | the Codex tab's per-category tables of unlogged entries, their two-column placement and click-to-copy | where its rows come from |

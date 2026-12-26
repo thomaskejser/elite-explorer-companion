@@ -20,7 +20,7 @@ use crate::theme::{HEADER_LINE, HEADER_TEXT, MAP_LABEL, MAP_SPACE, Rgb, STATS_GR
 
 use super::expected_table::{colorref, fill};
 use super::main_window;
-use super::map::{draw_aligned, draw_text, text_width};
+use super::canvas::{draw_aligned, draw_text, text_width};
 
 const PAD: i32 = 8;
 const TITLE_H: i32 = 22;

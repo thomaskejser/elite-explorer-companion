@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -41,10 +42,12 @@ use crate::row::Row;
 use crate::table::{light_years, thousands_i};
 use crate::say;
 use crate::theme::{BUTTON_OFF_TEXT, FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
+use crate::win::canvas::MapLayout;
 use crate::win::carrier_card::{CarrierCard, Section};
 use crate::win::codex::CodexTables;
+use crate::win::exobio_page::{ExobioPage, PageLayout};
 use crate::win::expected_table::{ExpectedTable, colorref, fill, fitted_height, hold, list_height, redraw, stretch_first_column, summed};
-use crate::win::map::{MapClick, MapLayout, MapView};
+use crate::win::map::{MapClick, MapView};
 use crate::win::sector_systems::SectorSystemsTable;
 use crate::win::settings::{KeyBindings, ReadOnlyTable, outcome_table, show_outcome_summary};
 use crate::win::stats::StatsView;
@@ -63,15 +66,16 @@ const LOG_KEEP_CHARS: usize = 1 << 20;
 
 const MAP_TAB: usize = 0;
 const CODEX_TAB: usize = 1;
-const TRADE_TAB: usize = 2;
-const ENGINEERS_TAB: usize = 3;
-const GUARDIAN_TAB: usize = 4;
-const THARGOID_TAB: usize = 5;
-const CARRIER_TAB: usize = 6;
-const STATS_TAB: usize = 7;
-const SETTINGS_TAB: usize = 8;
-const LOG_TAB: usize = 9;
-const TAB_NAMES: [&str; 10] = ["Map", "Codex", "Trade", "Engineers", "Guardian", "Thargoid", "Carrier", "Stats", "Settings", "Log"];
+const EXOBIO_TAB: usize = 2;
+const TRADE_TAB: usize = 3;
+const ENGINEERS_TAB: usize = 4;
+const GUARDIAN_TAB: usize = 5;
+const THARGOID_TAB: usize = 6;
+const CARRIER_TAB: usize = 7;
+const STATS_TAB: usize = 8;
+const SETTINGS_TAB: usize = 9;
+const LOG_TAB: usize = 10;
+const TAB_NAMES: [&str; 11] = ["Map", "Codex", "Exobiology", "Trade", "Engineers", "Guardian", "Thargoid", "Carrier", "Stats", "Settings", "Log"];
 const KEYS_PAGE: usize = 1;
 const SETTINGS_PAGE_NAMES: [&str; 6] = ["General", "Keybinds", "Mini Map", "Tour", "Publish", "Debug"];
 const KEY_LABEL_WIDTH: i32 = 440;
@@ -150,6 +154,7 @@ pub enum UiAsk {
     ConfirmedKind { kind: &'static str, region: Option<i64>, sector: Option<String> },
     Stats,
     Codex { region_id: Option<i64> },
+    ExobioCodex,
     Trade,
     Engineers,
     Alien,
@@ -260,7 +265,11 @@ pub fn show_outcomes(rows: Vec<OutcomeRow>) {
 }
 
 pub fn show_map_grid(grid: MapGrid) {
-    with_main(|m| m.map.show_grid(grid));
+    let grid = Rc::new(grid);
+    with_main(|m| {
+        m.map.canvas.show_grid(grid.clone());
+        m.exobio.show_grid(grid);
+    });
 }
 
 fn confirmed_heading(kind: usize) -> String {
@@ -308,6 +317,14 @@ pub fn show_codex(view: CodexView) {
     with_main(|m| m.show_codex(view));
 }
 
+pub fn show_exobio_codex(regions: Vec<crate::exobio_codex::Region>) {
+    with_main(|m| m.exobio.show(regions));
+}
+
+pub(super) fn with_exobio<R>(hwnd: HWND, f: impl FnOnce(&mut ExobioPage) -> R) -> Option<R> {
+    with_main(|m| m.exobio.owns(hwnd).then(|| f(&mut m.exobio))).flatten()
+}
+
 pub(super) fn with_stats<R>(f: impl FnOnce(&mut StatsView) -> R) -> Option<R> {
     with_main(|m| f(&mut m.stats))
 }
@@ -317,7 +334,7 @@ pub(super) fn with_carrier<R>(f: impl FnOnce(&mut CarrierCard) -> R) -> Option<R
 }
 
 pub(super) fn with_map<R>(hwnd: HWND, f: impl FnOnce(&mut MapView) -> R) -> Option<R> {
-    with_main(|m| (m.map.hwnd == hwnd).then(|| f(&mut m.map))).flatten()
+    with_main(|m| (m.map.canvas.hwnd == hwnd).then(|| f(&mut m.map))).flatten()
 }
 
 fn window_text(hwnd: HWND) -> String {
@@ -532,6 +549,7 @@ pub struct MainWindow {
     thargoid: TradeTable,
     carrier: CarrierCard,
     codex: CodexTables,
+    exobio: ExobioPage,
     codex_region: HWND,
     codex_regions: Vec<i64>,
     codex_pick: Option<i64>,
@@ -671,6 +689,7 @@ impl MainWindow {
             let carrier = CarrierCard::create(hwnd, instance.into())?;
             let stats = StatsView::create(hwnd, instance.into())?;
             let codex = CodexTables::create(hwnd, instance.into())?;
+            let exobio = ExobioPage::create(hwnd, instance.into(), ZOOM_OUT)?;
             let codex_region =
                 child(w!("COMBOBOX"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE(CBS_DROPDOWNLIST as u32))?;
             let _ = SetWindowTheme(codex_region, w!("DarkMode_CFD"), PCWSTR::null());
@@ -809,8 +828,9 @@ impl MainWindow {
                 tabs,
                 pages: {
                     let mut pages = vec![Vec::new(); TAB_NAMES.len()];
-                    pages[MAP_TAB] = vec![combo, zoom_out, sector_search, map.hwnd, sectors.list, sector_systems.list, confirmed.list];
+                    pages[MAP_TAB] = vec![combo, zoom_out, sector_search, map.canvas.hwnd, sectors.list, sector_systems.list, confirmed.list];
                     pages[CODEX_TAB] = [vec![backdrop, codex_region], codex.lists()].concat();
+                    pages[EXOBIO_TAB] = exobio.controls();
                     pages[TRADE_TAB] = vec![backdrop, trade.list];
                     pages[ENGINEERS_TAB] = vec![backdrop, engineers.list];
                     pages[GUARDIAN_TAB] = vec![backdrop, guardian.list];
@@ -838,6 +858,7 @@ impl MainWindow {
                 thargoid,
                 carrier,
                 codex,
+                exobio,
                 codex_region,
                 codex_regions: Vec::new(),
                 codex_pick: None,
@@ -976,7 +997,8 @@ impl MainWindow {
             send(control, WM_SETFONT, ui, 1);
         }
         self.sectors.autosize();
-        self.map.set_fonts(self.fonts.ui, self.fonts.small);
+        self.map.canvas.set_fonts(self.fonts.ui, self.fonts.small);
+        self.exobio.set_fonts(self.fonts.ui, self.fonts.small);
         send(self.sector_search, WM_SETFONT, ui, 1);
         send(self.sector_systems.list, WM_SETFONT, ui, 1);
         self.sector_systems.autosize();
@@ -1068,7 +1090,7 @@ impl MainWindow {
         let table_w = px(SECTOR_WIDTH).min(w / 2);
         let table_top = page.top + px(MAP_BAND + GAP);
         let table_h = (self.sectors.height_for(SECTOR_ROWS + 1) + px(4)).min(page.bottom - table_top);
-        place(self.map.hwnd, page.left, page.top, w, h);
+        place(self.map.canvas.hwnd, page.left, page.top, w, h);
         place(self.combo, page.left + px(GAP), page.top + px(5), px(COMBO_WIDTH), px(COMBO_DROP));
         place(self.zoom_out, page.left + px(GAP), page.top + px(MAP_BAND + GAP), px(ZOOM_WIDTH), px(CHECK_HEIGHT + 4));
         let table_left = page.right - px(GAP) - table_w;
@@ -1086,7 +1108,16 @@ impl MainWindow {
         self.codex.place(page.left + px(GAP), codex_top, w - 2 * px(GAP), page.bottom - codex_top, px(GAP));
         self.carrier.set_top(px(MAP_BAND));
         place(self.sectors.list, table_left, table_top, table_w, table_h);
-        self.map.set_layout(MapLayout {
+        self.exobio.layout(&PageLayout {
+            page,
+            band: px(MAP_BAND),
+            gap: px(GAP),
+            line: px(CHECK_HEIGHT),
+            button_w: px(ZOOM_WIDTH),
+            list_w: table_w,
+            dpi,
+        });
+        self.map.canvas.set_layout(MapLayout {
             top: px(MAP_BAND),
             right: table_w + 2 * px(GAP),
             pad: px(GAP),
@@ -1112,6 +1143,9 @@ impl MainWindow {
         }
         if selected == CODEX_TAB {
             push_ask(UiAsk::Codex { region_id: self.codex_pick });
+        }
+        if selected == EXOBIO_TAB {
+            push_ask(UiAsk::ExobioCodex);
         }
         if selected == TRADE_TAB {
             push_ask(UiAsk::Trade);
@@ -1156,6 +1190,9 @@ impl MainWindow {
         }
         if selected == MAP_TAB {
             self.show_map_level();
+        }
+        if selected == EXOBIO_TAB {
+            self.exobio.show_level();
         }
     }
 
@@ -1385,7 +1422,7 @@ impl MainWindow {
         unsafe {
             let _ = GetWindowRect(self.sector_search, &mut r);
             let mut corners = [POINT { x: r.left, y: r.top }, POINT { x: r.right, y: r.bottom }];
-            MapWindowPoints(None, Some(self.map.hwnd), &mut corners);
+            MapWindowPoints(None, Some(self.map.canvas.hwnd), &mut corners);
             RECT { left: corners[0].x, top: corners[0].y, right: corners[1].x, bottom: corners[1].y }
         }
     }
@@ -1493,8 +1530,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let drawn = MAIN.with(|cell| match cell.try_borrow() {
                 Ok(guard) => guard
                     .as_ref()
-                    .filter(|m| m.routes.contains(&item.hwndItem) || m.carrier_plot == item.hwndItem || m.zoom_out == item.hwndItem)
-                    .map(|m| m.draw_route(item)),
+                    .filter(|m| m.routes.contains(&item.hwndItem) || [m.carrier_plot, m.zoom_out, m.exobio.zoom_out, m.exobio.check].contains(&item.hwndItem))
+                    .map(|m| if m.exobio.check == item.hwndItem { m.exobio.draw_check(item) } else { m.draw_route(item) }),
                 Err(_) => None,
             });
             match drawn {
@@ -1562,6 +1599,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     if m.carrier_plot.0 as isize == lparam.0 {
                         m.plot_carrier();
                     }
+                    if m.exobio.check.0 as isize == lparam.0 {
+                        m.exobio.toggle();
+                    }
+                    if m.exobio.zoom_out.0 as isize == lparam.0 {
+                        m.exobio.go_out();
+                    }
                     if m.zoom_out.0 as isize == lparam.0 {
                         m.zoom_out();
                     }
@@ -1594,6 +1637,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let header = unsafe { &*(lparam.0 as *const NMHDR) };
             if header.code == NM_DBLCLK {
                 with_main(|m| {
+                    if m.exobio.table.list == header.hwndFrom {
+                        m.exobio.activated(lparam);
+                    }
                     if m.sectors.list == header.hwndFrom
                         && let Some(name) = m.sectors.activated(lparam)
                     {
@@ -1650,6 +1696,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             m.outcomes.custom_draw(lparam)
                         }
                         Some(m) if m.outcomes.list == header.hwndFrom => m.outcomes.refuse_selection(lparam),
+                        Some(m) if m.exobio.table.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
+                            m.exobio.table.custom_draw(lparam)
+                        }
+                        Some(m) if m.exobio.table.list == header.hwndFrom => m.exobio.picked(lparam),
                         Some(m) if m.confirmed.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
                             m.confirmed.custom_draw(lparam)
                         }

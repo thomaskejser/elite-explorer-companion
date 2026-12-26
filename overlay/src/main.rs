@@ -10,6 +10,7 @@ mod dump;
 mod engineers;
 mod bands;
 mod exobio;
+mod exobio_codex;
 mod fss;
 mod galaxy;
 mod stars;

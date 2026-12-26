@@ -24,6 +24,8 @@ step etl/exobio_species/refresh.py
 step etl/exobio_odds/refresh.py
 step etl/exobio_genus_odds/refresh.py
 step etl/exobio_variant_odds/refresh.py
+step etl/exobio_variant/refresh.py
+step etl/exobio_region_variant/refresh.py
 step etl/system_exobio/refresh.py
 step etl/system_green_giant/refresh.py
 

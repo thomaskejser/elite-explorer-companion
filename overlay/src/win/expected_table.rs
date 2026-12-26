@@ -118,7 +118,9 @@ fn draw_heading(header: HWND, dc: HDC, r: RECT, index: usize) {
     unsafe {
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, colorref(HEADER_TEXT));
-        DrawTextW(dc, &mut text, &mut text_rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS | align);
+        if !text.is_empty() {
+            DrawTextW(dc, &mut text, &mut text_rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS | align);
+        }
         let _ = BitBlt(screen, at.left, at.top, w, h, Some(dc), 0, 0, SRCCOPY);
         SelectObject(dc, old_font);
         SelectObject(dc, old_sheet);
@@ -195,6 +197,17 @@ pub fn stretch_first_column(list: HWND, columns: usize) {
     let name = send(list, LVM_GETCOLUMNWIDTH, 0, 0) as i32;
     send(list, LVM_SETCOLUMNWIDTH, 0, name.max(client.right - rest) as isize);
     send(list, LVM_SETCOLUMNWIDTH, columns.saturating_sub(1), LVSCW_AUTOSIZE_USEHEADER as isize);
+}
+
+pub fn show_first_column_only(list: HWND, columns: usize) {
+    let mut client = RECT::default();
+    for c in 1..columns {
+        send(list, LVM_SETCOLUMNWIDTH, c, 0);
+    }
+    unsafe {
+        let _ = GetClientRect(list, &mut client);
+    }
+    send(list, LVM_SETCOLUMNWIDTH, 0, client.right as isize);
 }
 
 pub fn insert_columns(list: HWND, columns: &[(&str, bool)]) {

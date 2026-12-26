@@ -157,6 +157,8 @@ python etl/exobio_species/refresh.py                          # species values, 
 python etl/exobio_odds/refresh.py                             # after any Spansh body or Canonn codex stage
 python etl/exobio_genus_odds/refresh.py                       # after exobio_odds: each genus's chance and value per cell
 python etl/exobio_variant_odds/refresh.py                     # after exobio_odds: each colour variant's share per cell
+python etl/exobio_variant/refresh.py                          # after exobio_odds: what decides each variant's colour, for the Exobiology tab
+python etl/exobio_region_variant/refresh.py                   # after exobio_variant: variants recorded and predicted per region
 python etl/system_exobio/refresh.py                           # after exobio_odds: systems with unlogged biology
 python etl/system_green_giant/refresh.py                      # after any Spansh body stage: gas giants the model calls green
 python etl/system_phenomenon/refresh.py
@@ -236,7 +238,7 @@ There is no test suite.
 A change is checked by:
 
 0. **`python scripts/check_sql.py`** after editing any `.sql` file.
-   It parses every file in `schema/` and `etl/` (160) with DuckDB's own parser and fails on any error.
+   It parses every file in `schema/` and `etl/` (263) with DuckDB's own parser and fails on any error.
    A parse failure in a `COMMENT ON` can land after the mirror's drop and before its write, emptying the entire app-state mirror.
 1. **`report_merge` output** — `inserted / updated / orphaned`.
    A no-op run must *look* like a no-op; spurious updates mean a float or `<>` bug, not success.

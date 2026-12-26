@@ -435,6 +435,8 @@ Every model table follows sections 1–5, and each `refresh.py` is the complete 
 | `exobio_species` | hand-curated `input/exobio_species.parquet`: 118 species with their Vista Genomics values | `etl/exobio_species/refresh.py`; `seed.py` (**network**: Silarn's EDMC-BioScan and EDMC-ExploData, GPL-2.0) wrote the file once |
 | `exobio_odds` | derived from the Spansh body feeds, the Canonn codex and `exobio_species` | `etl/exobio_odds/refresh.py`, after `exobio_species` |
 | `exobio_genus_odds` | derived from the same inputs as `exobio_odds`: each genus's share of a cell's codexed bodies and its mean value there | `etl/exobio_genus_odds/refresh.py`, after `exobio_odds`, whose `transform.exobio_body` it reads |
+| `exobio_variant` | derived from the Canonn codex, `exobio_species` and `transform.exobio_body`: each colour variant, what decides its colour and where it grows | `etl/exobio_variant/refresh.py`, after `exobio_odds` |
+| `exobio_region_variant` | derived: each region's recorded variants, and the ones predicted there that nobody has reported | `etl/exobio_region_variant/refresh.py`, after `exobio_variant` |
 | `system_exobio` | derived, **deletes** | `etl/system_exobio/refresh.py`, after `exobio_odds` |
 | `system_phenomenon` | downloaded (Canonn + EDSM codex, GEC) | `etl/system_phenomenon/refresh.py` |
 | `codex_sighting` | downloaded (EDSM codex, Canonn's categories): where each codex entry has been reported, per region and sector, for the overlay's Codex tab | `etl/codex_sighting/refresh.py` |

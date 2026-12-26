@@ -85,18 +85,19 @@ Earth-like, water and ammonia worlds then show before you tune to them.
 A standard window opens beside the HUD.
 Closing it quits the program, HUD included.
 
-| Tab       | What it shows                                                                                                                                                                                        |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Map       | The galaxy's regions shaded by how many of one kind the model expects there. Zoom into a region, its sectors and their likeliest systems, search for a sector by name, or show the green gas giants. |
-| Codex     | The codex entries you have not logged in a region, and the nearest system where each was reported.                                                                                                   |
-| Trade     | The nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.                                                                                 |
-| Engineers | The nearest engineer for each module type at grade 5, and for each Odyssey suit and weapon modification.                                                                                             |
-| Guardian  | The nearest site of each Guardian kind.                                                                                                                                                              |
-| Thargoid  | The nearest site of each Thargoid kind.                                                                                                                                                              |
-| Carrier   | Your fleet carrier's position, jump state and Tritium, the planned route to a destination you set, and where to buy Tritium.                                                                         |
-| Stats     | Your finds, and the finds you visited, per day and kind.                                                                                                                                             |
-| Settings  | Every choice about the HUD, and how the predictions fared in the systems you visited.                                                                                                                |
-| Log       | The program's run log, live.                                                                                                                                                                         |
+| Tab         | What it shows                                                                                                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Map         | The galaxy's regions shaded by how many of one kind the model expects there. Zoom into a region, its sectors and their likeliest systems, search for a sector by name, or show the green gas giants. |
+| Codex       | The stars, planets, geology, phenomena and alien entries you have not logged in a region, and the nearest system where each was reported.                                                            |
+| Exobiology  | A galaxy map of the species you have not logged in each region, or the colour variants nobody has reported there, and what stars or materials to look for.                                           |
+| Trade       | The nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.                                                                                 |
+| Engineers   | The nearest engineer for each module type at grade 5, and for each Odyssey suit and weapon modification.                                                                                             |
+| Guardian    | The nearest site of each Guardian kind.                                                                                                                                                              |
+| Thargoid    | The nearest site of each Thargoid kind.                                                                                                                                                              |
+| Carrier     | Your fleet carrier's position, jump state and Tritium, the planned route to a destination you set, and where to buy Tritium.                                                                         |
+| Stats       | Your finds, and the finds you visited, per day and kind.                                                                                                                                             |
+| Settings    | Every choice about the HUD, and how the predictions fared in the systems you visited.                                                                                                                |
+| Log         | The program's run log, live.                                                                                                                                                                         |
 
 Clicking a row that names a system copies the name.
 

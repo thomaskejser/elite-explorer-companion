@@ -1,6 +1,8 @@
+pub mod canvas;
 pub mod carrier_card;
 pub mod clipboard;
 pub mod codex;
+pub mod exobio_page;
 pub mod expected_table;
 pub mod focus;
 pub mod hotkeys;

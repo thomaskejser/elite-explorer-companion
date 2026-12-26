@@ -5,6 +5,7 @@ use std::time::Instant;
 use duckdb::types::Value;
 use duckdb::{Connection, params_from_iter};
 
+use crate::exobio_codex;
 use crate::journal::{CodexLogged, Hop, Waypoint};
 use crate::kinds::{self, KINDS};
 use crate::neutron_route::{self, ChainHop, Corridor};
@@ -87,6 +88,7 @@ const SQL: &[(&str, &str)] = sql_files!(
     "region_of",
     "codex_regions",
     "codex_entries",
+    "exobio_codex",
     "sector_summary",
     "poi_in_system",
     "neutron_targets",
@@ -317,6 +319,12 @@ fn cell(v: Value) -> Cell {
         Value::List(items) => Cell::List(items.into_iter().map(cell).collect()),
         other => Cell::Text(format!("{other:?}")),
     }
+}
+
+fn logged_json(logged: &[CodexLogged]) -> String {
+    let entries: Vec<serde_json::Value> =
+        logged.iter().filter(|l| l.region_id.is_some()).map(|l| serde_json::json!({"region_id": l.region_id, "codex": l.codex})).collect();
+    serde_json::Value::Array(entries).to_string()
 }
 
 fn opt_f(v: Option<f64>) -> Value {
@@ -1118,7 +1126,7 @@ impl Database {
         logged: &[CodexLogged],
     ) -> DbResult<CodexView> {
         let regions: Vec<CodexRegion> = self
-            .table("codex_regions", 0, Vec::new())?
+            .table("codex_regions", 0, vec![s(&logged_json(logged))])?
             .into_iter()
             .filter_map(|r| {
                 let region_id = r[0].int()?;
@@ -1126,7 +1134,7 @@ impl Database {
                     region_id,
                     region: r[1].text()?,
                     known: r[2].int().unwrap_or(0),
-                    logged: logged.iter().filter(|l| l.region_id == Some(region_id)).count() as i64,
+                    logged: r[3].int().unwrap_or(0),
                 })
             })
             .collect();
@@ -1163,6 +1171,31 @@ impl Database {
             });
         }
         Ok(CodexView { regions, region_id: Some(region), sections })
+    }
+
+    pub fn exobio_codex(&mut self, logged: &[CodexLogged]) -> DbResult<Vec<exobio_codex::Region>> {
+        let mut regions: Vec<exobio_codex::Region> = Vec::new();
+        for r in self.table("exobio_codex", 0, vec![s(&logged_json(logged))])? {
+            let id = r[0].int().unwrap_or(0);
+            if regions.last().is_none_or(|region| region.id != id) {
+                regions.push(exobio_codex::Region { id, name: r[1].text().unwrap_or_default(), variants: Vec::new() });
+            }
+            let Some(region) = regions.last_mut() else { continue };
+            region.variants.push(exobio_codex::Variant {
+                entry: r[2].text().unwrap_or_default(),
+                species: r[3].text().unwrap_or_default(),
+                decides: exobio_codex::decides(&r[4].text().unwrap_or_default()),
+                material: r[5].text(),
+                stars: r[6].text().map_or_else(Vec::new, |t| t.split(',').map(String::from).collect()),
+                planets: r[7].text(),
+                temps: r[8].int().zip(r[9].int()),
+                bodies: r[10].int().unwrap_or(0),
+                expected: r[11].float(),
+                logged: matches!(r[12], Cell::Bool(true)),
+                species_logged: matches!(r[13], Cell::Bool(true)),
+            });
+        }
+        Ok(regions)
     }
 
     pub fn stats(&mut self) -> DbResult<Stats> {
@@ -1837,6 +1870,39 @@ mod tests {
         assert_eq!(shown(), vec!["HIP 1".to_string(), "HIP 105046".to_string()]);
         con.execute_batch("INSERT INTO system_alias (system, canonical) VALUES ('HIP 105046', 'Swoiwns XY-Z c1-2')").unwrap();
         assert_eq!(shown(), vec!["HIP 1".to_string()]);
+    }
+
+    #[test]
+    fn exobio_codex_marks_what_this_commander_logged_in_that_region_only() {
+        let sql = rendered_sql();
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(&format!(
+            "ATTACH ':memory:' AS cur; CREATE SCHEMA cur.model;
+             CREATE TABLE {MODEL}.region (region_id BIGINT, region VARCHAR);
+             CREATE TABLE {MODEL}.exobio_variant (variant VARCHAR, species VARCHAR, entry VARCHAR, decided_by VARCHAR, material VARCHAR, stars VARCHAR, planets VARCHAR, temp_low INTEGER, temp_high INTEGER);
+             CREATE TABLE {MODEL}.exobio_region_variant (region_id BIGINT, variant VARCHAR, bodies BIGINT, expected DOUBLE);
+             CREATE TABLE {MODEL}.codex_sighting (codex VARCHAR, region_id BIGINT, category VARCHAR);
+             INSERT INTO {MODEL}.region VALUES (4, 'Odin''s Hold'), (9, 'Arm');
+             INSERT INTO {MODEL}.exobio_variant VALUES ('strat_07_m', 'Tectonicas', 'Tectonicas - Green', 'star', NULL, 'm', NULL, NULL, NULL),
+                 ('strat_07_k', 'Tectonicas', 'Tectonicas - Lime', 'star', NULL, 'k', NULL, NULL, NULL);
+             INSERT INTO {MODEL}.exobio_region_variant VALUES (4, 'strat_07_m', 5, NULL), (4, 'strat_07_k', 0, 0.5), (9, 'strat_07_m', 7, NULL);
+             INSERT INTO {MODEL}.codex_sighting VALUES ('strat_07_m', 4, 'Biology'), ('dab', 4, 'Stars'), ('n', 4, 'Stars'), ('dab', 9, 'Stars');"
+        ))
+        .unwrap();
+        let logged: Vec<CodexLogged> = [("strat_07_m", Some(4)), ("dab", Some(4)), ("dab", None)]
+            .map(|(codex, region_id)| CodexLogged { codex: codex.into(), region_id, entry: String::new(), category: String::new(), system: String::new(), at: String::new() })
+            .to_vec();
+        let mut st = con.prepare(&sql["exobio_codex"][0]).unwrap();
+        let rows: Vec<(i64, String, bool, bool)> = st
+            .query_map([logged_json(&logged)], |r| Ok((r.get(0)?, r.get("entry")?, r.get("logged")?, r.get("species_logged")?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(rows, [(4, "Tectonicas - Green".into(), true, true), (4, "Tectonicas - Lime".into(), false, true), (9, "Tectonicas - Green".into(), false, false)]);
+        let mut st = con.prepare(&sql["codex_regions"][0]).unwrap();
+        let regions: Vec<(i64, i64, i64)> =
+            st.query_map([logged_json(&logged)], |r| Ok((r.get(0)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect();
+        assert_eq!(regions, [(9, 1, 0), (4, 2, 1)]);
     }
 
     #[test]

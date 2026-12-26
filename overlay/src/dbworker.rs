@@ -55,6 +55,7 @@ pub enum Ask {
     ColonyDistances,
     GeologyEntries,
     Stats,
+    ExobioCodex { journal_dir: PathBuf },
     Codex { region_id: Option<i64>, sector: Option<String>, pos: Option<[f64; 3]>, journal_dir: PathBuf },
     SectorNames,
     SectorView { sector: String, column: &'static str, limit: i64 },
@@ -124,6 +125,7 @@ impl Ask {
             Ask::ColonyDistances => "colony_distances",
             Ask::GeologyEntries => "geology_entries",
             Ask::Stats => "stats",
+            Ask::ExobioCodex { .. } => "exobio_codex",
             Ask::Codex { .. } => "codex",
             Ask::SectorNames => "sector_names",
             Ask::SectorView { .. } => "sector_view",
@@ -179,6 +181,7 @@ pub enum Answer {
     SystemMap(Box<SystemMap>),
     Outcomes(Vec<OutcomeRow>),
     Stats(Box<Stats>),
+    ExobioCodex(Vec<crate::exobio_codex::Region>),
     Codex(Box<CodexView>),
     Colony(HashMap<String, f64>),
     Geology(Vec<(String, String)>),
@@ -339,6 +342,7 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
         Ask::ColonyDistances => Answer::Colony(db.colony_distances()?),
         Ask::GeologyEntries => Answer::Geology(db.geology_entries()?),
         Ask::Stats => Answer::Stats(Box::new(db.stats()?)),
+        Ask::ExobioCodex { journal_dir } => Answer::ExobioCodex(db.exobio_codex(&crate::journal::read_codex(journal_dir))?),
         Ask::Codex { region_id, sector, pos, journal_dir } => {
             let logged = crate::journal::read_codex(journal_dir);
             Answer::Codex(Box::new(db.codex_view(*region_id, sector.as_deref(), *pos, &logged)?))

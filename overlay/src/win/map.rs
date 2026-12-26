@@ -1,41 +1,33 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::RangeInclusive;
 
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateDIBSection,
-    CreateFontW, DEFAULT_CHARSET, DIB_RGB_COLORS, DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE,
-    DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FF_DONTCARE, FW_NORMAL, GdiFlush, GetTextExtentPoint32W, HDC, HFONT,
-    HGDIOBJ, IntersectClipRect, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, SRCCOPY, SelectClipRgn, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, VARIABLE_PITCH,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DT_CENTER, DT_LEFT, DT_VCENTER, DeleteObject, FF_DONTCARE, FW_NORMAL,
+    GetDC, HDC, HFONT, HGDIOBJ, IntersectClipRect, OUT_DEFAULT_PRECIS, ReleaseDC, SelectClipRgn, VARIABLE_PITCH,
 };
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CS_DBLCLKS, CreateWindowExW, DefWindowProcW, GetClientRect, IDC_ARROW, LoadCursorW, RegisterClassExW, WINDOW_EX_STYLE,
-    WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
+    DefWindowProcW, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP,
 };
 use windows::core::{PCWSTR, w};
 
-use crate::database::{DENSITY_GRID, MAP_GRID, MapGrid, REGION_CELL_LY, RegionExpected};
+use crate::database::{MAP_GRID, REGION_CELL_LY, RegionExpected};
 use crate::kinds::{GGG_KEY, GGG_PREDICTED, KINDS};
 use crate::names::{SECTOR_LY, sector_cell};
 use crate::table::{thousands, thousands_i};
 use crate::theme::{
-    GREEN_GAS_GIANT, HEADER_LINE, JUMP_CARRIER, MAP_BORDER, MAP_CONFIRMED, MAP_FADE, MAP_GRADIENT, MAP_LABEL, MAP_SECTOR_EDGE, MAP_SECTOR_GRID,
-    MAP_SECTOR_NAME, MAP_SECTOR_ALPHA, MAP_SECTOR_ZERO, MAP_SELECTED, MAP_SPACE, MAP_STARS, MAP_ZERO, Rgb, TABLE_ROW, TABLE_TEXT,
+    GREEN_GAS_GIANT, JUMP_CARRIER, MAP_CONFIRMED, MAP_FADE, MAP_LABEL, MAP_SECTOR_ALPHA, MAP_SECTOR_GRID, MAP_SECTOR_NAME, MAP_SECTOR_ZERO,
+    MAP_SELECTED, MAP_SPACE, MAP_ZERO, Rgb,
 };
 
-use super::expected_table::{colorref, fill};
+use super::canvas::{Cache, Canvas, LEGEND_LINE, REGIONS, draw_aligned, draw_outlined, draw_text, gradient, lerp, outline, point, text_size, text_width, tint};
+use super::expected_table::fill;
 use super::main_window;
 use super::vector;
 use super::overlay::carrier_icon;
 
-const REGIONS: usize = 256;
-const MARGIN_CELLS: usize = 24;
 const ZOOM_MARGIN_COLUMNS: f64 = 0.5;
-const LEGEND_LINE: i32 = 20;
-const LEGEND_BAR: i32 = 10;
 const PICK_EDGE: i32 = 2;
 const DOT: i32 = 1;
 const GGG_DOT: i32 = 3;
@@ -43,18 +35,9 @@ const LABEL_PAD: i32 = 4;
 const LABEL_MIN_PERCENT: i32 = 75;
 const LABEL_MAX_PERCENT: i32 = 160;
 const LABEL_FACE: &str = "Segoe UI";
-const EDGE_STEPS: [(i32, i32); 4] = [(0, -1), (-1, 0), (1, 0), (0, 1)];
 const COLUMN_EPSILON: f64 = 1e-4;
 const FOCUS_REACH: i64 = 1;
 const FOCUS_MARGIN_COLUMNS: f64 = 1.0;
-
-pub struct MapLayout {
-    pub top: i32,
-    pub right: i32,
-    pub pad: i32,
-    pub inset: i32,
-    pub search: RECT,
-}
 
 pub enum MapClick {
     Region(i64),
@@ -72,7 +55,6 @@ struct Region {
     p: [f64; KINDS.len()],
     conf: [i64; KINDS.len()],
     sectors: i64,
-    centre: (f64, f64),
 }
 
 fn region_row(id: i64, r: &Region) -> RegionExpected {
@@ -119,15 +101,6 @@ impl Zoom {
     }
 }
 
-struct Cache {
-    w: i32,
-    h: i32,
-    ids: Vec<u8>,
-    density: Vec<f32>,
-    border: Vec<bool>,
-    column: Vec<i32>,
-}
-
 struct Lines {
     first: i32,
     line: i32,
@@ -135,20 +108,13 @@ struct Lines {
 }
 
 pub struct MapView {
-    pub hwnd: HWND,
-    grid: Option<Box<MapGrid>>,
+    pub canvas: Canvas,
     regions: Vec<Option<Region>>,
-    bounds: (usize, usize, usize, usize),
-    galaxy_bounds: (usize, usize, usize, usize),
+    columns: Vec<i32>,
     kind: usize,
     selected: Option<u8>,
     hover: Option<u8>,
-    cache: Option<Cache>,
-    font: HFONT,
-    small: HFONT,
-    layout: MapLayout,
     caption_line: i32,
-    tracking: bool,
     zoom: Option<Zoom>,
     confirmed: Vec<(usize, f64, f64)>,
     ggg: bool,
@@ -169,26 +135,6 @@ fn ggg_dot(dc: HDC, px: i32, py: i32, predicted: bool) {
         let hole = GGG_DOT - 1;
         fill(dc, RECT { left: px - hole, right: px + hole + 1, top: py - hole, bottom: py + hole + 1 }, MAP_SPACE);
     }
-}
-
-fn lerp(a: Rgb, b: Rgb, t: f64) -> Rgb {
-    let m = |x: u8, y: u8| (x as f64 + (y as f64 - x as f64) * t).round() as u8;
-    Rgb(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
-}
-
-fn scale(c: Rgb, f: f64) -> Rgb {
-    let m = |x: u8| (x as f64 * f).round().clamp(0.0, 255.0) as u8;
-    Rgb(m(c.0), m(c.1), m(c.2))
-}
-
-pub fn gradient(t: f64) -> Rgb {
-    let t = t.clamp(0.0, 1.0) * (MAP_GRADIENT.len() - 1) as f64;
-    let i = (t.floor() as usize).min(MAP_GRADIENT.len() - 2);
-    lerp(MAP_GRADIENT[i], MAP_GRADIENT[i + 1], t - i as f64)
-}
-
-fn dib(c: Rgb) -> u32 {
-    (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32
 }
 
 fn column_span() -> f64 {
@@ -235,50 +181,6 @@ fn region_columns(regions: &[u8], region: u8) -> Vec<(i64, i64)> {
     set.into_iter().collect()
 }
 
-pub(super) fn text_width(dc: HDC, font: HFONT, s: &str) -> i32 {
-    text_size(dc, font, s).cx
-}
-
-fn text_size(dc: HDC, font: HFONT, s: &str) -> SIZE {
-    let t: Vec<u16> = s.encode_utf16().collect();
-    let mut size = SIZE::default();
-    unsafe {
-        let old = SelectObject(dc, HGDIOBJ(font.0));
-        let _ = GetTextExtentPoint32W(dc, &t, &mut size);
-        SelectObject(dc, old);
-    }
-    size
-}
-
-pub(super) fn draw_aligned(dc: HDC, font: HFONT, r: RECT, s: &str, c: Rgb, align: DRAW_TEXT_FORMAT) {
-    if s.is_empty() {
-        return;
-    }
-    let mut t: Vec<u16> = s.encode_utf16().collect();
-    let mut r = r;
-    unsafe {
-        let old = SelectObject(dc, HGDIOBJ(font.0));
-        SetTextColor(dc, colorref(c));
-        DrawTextW(dc, &mut t, &mut r, DT_SINGLELINE | DT_NOPREFIX | align);
-        SelectObject(dc, old);
-    }
-}
-
-pub(super) fn draw_text(dc: HDC, font: HFONT, r: RECT, s: &str, c: Rgb, centre: bool) {
-    if s.is_empty() {
-        return;
-    }
-    let mut t: Vec<u16> = s.encode_utf16().collect();
-    let mut r = r;
-    unsafe {
-        let old = SelectObject(dc, HGDIOBJ(font.0));
-        SetTextColor(dc, colorref(c));
-        let align = if centre { DT_CENTER } else { DT_LEFT };
-        DrawTextW(dc, &mut t, &mut r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | align);
-        SelectObject(dc, old);
-    }
-}
-
 fn label_font(line: i32) -> HFONT {
     let face: Vec<u16> = LABEL_FACE.encode_utf16().chain(Some(0)).collect();
     unsafe {
@@ -301,96 +203,29 @@ fn label_font(line: i32) -> HFONT {
     }
 }
 
-fn draw_outlined(dc: HDC, font: HFONT, r: RECT, s: &str, c: Rgb) {
-    let format = DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
-    for (dx, dy) in EDGE_STEPS {
-        let at = RECT { left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy };
-        draw_aligned(dc, font, at, s, MAP_SECTOR_EDGE, format);
-    }
-    draw_aligned(dc, font, r, s, c, format);
-}
-
 fn tone(v: f64, max: f64, zero: f64) -> (Rgb, f64) {
     let t = if max > 0.0 { (v / max).sqrt() } else { 0.0 };
     let opacity = if v < zero { 0.0 } else { (t / MAP_FADE).min(1.0) };
     (gradient(t), opacity)
 }
 
-fn outline(dc: HDC, r: RECT, edge: i32, c: Rgb) {
-    for side in [
-        RECT { bottom: r.top + edge, ..r },
-        RECT { top: r.bottom - edge, ..r },
-        RECT { right: r.left + edge, ..r },
-        RECT { left: r.right - edge, ..r },
-    ] {
-        fill(dc, side, c);
-    }
-}
-
 impl MapView {
     pub fn create(parent: HWND, instance: HINSTANCE) -> Result<MapView, String> {
-        unsafe {
-            let class = WNDCLASSEXW {
-                cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
-                style: CS_DBLCLKS,
-                lpfnWndProc: Some(wndproc),
-                hInstance: GetModuleHandleW(None).map_err(|e| e.to_string())?.into(),
-                hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-                lpszClassName: w!("EdOverlayMap"),
-                ..Default::default()
-            };
-            RegisterClassExW(&class);
-            let hwnd = CreateWindowExW(
-                WINDOW_EX_STYLE::default(),
-                w!("EdOverlayMap"),
-                PCWSTR::null(),
-                WS_CHILD | WS_CLIPSIBLINGS,
-                0,
-                0,
-                0,
-                0,
-                Some(parent),
-                None,
-                Some(instance),
-                None,
-            )
-            .map_err(|e| e.to_string())?;
-            let all = (0, 0, MAP_GRID - 1, MAP_GRID - 1);
-            Ok(MapView {
-                hwnd,
-                grid: None,
-                regions: (0..REGIONS).map(|_| None).collect(),
-                bounds: all,
-                galaxy_bounds: all,
-                kind: 0,
-                selected: None,
-                hover: None,
-                cache: None,
-                font: HFONT::default(),
-                small: HFONT::default(),
-                layout: MapLayout { top: 0, right: 0, pad: 0, inset: 0, search: RECT::default() },
-                caption_line: 0,
-                tracking: false,
-                zoom: None,
-                confirmed: Vec::new(),
-                ggg: false,
-                ggg_points: Vec::new(),
-                carriers: Vec::new(),
-                label: (0, HFONT::default()),
-            })
-        }
-    }
-
-    pub fn set_fonts(&mut self, font: HFONT, small: HFONT) {
-        self.font = font;
-        self.small = small;
-        self.invalidate();
-    }
-
-    pub fn set_layout(&mut self, layout: MapLayout) {
-        self.layout = layout;
-        self.cache = None;
-        self.invalidate();
+        Ok(MapView {
+            canvas: Canvas::create(parent, instance, w!("EdOverlayMap"), Some(wndproc))?,
+            regions: (0..REGIONS).map(|_| None).collect(),
+            columns: Vec::new(),
+            kind: 0,
+            selected: None,
+            hover: None,
+            caption_line: 0,
+            zoom: None,
+            confirmed: Vec::new(),
+            ggg: false,
+            ggg_points: Vec::new(),
+            carriers: Vec::new(),
+            label: (0, HFONT::default()),
+        })
     }
 
     pub fn set_kind(&mut self, kind: usize) {
@@ -445,7 +280,7 @@ impl MapView {
     }
 
     pub fn region_at_cells(&self, u: f64, v: f64) -> Option<i64> {
-        let grid = self.grid.as_ref()?;
+        let grid = self.canvas.grid.as_ref()?;
         let last = (MAP_GRID - 1) as f64;
         let (x, z) = (u.floor().clamp(0.0, last) as usize, v.floor().clamp(0.0, last) as usize);
         let id = grid.regions[z * MAP_GRID + x];
@@ -454,14 +289,13 @@ impl MapView {
 
     pub fn zoom_to(&mut self, region: i64) -> bool {
         let Ok(region) = u8::try_from(region) else { return false };
-        let Some(grid) = self.grid.as_ref() else { return false };
+        let Some(grid) = self.canvas.grid.as_ref() else { return false };
         let columns = region_columns(&grid.regions, region);
         let (Some(cx0), Some(cx1)) = (columns.iter().map(|c| c.0).min(), columns.iter().map(|c| c.0).max()) else {
             return false;
         };
         let (cz0, cz1) = (columns.iter().map(|c| c.1).min().unwrap_or(0), columns.iter().map(|c| c.1).max().unwrap_or(0));
         let bounds = column_bounds((cx0, cz0), (cx1, cz1), ZOOM_MARGIN_COLUMNS);
-        self.bounds = bounds;
         let index = columns.iter().enumerate().map(|(i, c)| (*c, i)).collect();
         let by_column = vec![Vec::new(); columns.len()];
         self.zoom = Some(Zoom {
@@ -479,9 +313,8 @@ impl MapView {
             focus: None,
             marked: None,
         });
+        self.canvas.show_bounds(bounds);
         self.selected = Some(region);
-        self.cache = None;
-        self.invalidate();
         true
     }
 
@@ -489,9 +322,8 @@ impl MapView {
         let Some(zoom) = self.zoom.as_mut() else { return };
         zoom.focus = Some(column);
         let reach = (FOCUS_REACH, FOCUS_REACH);
-        self.bounds = column_bounds((column.0 - reach.0, column.1 - reach.1), (column.0 + reach.0, column.1 + reach.1), FOCUS_MARGIN_COLUMNS);
-        self.cache = None;
-        self.invalidate();
+        let bounds = column_bounds((column.0 - reach.0, column.1 - reach.1), (column.0 + reach.0, column.1 + reach.1), FOCUS_MARGIN_COLUMNS);
+        self.canvas.show_bounds(bounds);
     }
 
     fn focus_picked(&mut self) {
@@ -504,17 +336,13 @@ impl MapView {
     pub fn zoom_out(&mut self) -> bool {
         if let Some(zoom) = self.zoom.as_mut().filter(|z| z.focus.is_some()) {
             zoom.focus = None;
-            self.bounds = zoom.bounds;
-            self.cache = None;
-            self.invalidate();
+            self.canvas.show_bounds(zoom.bounds);
             return true;
         }
         if self.zoom.take().is_none() {
             return false;
         }
-        self.bounds = self.galaxy_bounds;
-        self.cache = None;
-        self.invalidate();
+        self.canvas.show_galaxy();
         true
     }
 
@@ -556,46 +384,8 @@ impl MapView {
         self.zoom.as_ref()?.picked.clone()
     }
 
-    pub fn show_grid(&mut self, grid: MapGrid) {
-        let mut sums = vec![(0f64, 0f64, 0f64); REGIONS];
-        let (mut x0, mut z0, mut x1, mut z1) = (MAP_GRID, MAP_GRID, 0, 0);
-        for z in 0..MAP_GRID {
-            for x in 0..MAP_GRID {
-                let id = grid.regions[z * MAP_GRID + x] as usize;
-                if id == 0 {
-                    continue;
-                }
-                let s = &mut sums[id];
-                s.0 += x as f64;
-                s.1 += z as f64;
-                s.2 += 1.0;
-                (x0, z0, x1, z1) = (x0.min(x), z0.min(z), x1.max(x), z1.max(z));
-            }
-        }
-        if x1 >= x0 {
-            self.galaxy_bounds = (
-                x0.saturating_sub(MARGIN_CELLS),
-                z0.saturating_sub(MARGIN_CELLS),
-                (x1 + MARGIN_CELLS).min(MAP_GRID - 1),
-                (z1 + MARGIN_CELLS).min(MAP_GRID - 1),
-            );
-            if self.zoom.is_none() {
-                self.bounds = self.galaxy_bounds;
-            }
-        }
-        for (id, s) in sums.iter().enumerate() {
-            if s.2 > 0.0 {
-                let r = self.regions[id].get_or_insert_with(Self::empty_region);
-                r.centre = (s.0 / s.2, s.1 / s.2);
-            }
-        }
-        self.grid = Some(Box::new(grid));
-        self.cache = None;
-        self.invalidate();
-    }
-
     fn empty_region() -> Region {
-        Region { name: String::new(), systems: 0, known: 0, p: [0.0; KINDS.len()], conf: [0; KINDS.len()], sectors: 0, centre: (0.0, 0.0) }
+        Region { name: String::new(), systems: 0, known: 0, p: [0.0; KINDS.len()], conf: [0; KINDS.len()], sectors: 0 }
     }
 
     pub fn show_regions(&mut self, rows: &[RegionExpected]) {
@@ -638,7 +428,7 @@ impl MapView {
     }
 
     fn draw_carriers(&self, dc: HDC, r: RECT, zoom: &Zoom) {
-        let h = text_size(dc, self.small, "Ag").cy.max(1);
+        let h = text_size(dc, self.canvas.small, "Ag").cy.max(1);
         let cell = (h / 2).max(1);
         let span = column_span();
         let mut drawn = HashSet::new();
@@ -646,7 +436,7 @@ impl MapView {
             if !zoom.in_focus(((cx / span).floor() as i64, (cz / span).floor() as i64)) {
                 continue;
             }
-            let (px, py) = self.to_px(r, cx, cz);
+            let (px, py) = self.canvas.to_px(r, cx, cz);
             let (px, py) = (px.round() as i32, py.round() as i32);
             if drawn.insert((px.div_euclid(cell), py.div_euclid(cell))) {
                 carrier_icon(dc, px, py, h, JUMP_CARRIER);
@@ -655,7 +445,7 @@ impl MapView {
     }
 
     fn draw_search_icon(&self, pixels: &mut [u32], w: i32, h: i32) {
-        let span = self.layout.search;
+        let span = self.canvas.layout.search;
         let size = (span.bottom - span.top) as f64 * 0.7;
         if size <= 0.0 {
             return;
@@ -668,7 +458,7 @@ impl MapView {
 
     fn draw_ggg(&self, dc: HDC, r: RECT) {
         for &(predicted, cx, cz) in &self.ggg_points {
-            let (px, py) = self.to_px(r, cx, cz);
+            let (px, py) = self.canvas.to_px(r, cx, cz);
             let (px, py) = (px as i32, py as i32);
             if px < r.left || px >= r.right || py < r.top || py >= r.bottom {
                 continue;
@@ -686,7 +476,7 @@ impl MapView {
             if kind != self.kind {
                 continue;
             }
-            let (px, py) = self.to_px(r, cx, cz);
+            let (px, py) = self.canvas.to_px(r, cx, cz);
             let (px, py) = (px as i32, py as i32);
             if px < r.left || px >= r.right || py < r.top || py >= r.bottom {
                 continue;
@@ -698,58 +488,7 @@ impl MapView {
     }
 
     fn invalidate(&self) {
-        unsafe {
-            let _ = InvalidateRect(Some(self.hwnd), None, false);
-        }
-    }
-
-    fn map_rect(&self) -> RECT {
-        let mut c = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut c);
-        }
-        RECT { top: self.layout.top, right: c.right - self.layout.right, ..c }
-    }
-
-    fn viewport(&self, r: RECT) -> (f64, f64, f64) {
-        let r = RECT { top: r.top + self.layout.inset, ..r };
-        let (x0, z0, x1, z1) = self.bounds;
-        let span_x = (x1 - x0 + 1) as f64;
-        let span_z = (z1 - z0 + 1) as f64;
-        let w = (r.right - r.left).max(1) as f64;
-        let h = (r.bottom - r.top).max(1) as f64;
-        let s = (span_x / w).max(span_z / h);
-        let ox = if self.zoom.is_some() { r.left as f64 + (w - span_x / s) / 2.0 } else { r.left as f64 };
-        let oy = r.top as f64 + (h - span_z / s) / 2.0;
-        (s, ox, oy)
-    }
-
-    fn to_px(&self, r: RECT, u: f64, v: f64) -> (f64, f64) {
-        let (s, ox, oy) = self.viewport(r);
-        let (x0, _, _, z1) = self.bounds;
-        (ox + (u - x0 as f64) / s, oy + (z1 as f64 - v) / s)
-    }
-
-    fn grid_at(&self, r: RECT, px: i32, py: i32) -> Option<(f64, f64)> {
-        if px < r.left || px >= r.right || py < r.top || py >= r.bottom {
-            return None;
-        }
-        let (s, ox, oy) = self.viewport(r);
-        let (x0, _, _, z1) = self.bounds;
-        let u = x0 as f64 + (px as f64 - ox) * s;
-        let v = z1 as f64 - (py as f64 - oy) * s;
-        let edge = MAP_GRID as f64;
-        if u < 0.0 || u >= edge || v < 0.0 || v >= edge {
-            return None;
-        }
-        Some((u, v))
-    }
-
-    fn region_at(&self, px: i32, py: i32) -> Option<u8> {
-        let grid = self.grid.as_ref()?;
-        let (u, v) = self.grid_at(self.map_rect(), px, py)?;
-        let id = grid.regions[v as usize * MAP_GRID + u as usize];
-        (id != 0).then_some(id)
+        self.canvas.invalidate();
     }
 
     fn column_of(zoom: &Zoom, u: f64, v: f64) -> Option<usize> {
@@ -759,52 +498,24 @@ impl MapView {
 
     fn column_at(&self, px: i32, py: i32) -> Option<usize> {
         let zoom = self.zoom.as_ref()?;
-        let (u, v) = self.grid_at(self.map_rect(), px, py)?;
+        let (u, v) = self.canvas.grid_at(self.canvas.map_rect(), px, py)?;
         Self::column_of(zoom, u, v)
     }
 
     fn column_rect(&self, r: RECT, (cx, cz): (i64, i64)) -> RECT {
         let span = column_span();
-        let (left, top) = self.to_px(r, cx as f64 * span, (cz + 1) as f64 * span);
-        let (right, bottom) = self.to_px(r, (cx + 1) as f64 * span, cz as f64 * span);
+        let (left, top) = self.canvas.to_px(r, cx as f64 * span, (cz + 1) as f64 * span);
+        let (right, bottom) = self.canvas.to_px(r, (cx + 1) as f64 * span, cz as f64 * span);
         RECT { left: left.round() as i32, top: top.round() as i32, right: right.round() as i32, bottom: bottom.round() as i32 }
     }
 
-    fn build_cache(&self, w: i32, h: i32) -> Option<Cache> {
-        let grid = self.grid.as_ref()?;
-        let r = self.map_rect();
-        let max_density = grid.density.iter().copied().max().unwrap_or(1).max(1) as f32;
-        let ln_max = (1.0 + max_density).ln();
-        let n = (w * h) as usize;
-        let mut ids = vec![0u8; n];
-        let mut density = vec![0f32; n];
-        let mut column = vec![-1i32; n];
-        for py in 0..h {
-            for px in 0..w {
-                if let Some((u, v)) = self.grid_at(r, px, py) {
-                    let (gx, gz) = (u as usize, v as usize);
-                    let i = (py * w + px) as usize;
-                    ids[i] = grid.regions[gz * MAP_GRID + gx];
-                    let d = grid.density[(gz / 2) * DENSITY_GRID + gx / 2] as f32;
-                    density[i] = (1.0 + d).ln() / ln_max;
-                    if let Some(zoom) = &self.zoom {
-                        column[i] = Self::column_of(zoom, u, v).map_or(-1, |c| c as i32);
-                    }
-                }
-            }
-        }
-        let mut border = vec![false; n];
-        for py in 0..h {
-            for px in 0..w {
-                let i = (py * w + px) as usize;
-                let id = ids[i];
-                let differs = |qx: i32, qy: i32| {
-                    qx >= 0 && qy >= 0 && qx < w && qy < h && ids[(qy * w + qx) as usize] != id
-                };
-                border[i] = id != 0 && (differs(px + 1, py) || differs(px, py + 1) || differs(px - 1, py) || differs(px, py - 1));
-            }
-        }
-        Some(Cache { w, h, ids, density, border, column })
+    fn column_cells(&self) -> Vec<i32> {
+        let Some(zoom) = &self.zoom else { return Vec::new() };
+        let r = self.canvas.map_rect();
+        let (w, h) = self.canvas.size();
+        (0..w * h)
+            .map(|i| self.canvas.grid_at(r, i % w, i / w).and_then(|(u, v)| Self::column_of(zoom, u, v)).map_or(-1, |c| c as i32))
+            .collect()
     }
 
     fn values(&self) -> (Vec<f64>, f64) {
@@ -821,58 +532,35 @@ impl MapView {
         (v, max)
     }
 
-    fn palette(&self, values: &[f64], max: f64, zero: f64, hover: Option<usize>, selected: Option<usize>) -> Vec<(Rgb, f64)> {
+    fn palette(&self, values: &[f64], max: f64) -> Vec<(Rgb, f64)> {
+        let is = |at: Option<u8>, i: usize| at.map(usize::from) == Some(i);
         values
             .iter()
             .enumerate()
             .map(|(i, &v)| {
-                let (base, opacity) = tone(v, max, zero);
-                (Self::tint(base, Some(i), hover, selected), opacity)
+                let (base, opacity) = tone(v, max, MAP_ZERO);
+                (tint(base, is(self.hover, i), is(self.selected, i)), opacity)
             })
             .collect()
     }
 
-    fn tint(base: Rgb, at: Option<usize>, hover: Option<usize>, selected: Option<usize>) -> Rgb {
-        let mut base = base;
-        if at.is_some() && at == hover {
-            base = lerp(base, Rgb(255, 255, 255), 0.18);
-        }
-        if at.is_some() && at == selected {
-            base = lerp(base, MAP_SELECTED, 0.35);
-        }
-        base
-    }
-
     fn shade(&self, cache: &Cache, pixels: &mut [u32]) {
         let (values, max) = self.values();
-        let colours = match &self.zoom {
-            Some(_) => Vec::new(),
-            None => self.palette(&values, max, MAP_ZERO, self.hover.map(usize::from), self.selected.map(usize::from)),
+        let Some(zoom) = &self.zoom else {
+            let colours = self.palette(&values, max);
+            Canvas::shade(cache, pixels, self.selected, |i, space| {
+                let id = cache.ids[i];
+                let (colour, opacity) = colours.get(id as usize).copied().filter(|_| id != 0)?;
+                Some(Canvas::region_colour(space, cache.density[i], colour, opacity))
+            });
+            return;
         };
-        let picked = self.zoom.as_ref().and_then(Zoom::lit_column);
-        for (i, p) in pixels.iter_mut().enumerate() {
-            let id = cache.ids[i];
-            let d = cache.density[i] as f64;
-            let space = lerp(MAP_SPACE, MAP_STARS, d.powf(1.4));
-            let toned = match &self.zoom {
-                Some(zoom) => usize::try_from(cache.column[i]).ok().filter(|&col| zoom.focus.is_none() || zoom.in_focus(zoom.columns[col])).map(|col| {
-                    let (base, opacity) = tone(values[col], max, MAP_SECTOR_ZERO);
-                    (Self::tint(base, Some(col), zoom.hover, picked), opacity)
-                }),
-                None => (id != 0).then(|| colours.get(id as usize).copied()).flatten(),
-            };
-            let rgb = if cache.border[i] {
-                if Some(id) == self.selected { MAP_SELECTED } else { MAP_BORDER }
-            } else if let Some((colour, opacity)) = toned {
-                match self.zoom {
-                    Some(_) => lerp(space, colour, opacity * MAP_SECTOR_ALPHA),
-                    None => lerp(space, scale(colour, 0.45 + 0.55 * d), opacity),
-                }
-            } else {
-                space
-            };
-            *p = dib(rgb);
-        }
+        let picked = zoom.lit_column();
+        Canvas::shade(cache, pixels, self.selected, |i, space| {
+            let col = usize::try_from(*self.columns.get(i)?).ok().filter(|&col| zoom.focus.is_none() || zoom.in_focus(zoom.columns[col]))?;
+            let (base, opacity) = tone(values[col], max, MAP_SECTOR_ZERO);
+            Some(lerp(space, tint(base, zoom.hover == Some(col), picked == Some(col)), opacity * MAP_SECTOR_ALPHA))
+        });
     }
 
     fn column_names(zoom: &Zoom, col: usize) -> Vec<&str> {
@@ -880,107 +568,50 @@ impl MapView {
     }
 
     fn paint(&mut self) {
-        let mut client = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut client);
+        if self.canvas.refresh_cache() {
+            self.columns = self.column_cells();
         }
-        let (w, h) = (client.right.max(1), client.bottom.max(1));
-        if self.cache.as_ref().is_none_or(|c| c.w != w || c.h != h) {
-            self.cache = self.build_cache(w, h);
-        }
-        unsafe {
-            let mut ps = PAINTSTRUCT::default();
-            let hdc = BeginPaint(self.hwnd, &mut ps);
-            self.fit_labels(hdc);
-            let mem = CreateCompatibleDC(Some(hdc));
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: w,
-                    biHeight: -h,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-            if let Ok(bmp) = CreateDIBSection(Some(mem), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-                let old = SelectObject(mem, HGDIOBJ(bmp.0));
-                let pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
-                match &self.cache {
-                    Some(cache) => self.shade(cache, pixels),
-                    None => pixels.fill(dib(MAP_SPACE)),
-                }
-                let _ = GdiFlush();
-                self.overlay_text(mem, client);
-                let _ = GdiFlush();
-                self.draw_search_icon(pixels, w, h);
-                let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
-                SelectObject(mem, old);
-                let _ = DeleteObject(HGDIOBJ(bmp.0));
-            }
-            let _ = DeleteDC(mem);
-            let _ = EndPaint(self.hwnd, &ps);
-        }
+        self.fit_labels();
+        self.canvas.paint(
+            |cache, pixels| self.shade(cache, pixels),
+            |dc, client| self.overlay_text(dc, client),
+            |pixels, w, h| self.draw_search_icon(pixels, w, h),
+        );
     }
 
     fn overlay_text(&self, dc: HDC, client: RECT) {
-        unsafe { SetBkMode(dc, TRANSPARENT) };
-        let top = RECT { bottom: self.layout.top, ..client };
-        fill(dc, top, TABLE_ROW);
-        fill(dc, RECT { top: top.bottom - 1, ..top }, HEADER_LINE);
-        let side = RECT { left: client.right - self.layout.right, ..client };
-        fill(dc, RECT { top: top.bottom, ..side }, TABLE_ROW);
-        if self.grid.is_none() {
-            draw_text(dc, self.font, self.map_rect(), "loading the galaxy\u{2026}", TABLE_TEXT, true);
-            return;
-        }
-        let r = self.map_rect();
+        let r = self.canvas.map_rect();
         self.draw_confirmed(dc, r);
         match &self.zoom {
             Some(zoom) => self.draw_sectors(dc, r, zoom),
-            None => self.draw_region_labels(dc, r),
+            None => self.draw_region_labels(dc),
         }
-        let panel = RECT { left: side.left + self.layout.pad, right: client.right - self.layout.pad, top: client.top, bottom: client.bottom - self.layout.pad };
         if let Some(region) = self.caption_region() {
-            let line = self.caption_line;
-            let top = r.top + self.layout.pad;
-            let name = RECT { left: r.left, right: r.right, top, bottom: top + line };
-            draw_text(dc, self.font, name, &region.name, MAP_LABEL, true);
-            let count = RECT { top: name.bottom, bottom: name.bottom + line, ..name };
-            draw_text(dc, self.font, count, &format!("{} sectors", thousands_i(region.sectors)), MAP_LABEL, true);
+            self.canvas.draw_caption(dc, self.caption_line, &[&region.name, &format!("{} sectors", thousands_i(region.sectors))]);
         }
-        self.draw_legend(dc, panel);
+        self.draw_legend(dc, self.canvas.panel(client));
     }
 
-    fn draw_region_labels(&self, dc: HDC, r: RECT) {
-        let mut order: Vec<&Region> = self.regions.iter().flatten().filter(|r| !r.name.is_empty()).collect();
-        order.sort_by(|a, b| b.p[self.kind].total_cmp(&a.p[self.kind]));
-        let mut placed: Vec<RECT> = Vec::new();
-        for region in order {
-            let (px, py) = self.to_px(r, region.centre.0, region.centre.1);
-            let (px, py) = (px as i32, py as i32);
-            let half = text_width(dc, self.small, &region.name) / 2 + 2;
-            let label = RECT { left: px - half, right: px + half, top: py - 8, bottom: py + 8 };
-            let overlaps = |o: &RECT| label.left < o.right && o.left < label.right && label.top < o.bottom && o.top < label.bottom;
-            if placed.iter().any(overlaps) {
-                continue;
-            }
-            draw_text(dc, self.small, label, &region.name, MAP_LABEL, true);
-            placed.push(label);
-        }
+    fn draw_region_labels(&self, dc: HDC) {
+        let mut order: Vec<(usize, &Region)> =
+            self.regions.iter().enumerate().filter_map(|(id, r)| r.as_ref().filter(|r| !r.name.is_empty()).map(|r| (id, r))).collect();
+        order.sort_by(|(_, a), (_, b)| b.p[self.kind].total_cmp(&a.p[self.kind]));
+        self.canvas.draw_region_labels(dc, order.iter().map(|(id, r)| (*id, r.name.as_str())));
     }
 
-    fn fit_labels(&mut self, dc: HDC) {
+    fn fit_labels(&mut self) {
         let Some(zoom) = &self.zoom else { return };
         let Some(centre) = zoom.focus else { return };
-        let r = self.map_rect();
+        let r = self.canvas.map_rect();
         let cell = self.column_rect(r, centre);
         let cell_h = cell.bottom - cell.top;
         let most = zoom.focus_cells().iter().filter_map(|c| zoom.index.get(c)).map(|&i| zoom.by_column[i].len()).max().unwrap_or(1).max(1) as i32;
-        let full = text_size(dc, self.small, "Ag").cy.max(1);
+        let full = unsafe {
+            let dc = GetDC(Some(self.canvas.hwnd));
+            let full = text_size(dc, self.canvas.small, "Ag").cy.max(1);
+            ReleaseDC(Some(self.canvas.hwnd), dc);
+            full
+        };
         let line = ((cell_h - LABEL_PAD) / most).clamp(full * LABEL_MIN_PERCENT / 100, full * LABEL_MAX_PERCENT / 100).max(1);
         if line != self.label.0 {
             if !self.label.1.is_invalid() {
@@ -1040,14 +671,14 @@ impl MapView {
             outline(dc, self.column_rect(r, zoom.columns[c]), PICK_EDGE, MAP_SELECTED);
         }
         if let Some((name, (x0, z0, x1, z1))) = &zoom.outline {
-            let (left, top) = self.to_px(r, *x0, *z1);
-            let (right, bottom) = self.to_px(r, *x1, *z0);
+            let (left, top) = self.canvas.to_px(r, *x0, *z1);
+            let (right, bottom) = self.canvas.to_px(r, *x1, *z0);
             let frame = RECT { left: left as i32, top: top as i32, right: right as i32, bottom: bottom as i32 };
             outline(dc, frame, PICK_EDGE, MAP_SELECTED);
-            let half = text_width(dc, self.font, name) / 2 + 4;
+            let half = text_width(dc, self.canvas.font, name) / 2 + 4;
             let centre = (frame.left + frame.right) / 2;
             let label = RECT { left: centre - half, right: centre + half, top: frame.top - 22, bottom: frame.top - 4 };
-            draw_text(dc, self.font, label, name, MAP_SELECTED, true);
+            draw_text(dc, self.canvas.font, label, name, MAP_SELECTED, true);
         }
         unsafe {
             let _ = SelectClipRgn(dc, None);
@@ -1057,13 +688,13 @@ impl MapView {
     fn draw_ggg_legend(&self, dc: HDC, r: RECT) {
         let line = LEGEND_LINE + 2;
         let caption = RECT { left: r.left, right: r.right, top: r.bottom - 3 * line, bottom: r.bottom - 2 * line };
-        draw_aligned(dc, self.font, caption, GGG_LEGEND, MAP_LABEL, DT_CENTER | DT_VCENTER);
+        draw_aligned(dc, self.canvas.font, caption, GGG_LEGEND, MAP_LABEL, DT_CENTER | DT_VCENTER);
         for (k, (label, predicted)) in [(GGG_LEGEND_CONFIRMED, false), (GGG_LEGEND_PREDICTED, true)].into_iter().enumerate() {
             let top = r.bottom - (2 - k as i32) * line;
             let row = RECT { left: r.left, right: r.right, top, bottom: top + line };
             ggg_dot(dc, row.left + GGG_DOT + 2, (row.top + row.bottom) / 2, predicted);
             let text = RECT { left: row.left + 2 * GGG_DOT + 8, ..row };
-            draw_aligned(dc, self.font, text, label, MAP_LABEL, DT_LEFT | DT_VCENTER);
+            draw_aligned(dc, self.canvas.font, text, label, MAP_LABEL, DT_LEFT | DT_VCENTER);
         }
     }
 
@@ -1076,45 +707,13 @@ impl MapView {
         let decimals = if max < 10.0 { 1 } else { 0 };
         let per = if self.zoom.is_some() { "square" } else { "region" };
         let caption = format!("Expected {} per {per}", KINDS[self.kind].name);
-        let bar_w = (r.right - r.left).max(1);
-        let labels_top = r.bottom - LEGEND_LINE - 2;
-        let bar = RECT { left: r.right - bar_w, right: r.right, top: labels_top - 4 - LEGEND_BAR, bottom: labels_top - 4 };
-        let above = RECT { left: r.left, right: r.right, top: bar.top - LEGEND_LINE - 2, bottom: bar.top - 2 };
-        let above = RECT { left: bar.left, right: bar.right, ..above };
-        draw_aligned(dc, self.font, above, &caption, MAP_LABEL, DT_CENTER | DT_VCENTER);
-        for i in 0..bar_w {
-            let t = i as f64 / bar_w as f64;
-            let c = lerp(MAP_SPACE, gradient(t), (t / MAP_FADE).min(1.0));
-            fill(dc, RECT { left: bar.left + i, right: bar.left + i + 1, ..bar }, c);
-        }
-        let marks = [(0.0, DT_LEFT), (0.5, DT_CENTER), (1.0, DT_RIGHT)];
-        for (t, align) in marks {
-            let x = bar.left + ((bar_w - 1) as f64 * t) as i32;
-            fill(dc, RECT { left: x, right: x + 1, top: bar.bottom, bottom: bar.bottom + 4 }, MAP_LABEL);
-            let value = thousands(max * t * t, decimals);
-            let label = match align {
-                DT_LEFT => RECT { left: x, right: x + 80, top: bar.bottom + 4, bottom: bar.bottom + 18 },
-                DT_RIGHT => RECT { left: x - 80, right: x + 1, top: bar.bottom + 4, bottom: bar.bottom + 18 },
-                _ => RECT { left: x - 40, right: x + 40, top: bar.bottom + 4, bottom: bar.bottom + 18 },
-            };
-            draw_aligned(dc, self.font, label, &value, MAP_LABEL, align);
-        }
+        let marks = [0.0, 0.25, 1.0].map(|share| thousands(max * share, decimals));
+        self.canvas.draw_legend(dc, r, &caption, marks, true);
     }
 
     fn mouse_move(&mut self, px: i32, py: i32) {
-        if !self.tracking {
-            let mut track = TRACKMOUSEEVENT {
-                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-                dwFlags: TME_LEAVE,
-                hwndTrack: self.hwnd,
-                dwHoverTime: 0,
-            };
-            unsafe {
-                let _ = TrackMouseEvent(&mut track);
-            }
-            self.tracking = true;
-        }
-        let hover = self.region_at(px, py);
+        self.canvas.track_mouse();
+        let hover = self.canvas.region_at(px, py);
         let column = self.column_at(px, py);
         let column_changed = self.zoom.as_ref().is_some_and(|z| z.hover != column);
         if let Some(zoom) = self.zoom.as_mut() {
@@ -1127,7 +726,7 @@ impl MapView {
     }
 
     fn mouse_leave(&mut self) {
-        self.tracking = false;
+        self.canvas.mouse_left();
         let column = self.zoom.as_mut().and_then(|z| z.hover.take());
         if self.hover.take().is_some() || column.is_some() {
             self.invalidate();
@@ -1136,7 +735,7 @@ impl MapView {
 
     fn click(&mut self, px: i32, py: i32) -> Option<MapClick> {
         if self.zoom.is_none() {
-            let id = self.region_at(px, py)?;
+            let id = self.canvas.region_at(px, py)?;
             self.selected = Some(id);
             self.invalidate();
             return Some(MapClick::Region(id as i64));
@@ -1157,7 +756,7 @@ impl MapView {
         if !self.zoom.as_ref().is_some_and(|z| z.in_focus(z.columns[col])) {
             return None;
         }
-        let cell = self.column_rect(self.map_rect(), self.zoom.as_ref()?.columns[col]);
+        let cell = self.column_rect(self.canvas.map_rect(), self.zoom.as_ref()?.columns[col]);
         let names: Vec<String> = Self::column_names(self.zoom.as_ref()?, col).into_iter().map(String::from).collect();
         let lines = self.lines(cell, names.len());
         let zoom = self.zoom.as_mut()?;
@@ -1185,7 +784,7 @@ impl MapView {
     }
 
     fn double_click(&mut self, px: i32, py: i32) -> Option<MapClick> {
-        let id = self.region_at(px, py);
+        let id = self.canvas.region_at(px, py);
         match (&self.zoom, id) {
             (None, Some(id)) => Some(MapClick::Zoom(id as i64)),
             (Some(zoom), Some(id)) if id != zoom.region && self.column_at(px, py).is_none() => Some(MapClick::Zoom(id as i64)),
@@ -1199,10 +798,6 @@ impl MapView {
             (None, None) => None,
         }
     }
-}
-
-fn point(lparam: LPARAM) -> (i32, i32) {
-    ((lparam.0 & 0xffff) as i16 as i32, ((lparam.0 >> 16) & 0xffff) as i16 as i32)
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

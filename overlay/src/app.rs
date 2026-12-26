@@ -139,6 +139,7 @@ pub enum Then {
     Geology,
     Stats,
     Codex,
+    ExobioCodex,
     SectorNames,
     SectorView { sector: String, locate: bool },
     Trade,
@@ -843,6 +844,11 @@ impl App {
             Then::Stats => {
                 if let Some(Answer::Stats(stats)) = r.remove("stats") {
                     main_window::show_stats(*stats);
+                }
+            }
+            Then::ExobioCodex => {
+                if let Some(Answer::ExobioCodex(regions)) = r.remove("exobio_codex") {
+                    main_window::show_exobio_codex(regions);
                 }
             }
             Then::Codex => {
@@ -2494,6 +2500,10 @@ impl App {
                 UiAsk::MapGgg => self.ask(vec![Ask::MapGgg], Then::MapGgg, false, Some("map_ggg")),
                 UiAsk::MapCarriers => self.ask(vec![Ask::MapCarriers], Then::MapCarriers, false, Some("map_carriers")),
                 UiAsk::Stats => self.ask(vec![Ask::Stats], Then::Stats, false, Some("stats")),
+                UiAsk::ExobioCodex => {
+                    let ask = Ask::ExobioCodex { journal_dir: self.args.journal_dir.clone() };
+                    self.ask(vec![ask], Then::ExobioCodex, false, Some("exobio_codex"))
+                }
                 UiAsk::Codex { region_id } => {
                     let ask = Ask::Codex {
                         region_id,

@@ -19,7 +19,7 @@ Web services, schemas and coverage change: check terms, API limits and licence b
 | EDAstro | `edastro_planets7days.jsonl.gz`, `Black-Holes.csv`, `Wolf-Rayet-stars.csv`, `neutron-stars.csv` | `system_body` |
 | EDAstro | `fleetcarriers.csv` | `carrier` |
 | EDAstro | `edastro.com/gec/json/combined` (points of interest) | `poi`, `system_phenomenon` |
-| Canonn | `storage.googleapis.com/canonn-downloads/codex.json.gz` | `region`, `exobio_odds`, `exobio_genus_odds`, `exobio_species`, `codex_sighting`, `system_phenomenon` |
+| Canonn | `storage.googleapis.com/canonn-downloads/codex.json.gz` | `region`, `exobio_odds`, `exobio_genus_odds`, `exobio_species`, `exobio_variant`, `exobio_region_variant`, `codex_sighting`, `system_phenomenon` |
 | klightspeed | [EliteDangerousRegionMap](https://github.com/klightspeed/EliteDangerousRegionMap) `RegionMapData.json` (MIT) | `region_map` |
 | Silarn | [EDMC-BioScan](https://github.com/Silarn/EDMC-BioScan) and [EDMC-ExploData](https://github.com/Silarn/EDMC-ExploData) (GPL-2.0) | `input/exobio_species.parquet`, once, by `etl/exobio_species/seed.py` |
 | NASA Exoplanet Archive, VizieR, SIMBAD | TAP queries | `input/system_catalog.parquet` and `input/system_catalog_alias.parquet`, once, by their `seed.py` |

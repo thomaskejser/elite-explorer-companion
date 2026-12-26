@@ -118,6 +118,8 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `sirius.rs`, `sirius_brokers.py` | the nearest Sirius tech broker, from the compiled-in `assets/sirius_brokers.csv`, and the one-time pull that wrote it |
 | `engineers.rs`, `engineers.py`, `odyssey_engineers.py` | the Engineers tab: the nearest grade-5 engineer per module type and the nearest Odyssey engineer per suit or weapon modification, from the compiled-in `assets/engineers.csv` and `assets/odyssey_engineers.csv`, and the one-time pulls that wrote them |
 | `alien.rs`, `alien_sites.py` | the Guardian and Thargoid tabs: the nearest site of each kind, from the compiled-in `assets/alien_sites.csv`, and the extract from the model's Canonn codex that wrote it |
+| `win/canvas.rs` | the galaxy canvas the Map and Exobiology tabs share |
+| `win/exobio_page.rs`, `exobio_codex.rs` | the Exobiology tab: regions shaded by species not logged or variants never reported, and what to look for |
 | `win/map.rs` | the Map tab: regions shaded by expected objects, click for the region's top sectors, double-click to open the region's sector grid, click a sector for its systems, Zoom out back to the galaxy |
 | `win/hotkeys.rs`, `win/clipboard.rs`, `win/focus.rs`, `win/notify.rs`, `win/vkb.rs` | a low-level keyboard hook, the clipboard, the focus gate, sounds, the VKB throttle |
 | `paths.rs` | where things live: the data directory, the journal, the seed, the log and screenshot folders |
