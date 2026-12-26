@@ -560,7 +560,7 @@ Predicted icons are drawn above the line where the game will draw them below it,
   - The halo is the disc's colour at `FSS_ICON_RING_ALPHA` (0.75), translucent like the game's but bright enough that a 1 px ring still shows at the HUD's size; both are drawn anti-aliased (see *Icons are drawn anti-aliased*).
   - Colours are the game's: rock and metal `0xe7e7e7`, ice and signals `0x00ffff`, giants `0xffe600`, water worlds `0x1604ff`, asteroid clusters white, Earth-like `0x00ff00`, ammonia `0x849e9e`.
   - A signal source is three bars, since a cyan disc means ice.
-  - An asteroid cluster is three small irregular rocks in a diagonal line (`vector::Core::Asteroids`), since a white disc reads as a rocky body; the marks, the travel line and the status pane all pick the centre through `family_core`.
+  - An asteroid cluster is a clump of five irregular rocks with no halo ring (`vector::Core::Asteroids`), as the system map draws it, filling the space the ring takes on other icons; the marks, the travel line and the status pane all pick the centre through `family_core`.
   - An atmospheric mark draws its halo in `FSS_ICON_ATMOSPHERE` (`0x3c78ff`) instead of the disc's colour; the game has no atmosphere glyph.
     That blue is darker and bluer than the ice cyan `0x00ffff` (luminance 0.22 against 0.79), so an icy body with an atmosphere still reads as two colours, and it keeps a contrast of about 5:1 against the panel's near-black.
   - Marks never carry the game's ring slash, as the spectrum does not show rings.
@@ -624,7 +624,7 @@ What the system the ship is in holds, in the tables' font, shown twice: under th
   - **Signal sources and asteroid clusters**: the honk's `NonBodyCount` counts both, so it is split (`jump::worlds`).
     In 1,764 of the 1,798 fully scanned systems in this commander's journals, `NonBodyCount` is exactly the signals `FSSSignalDiscovered` names plus the `Belt Cluster` bodies `Scan` resolves; in the black it is nearly always belt clusters.
     - The signal icon, three cyan bars inside the ring like the game's transient-signal icon (a cyan disc is the icy bodies' icon), counts the distinct `SignalName`s of this system's `FSSSignalDiscovered` events (`Here::signals`), in white.
-    - The asteroid icon, three white rocks inside the ring, counts the rest of `NonBodyCount` (`Here::non_body`), or the belt clusters resolved so far (`Here::belt_clusters`) when that is more, in white.
+    - The asteroid icon, a clump of white rocks, counts the rest of `NonBodyCount` (`Here::non_body`), or the belt clusters resolved so far (`Here::belt_clusters`) when that is more, in white.
     - Both update as the FSS resolves signals and clusters, so a signal the FSS names moves from the asteroid count to the signal count.
     - Before a honk the signal icon shows without a count when the FSS prediction shows a signal; a honk that counts none leaves both out, prediction or not.
     The travel line's systems ahead have no honk, so they never show either.

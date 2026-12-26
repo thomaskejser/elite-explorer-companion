@@ -154,23 +154,25 @@ pub enum Core {
     Asteroids,
 }
 
-const ROCKS: [([f64; 2], f64, [f64; 6]); 3] = [
-    ([-0.7, 0.42], 0.34, [1.0, 0.8, 1.1, 0.85, 1.0, 0.75]),
-    ([0.0, -0.05], 0.42, [0.9, 1.1, 0.8, 1.0, 0.75, 1.05]),
-    ([0.7, -0.52], 0.28, [1.1, 0.85, 1.0, 0.8, 1.05, 0.9]),
+const ROCKS: [([f64; 2], f64, [f64; 6]); 5] = [
+    ([-0.38, -0.3], 0.5, [0.9, 1.1, 0.85, 1.0, 0.8, 1.05]),
+    ([0.52, -0.55], 0.32, [1.1, 0.85, 1.0, 0.8, 1.05, 0.9]),
+    ([0.42, 0.3], 0.44, [1.0, 0.8, 1.1, 0.85, 1.0, 0.8]),
+    ([-0.42, 0.6], 0.3, [0.85, 1.05, 0.9, 1.1, 0.8, 1.0]),
+    ([0.98, -0.02], 0.17, [1.0, 0.9, 1.1, 0.85, 1.0, 0.9]),
 ];
 
-fn rocks(centre: [f64; 2], disc: f64) -> Vec<Shape> {
+fn rocks(centre: [f64; 2], reach: f64) -> Vec<Shape> {
     ROCKS
         .iter()
         .map(|&([dx, dy], r, jag)| {
-            let c = [centre[0] + dx * disc, centre[1] + dy * disc];
+            let c = [centre[0] + dx * reach, centre[1] + dy * reach];
             Shape::Polygon(
                 jag.iter()
                     .enumerate()
                     .map(|(i, k)| {
                         let a = i as f64 * std::f64::consts::TAU / jag.len() as f64 + 0.3;
-                        [c[0] + r * disc * k * a.cos(), c[1] + r * disc * k * a.sin()]
+                        [c[0] + r * reach * k * a.cos(), c[1] + r * reach * k * a.sin()]
                     })
                     .collect(),
             )
@@ -180,6 +182,9 @@ fn rocks(centre: [f64; 2], disc: f64) -> Vec<Shape> {
 
 pub fn body(centre: [f64; 2], ring_r: f64, rgb: Rgb, core: Core, atmosphere: bool) -> Vec<Icon> {
     let scale = |r: f64| ring_r * r / FSS_ICON_RING_R;
+    if core == Core::Asteroids {
+        return vec![Icon::new(rocks(centre, scale(FSS_ICON_HALO_R)), rgb)];
+    }
     let halo_rgb = if atmosphere { FSS_ICON_ATMOSPHERE } else { rgb };
     let halo = Icon { alpha: FSS_ICON_RING_ALPHA, ..Icon::new(vec![Shape::Ring(centre, scale(FSS_ICON_HALO_R), scale(FSS_ICON_RING_W).max(1.0))], halo_rgb) };
     let disc = scale(FSS_ICON_DISC);
@@ -189,8 +194,7 @@ pub fn body(centre: [f64; 2], ring_r: f64, rgb: Rgb, core: Core, atmosphere: boo
             let bars = [(-disc * 2.0 / 3.0, disc * 0.45), (0.0, disc * 0.8), (disc * 2.0 / 3.0, disc * 0.45)];
             bars.iter().map(|&(dx, h)| Shape::Line([centre[0] + dx, centre[1] - h], [centre[0] + dx, centre[1] + h], pen)).collect()
         }
-        Core::Asteroids => rocks(centre, disc),
-        Core::Disc => vec![Shape::Disc(centre, disc)],
+        _ => vec![Shape::Disc(centre, disc)],
     };
     vec![halo, Icon::new(inner, rgb)]
 }
