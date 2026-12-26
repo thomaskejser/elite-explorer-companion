@@ -40,6 +40,7 @@ mod theme;
 mod timing;
 mod tour;
 mod trace;
+mod voice;
 mod win;
 
 use std::cell::RefCell;

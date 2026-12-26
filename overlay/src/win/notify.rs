@@ -61,7 +61,10 @@ fn play(cache: &'static OnceLock<Vec<u8>>, sound: &Sound, enabled: bool) -> bool
     if !enabled {
         return false;
     }
-    let wav = cache.get_or_init(|| render(sound));
+    start(cache.get_or_init(|| render(sound)))
+}
+
+fn start(wav: &'static [u8]) -> bool {
     unsafe { PlaySoundW(PCWSTR(wav.as_ptr() as *const u16), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT).as_bool() }
 }
 
@@ -73,6 +76,10 @@ pub fn chime(enabled: bool) -> bool {
 pub fn copied(enabled: bool) -> bool {
     static WAV: OnceLock<Vec<u8>> = OnceLock::new();
     play(&WAV, &COPIED, enabled)
+}
+
+pub fn speak(wav: &'static [u8], enabled: bool) -> bool {
+    enabled && start(wav)
 }
 
 #[cfg(test)]

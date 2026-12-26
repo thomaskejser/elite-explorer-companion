@@ -846,12 +846,13 @@ White is the only colour on the HUD that means nothing else.
 
 ### Sounds
 
-Both are synthesised in memory by `src/win/notify.rs` on first use and played with `PlaySoundW` and `SND_MEMORY | SND_ASYNC | SND_NODEFAULT`.
+The chime and the tick are synthesised in memory by `src/win/notify.rs` on first use; the spoken warnings are recordings compiled into the exe.
+All are played with `PlaySoundW` and `SND_MEMORY | SND_ASYNC | SND_NODEFAULT`.
 
-- Synthesised, not a shipped `.wav`: a few lines of arithmetic are diffable, and no file can go on playing an old tone.
+- The tones are synthesised, not a shipped `.wav`: a few lines of arithmetic are diffable, and no file can go on playing an old tone.
 - Asynchronous, because a synchronous tone would freeze the thread drawing the thing it announces.
 - Any failure degrades to silence; `SND_NODEFAULT` stops Windows substituting its beep.
-- The Settings tab's "Play sounds" silences both and keeps the flashes.
+- The Settings tab's "Play sounds" silences all of them and keeps the flashes.
 
 | sound | notes | length | level |
 | --- | --- | ---: | ---: |
@@ -870,6 +871,25 @@ Both are synthesised in memory by `src/win/notify.rs` on first use and played wi
 - **Neutrons we predicted:** `chime_predicted` (`kinds::is_chime_if_predicted()`) sounds for a neutron only in a boxel prediction of ours (`system_predicted.is_catalog = FALSE`, "in NO dump"): the model being right about a place nobody had looked.
   No `is_known` probe is needed, since the plot-only half is by construction the half in `system_known`; the flag costs 3 ms.
   The lookup is an `Ask::PredictedBoxel` riding the reveal request, added only when a find's class is a `chime_predicted` one.
+
+**A spoken warning names a dangerous arrival star** while the ship is in hyperspace (`src/voice.rs`): "Black hole in next system", "Neutron star in next system" or "White dwarf in next system".
+
+- `StartJump` names the arrival star's class, but the game writes it while the ship is still counting down, so the warning waits for the `FsdJump` flag in `Status.json`.
+- It plays once per jump, and an arrival or a supercruise jump drops one that has not played.
+- Every such jump is announced, visited systems included: it warns of the arrival, not of a find.
+
+**A spoken line announces biology**, each once per body.
+
+- **In the FSS**, "Exobiological signature" when a body's `FSSBodySignals` reports biology.
+  It says nothing of the codex, because the FSS reports only that there is biology, not which.
+- **After a surface scan**, "Unknown exobiology signature" when a genus `SAASignalsFound` names is probably missing from the commander's codex for this region (`GenusOdds::new`, by the rule in *The system map pane*), and nothing otherwise.
+  The scan names genera, while the codex records species and colours, so a genus already in the codex can still be called unknown, or a new colour of it missed.
+  The line plays with the system map answer asked for after the scan.
+
+**Every spoken line is a recording.**
+
+- The clips are `assets/voice/*.wav`, recorded in advance by `assets/voice.py` from the Kokoro voice `bf_emma`, with a cockpit effect added.
+  Speech is not generated in the app because the usual pronunciation library, espeak-ng, is GPL-3.0 and the app is Apache-2.0.
 
 ## Where colour is used
 

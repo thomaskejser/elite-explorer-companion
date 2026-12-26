@@ -9,7 +9,7 @@ use crate::lookup::KnownBody;
 use crate::table::light_years;
 use crate::theme::{CLOCK_TEXT, Rgb, Role};
 
-const BIO: &str = "$SAA_SignalType_Biological;";
+pub const BIO: &str = "$SAA_SignalType_Biological;";
 const GEO: &str = "$SAA_SignalType_Geological;";
 pub const NEARBY_ROWS: i64 = 8;
 pub const SAMPLES: u8 = 3;

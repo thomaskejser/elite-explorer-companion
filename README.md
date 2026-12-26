@@ -76,6 +76,8 @@ Earth-like, water and ammonia worlds then show before you tune to them.
 ### Sounds and lights
 
 - A chime plays when a plot reveals a rare star, and a tick when the clipboard changes.
+- During a hyperspace jump, a voice warns when the next system's arrival star is a black hole, neutron star or white dwarf.
+- A voice says when the FSS finds biology on a body, and when a surface scan names biology that is probably missing from your codex.
 - On a VKB STECS throttle, the three LEDs show fuel, the arrival star of the next jump, and the cargo scoop and shields.
 
 ## The application window

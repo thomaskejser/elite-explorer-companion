@@ -18,6 +18,8 @@ dotnet build -c Release installer      # in overlay/: the MSI, target/dist/insta
 - DuckDB is pinned to the version the ETL uses (1.5.4), so both read and write the same file format.
 - `build.rs` writes the resource script (the icon, and a version resource naming the product Explorers Companion at the `Cargo.toml` version) and compiles it with the Windows SDK's `rc.exe`, so the SDK must be installed.
 - The icon is `assets/explorers-companion.ico`, drawn by `python overlay/assets/icon.py`; re-run it after changing the drawing.
+- The spoken lines are `assets/voice/*.wav`, recorded by `assets/voice.py`; [the voice-clips skill](../.claude/skills/voice-clips/SKILL.md) says how to add or change one.
+  The voice is Emma (`bf_emma`) from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), Apache-2.0; neither the model nor the recording packages ship with the app.
 - Licensed under Apache 2.0 (`LICENSE` and `NOTICE` in the repo root).
 
 ## What ships and where state lives
@@ -101,6 +103,7 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `theme.rs`, `table.rs`, `row.rs` | colours, widths and column order; placing text |
 | `journal.rs`, `ship.rs`, `route.rs`, `names.rs` | the journal and `NavRoute.json`, jump range, stored routes, procedural names |
 | `neutron_route.rs`, `kdtree.rs` | fewest-jump neutron chains |
+| `voice.rs`, `assets/voice.py`, `assets/voice_check.py` | the spoken lines, for a black hole, neutron star or white dwarf ahead and for biology found by the FSS or a surface scan, and the scripts that record and check the clips |
 | `lights.rs`, `timing.rs`, `trace.rs`, `log.rs` | what the throttle LEDs mean, slow-read timing, tracing, the run log |
 | `win/overlay/` | the HUD window, drawn with GDI: `mod.rs` the window, one file per pane |
 | `win/main_window.rs` | the application window and its tabs: Log streams the run log |

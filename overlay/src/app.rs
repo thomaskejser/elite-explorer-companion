@@ -27,6 +27,7 @@ use crate::table::{TargetTable, light_years, thousands_i};
 use crate::theme::{self, FLASH_CONFIRM, FLASH_COPIED, Role};
 use crate::timing::Phases;
 use crate::trace;
+use crate::voice::Voice;
 use crate::win::hotkeys::{self, Action};
 use crate::jump::{self, HereLine, Panel, RoutePopup};
 use crate::lookup::{Locate, Lookup, SystemInfo};
@@ -320,6 +321,7 @@ pub struct App {
     hyperspace: Option<Instant>,
     hyper_to: Option<(String, Option<String>)>,
     hyper_glow: Option<f64>,
+    voice: Voice,
 }
 
 impl App {
@@ -477,6 +479,7 @@ impl App {
             hyperspace: None,
             hyper_to: None,
             hyper_glow: None,
+            voice: Voice::default(),
         };
         app
     }
@@ -2651,7 +2654,10 @@ impl App {
             }
             moved | changed
         });
-        if folded {
+        let fss_open = self.fss_open;
+        let voice = &mut self.voice;
+        let named = events.iter().fold(false, |any, e| voice.fold(e, fss_open) | any);
+        if folded || named {
             self.seed_here();
             self.ask_system_map();
         }
@@ -2706,6 +2712,9 @@ impl App {
                 }
                 self.fss_open = open;
                 self.status = Some(status);
+            }
+            if let Some(clip) = self.voice.take(self.status.as_ref()) {
+                notify::speak(clip, prefs::get().sound);
             }
             if let Some(status) = self.status.clone() {
                 self.lights.fuel(lights::fuel_fraction(Some(&status), self.loadout.as_ref()));
@@ -2862,6 +2871,7 @@ impl App {
         }
         if let Some(Answer::SystemMap(map)) = r.remove("system_map") {
             self.system_map = *map;
+            self.voice.surveyed(&self.system_map, self.here.system.as_deref());
         }
         self.rebuild_exobio();
         self.redraw();
