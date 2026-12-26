@@ -100,12 +100,12 @@ Clicking a row that names a system copies the name.
 
 ## Getting started
 
-**No release is published yet.**
-Until one is, build the installer from source as [For developers](#for-developers) describes.
+**Download the `.msi` from the [latest release](https://github.com/thomaskejser/elite-explorer-companion/releases/latest) and open it.**
 
 - The installer is one file of about 530 MB with the program, the galaxy data and everything else it needs.
   It installs for your Windows account without an administrator prompt.
-- The installer is not signed, so Windows SmartScreen warns when you run it.
+- The installer is not signed, so Windows SmartScreen warns when you run it: choose *More info*, then *Run anyway*.
+  Windows 11's Smart App Control blocks it when that is on.
 - Run the game **borderless**.
   The FSS and galaxy map readings copy the game's window, and cannot see a fullscreen one.
 - The program finds the journal through Windows' Saved Games folder, so there is no path to set.

@@ -132,4 +132,3 @@ gh release edit "v$VERSION" --draft=false --latest
 ## 6. Afterwards
 
 - Report the release link, <https://github.com/thomaskejser/elite-explorer-companion/releases/latest>, with the version and the seed's date.
-- On the first release, rewrite *Getting started* in `README.md`, which says no release is published yet, to point at that link.
