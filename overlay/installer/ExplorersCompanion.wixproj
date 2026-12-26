@@ -2,18 +2,28 @@
   <PropertyGroup>
     <OverlayDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</OverlayDir>
     <Version>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(OverlayDir)\Cargo.toml')), '(?s)^.*?\nversion\s*=\s*"([^"]+)".*$', '$1'))</Version>
+    <DuckDbPin>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(OverlayDir)\Cargo.toml')), '(?s)^.*\nduckdb\s*=[^\n]*"=1\.(\d+)\.\d+".*$', '$1'))</DuckDbPin>
+    <DuckDbMajor>$([MSBuild]::Subtract($(DuckDbPin.Length), 4))</DuckDbMajor>
+    <DuckDb>v$(DuckDbPin.Substring(0, $(DuckDbMajor))).$([System.Int32]::Parse($(DuckDbPin.Substring($(DuckDbMajor), 2)))).$([System.Int32]::Parse($(DuckDbPin.Substring($([MSBuild]::Add($(DuckDbMajor), 2)), 2))))</DuckDb>
     <DistDir>$(OverlayDir)\target\dist</DistDir>
     <Exe>$(DistDir)\release\explorers-companion.exe</Exe>
+    <Extensions>$(DistDir)\extensions</Extensions>
     <Seed Condition="'$(Seed)' == ''">$(OverlayDir)\..\seed\elite_mapping_seed.duckdb</Seed>
     <OutputName>ExplorersCompanion-$(Version)</OutputName>
     <OutputPath>$(DistDir)\installer\</OutputPath>
     <InstallerPlatform>x64</InstallerPlatform>
-    <SuppressIces>ICE91</SuppressIces>
-    <DefineConstants>Version=$(Version);Exe=$(Exe);Seed=$(Seed);Icon=$(OverlayDir)\assets\explorers-companion.ico</DefineConstants>
+    <SuppressIces>ICE61;ICE91</SuppressIces>
+    <DefineConstants>Version=$(Version);Exe=$(Exe);Seed=$(Seed);Extensions=$(Extensions);DuckDb=$(DuckDb);Root=$(OverlayDir)\..;Icon=$(OverlayDir)\assets\explorers-companion.ico</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
 
   <Target Name="BuildOverlay" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(Seed)')" Text="No seed database at $(Seed): run python etl/build_seed.py in the repo root, or pass -p:Seed=&lt;path&gt; to a downloaded one." />
+    <RemoveDir Directories="$(IntermediateOutputPath)" />
     <Exec Command="cargo build --release --no-default-features --target-dir &quot;$(DistDir)&quot;" WorkingDirectory="$(OverlayDir)" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)fetch-extensions.ps1&quot; -Version $(DuckDb) -Destination &quot;$(Extensions)&quot;" />
   </Target>
 </Project>

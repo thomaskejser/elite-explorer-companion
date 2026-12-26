@@ -47,17 +47,24 @@ dotnet build -c Release installer      # in overlay/: the MSI, target/dist/insta
 ## The installer
 
 - `installer/ExplorersCompanion.wixproj` is a WiX 5 project: `dotnet build` fetches `WixToolset.Sdk` 5.0.2 from NuGet, so a clone needs only the .NET SDK (6 or later) besides Rust and the Windows SDK.
-- It builds the exe without `calibrate` into `target/dist`, leaving the development exe in `target/release` alone, and packs it with `seed/elite_mapping_seed.duckdb` into an MSI of about 500 MB.
+- It builds the exe without `calibrate` into `target/dist`, leaving the development exe in `target/release` alone, and packs it with `seed/elite_mapping_seed.duckdb` and DuckDB's `icu` and `json` extensions into an MSI of about 530 MB.
   The version is the one in `Cargo.toml`.
   `-p:Seed=<path>` takes the seed from elsewhere, such as a downloaded release asset, for a clone without the model.
-- It installs per user, with no administrator prompt:
-  - the exe and the seed into `%LOCALAPPDATA%\Programs\Explorers Companion`;
+- Every build packs from scratch, because WiX does not notice a changed seed and would hand back the previous MSI.
+- **The installed app downloads no code.**
+  The overlay's SQL needs `icu` (`SET TimeZone`) and `json` (`from_json`), which the exe does not contain and DuckDB would otherwise download on first use.
+  `installer/fetch-extensions.ps1` downloads both once, at build time, for the DuckDB version `Cargo.toml` pins, and the MSI places them in `extensions\` beside the exe.
+  When that folder exists the overlay reads extensions from it alone and never installs one; without it, as in a checkout, DuckDB uses `~/.duckdb`.
+  A query that needs another extension must add its name to the script and its file to `installer/Package.wxs`.
+- It installs per user, with no administrator prompt, showing a progress window and then an offer to start the app:
+  - the exe, the seed, the extensions, `LICENSE.txt` and `NOTICE.txt` into `%LOCALAPPDATA%\Programs\Explorers Companion`;
   - a Start menu shortcut;
   - the folders the overlay writes to, `%LOCALAPPDATA%\explorers-companion` and its `log`.
-- A higher `Cargo.toml` version replaces the installed one, so bump it for every release; the `UpgradeCode` in `installer/Package.wxs` must never change.
+- An equal or higher `Cargo.toml` version replaces the installed one and a lower one is refused; bump it for every release, so players can tell them apart; the `UpgradeCode` in `installer/Package.wxs` must never change.
 - The MSI never touches `state.duckdb`: the next start finds the new seed and migrates the commander's tables as above.
-- Uninstalling removes the exe, the seed, the shortcut and any folder left empty; the commander's state and the log stay.
+- Uninstalling removes everything it installed, the shortcut and any folder left empty; the commander's state and the log stay.
 - The MSI is not signed, so SmartScreen warns on first run.
+- The `install-deploy` skill (`.claude/skills/install-deploy/SKILL.md`) checks an MSI and publishes it.
 
 ## Run
 

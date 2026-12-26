@@ -125,7 +125,7 @@ Every rule in it exists because breaking it cost real work, and the file states 
 ## Commands
 
 ```bash
-./build-app.sh [--installer]                                  # the overlay exe, and with --installer the MSI
+./build-app.sh [--installer]                                  # the overlay exe, or with --installer the MSI (publish it with the install-deploy skill)
 ./build-data.sh                                               # every database from nothing, or a refresh: each step in order, then the mirror and the seed
 
 # The overlay: build, then start it against the app-state file (the start-overlay skill
@@ -133,7 +133,7 @@ Every rule in it exists because breaking it cost real work, and the file states 
 (cd overlay && cargo build --release)
 ./explorers-companion.sh                                      # or explorers-companion.cmd; any flag passes through
 ./explorers-companion.sh --sector "Eol Prou"                  # --sector forces one, else it follows the journal; HUD choices are on the Settings tab
-(cd overlay && dotnet build -c Release installer)             # the MSI: the exe without FSS calibration, plus seed/; overlay/README.md
+(cd overlay && dotnet build -c Release installer)             # the MSI: the exe without FSS calibration, DuckDB's extensions and seed/; overlay/README.md
 
 # A full refresh is the refresh-data skill (.claude/skills/refresh-data/SKILL.md): it
 # holds the order, the snapshot the scorer needs, and what each step must print.

@@ -156,7 +156,7 @@ The project has two halves sharing one data contract:
 
 ```bash
 ./build-app.sh                 # overlay/target/release/explorers-companion.exe
-./build-app.sh --installer     # also the MSI, overlay/target/dist/installer/ExplorersCompanion-<version>.msi
+./build-app.sh --installer     # the MSI instead, overlay/target/dist/installer/ExplorersCompanion-<version>.msi
 ./explorers-companion.sh       # or explorers-companion.cmd: runs it against elite_mapping_current.duckdb
 ```
 
