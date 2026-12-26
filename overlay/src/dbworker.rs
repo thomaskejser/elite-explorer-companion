@@ -50,6 +50,7 @@ pub enum Ask {
     SetSettings { pairs: Vec<(String, String)> },
     MapGrid,
     MapConfirmed,
+    MapGgg,
     MapCarriers,
     ColonyDistances,
     GeologyEntries,
@@ -118,6 +119,7 @@ impl Ask {
             Ask::SetSettings { .. } => "setting_set",
             Ask::MapGrid => "map_grid",
             Ask::MapConfirmed => "map_confirmed",
+            Ask::MapGgg => "map_ggg",
             Ask::MapCarriers => "map_carriers",
             Ask::ColonyDistances => "colony_distances",
             Ask::GeologyEntries => "geology_entries",
@@ -325,6 +327,10 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
         Ask::MapConfirmed => {
             let (kinds, pts) = db.map_confirmed()?;
             Answer::Points(kinds, pts)
+        }
+        Ask::MapGgg => {
+            let (labels, pts) = db.map_ggg()?;
+            Answer::Points(labels, pts)
         }
         Ask::MapCarriers => {
             let (callsigns, pts) = db.map_carriers()?;

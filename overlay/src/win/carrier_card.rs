@@ -22,7 +22,7 @@ use crate::win::clipboard;
 use super::expected_table::{colorref, fill};
 use super::main_window;
 
-const PAD: i32 = 16;
+const PAD: i32 = 8;
 const LABEL_W: i32 = 96;
 const ROW_GAP: i32 = 6;
 const SECTION_GAP: i32 = 18;

@@ -44,6 +44,7 @@ macro_rules! sql_files {
 const SQL: &[(&str, &str)] = sql_files!(
     "boxel_id64",
     "confirmed_cte",
+    "ggg_cte",
     "confirmed_targets",
     "confirmed_kind",
     "top_targets",
@@ -74,6 +75,7 @@ const SQL: &[(&str, &str)] = sql_files!(
     "minimap_density",
     "minimap_regions",
     "map_confirmed",
+    "map_ggg",
     "map_carriers",
     "colony_distances",
     "geology_entries",
@@ -91,6 +93,7 @@ const SQL: &[(&str, &str)] = sql_files!(
     "poi_nearest",
     "tour_targets",
     "ggg_nearest",
+    "ggg_systems",
     "promote_confirmed",
     "neutron_corridor",
     "chain_corridor",
@@ -279,6 +282,8 @@ pub fn rendered_sql() -> HashMap<&'static str, Vec<String>> {
     let cte = SQL.iter().find(|(n, _)| *n == "confirmed_cte").unwrap().1;
     let cte = render(cte, &f);
     f.insert("CONFIRMED_CTE", cte);
+    let ggg = render(SQL.iter().find(|(n, _)| *n == "ggg_cte").unwrap().1, &f);
+    f.insert("GGG_CTE", ggg);
     SQL.iter()
         .map(|(name, text)| {
             let stmts = render(text, &f)
@@ -658,13 +663,15 @@ impl Database {
 
     pub fn confirmed_kind(&mut self, pos: Option<[f64; 3]>, kind: &str, region: Option<i64>, sector: Option<&str>, limit: i64) -> DbResult<Vec<Row>> {
         let mut p = pos_params(pos);
-        p.push(s(kind));
+        if kind != crate::kinds::GGG_KEY {
+            p.push(s(kind));
+        }
         let sector = sector.map_or(Value::Null, s);
         p.extend([sector.clone(), sector]);
         let region = region.map_or(Value::Null, Value::BigInt);
         p.extend([region.clone(), region]);
         p.push(Value::BigInt(limit));
-        self.rows("confirmed_kind", 0, p)
+        self.rows(if kind == crate::kinds::GGG_KEY { "ggg_systems" } else { "confirmed_kind" }, 0, p)
     }
 
     pub fn top_targets(&mut self, sector: &str, limit: i64, pos: Option<[f64; 3]>) -> DbResult<Vec<Row>> {
@@ -1179,6 +1186,10 @@ impl Database {
         self.named_points("map_confirmed", Vec::new())
     }
 
+    pub fn map_ggg(&mut self) -> DbResult<(Vec<String>, Vec<[f64; 3]>)> {
+        self.named_points("map_ggg", Vec::new())
+    }
+
     pub fn geology_entries(&mut self) -> DbResult<Vec<(String, String)>> {
         Ok(self.table("geology_entries", 0, Vec::new())?.into_iter().filter_map(|r| Some((r[0].text()?, r[1].text()?))).collect())
     }
@@ -1531,8 +1542,19 @@ fn sql_path(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/").replace('\'', "''")
 }
 
+fn connect(file: Option<&Path>) -> DbResult<Connection> {
+    let con = match file {
+        Some(p) => Connection::open(p).map_err(|e| format!("cannot open {}: {e}", p.display()))?,
+        None => Connection::open_in_memory().map_err(|e| e.to_string())?,
+    };
+    if let Some(dir) = crate::paths::extensions_dir() {
+        con.execute_batch(&format!("SET extension_directory = '{}'; SET autoinstall_known_extensions = false", sql_path(&dir))).map_err(|e| e.to_string())?;
+    }
+    Ok(con)
+}
+
 fn open(state: &Path, sql: &HashMap<&'static str, Vec<String>>) -> DbResult<Connection> {
-    let con = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    let con = connect(None)?;
     for stmt in &sql["connect"] {
         con.execute_batch(stmt).map_err(|e| e.to_string())?;
     }
@@ -1559,7 +1581,7 @@ fn genus_odds(entry: &str) -> Option<GenusOdds> {
 
 pub fn load_settings(state: &Path, import: &[(String, String)]) -> DbResult<HashMap<String, String>> {
     let sql = rendered_sql();
-    let con = Connection::open(state).map_err(|e| format!("cannot open {}: {e}", state.display()))?;
+    let con = connect(Some(state))?;
     con.execute_batch(SETTING_DDL).map_err(|e| format!("creating setting: {e}"))?;
     for (name, value) in import {
         con.execute(&sql["setting_set"][0], [name, value]).map_err(|e| format!("saving {name}: {e}"))?;
@@ -1581,7 +1603,7 @@ const STATE_DDL: &[(&str, &str)] = &[
 ];
 
 pub fn seed_id(path: &Path) -> DbResult<Option<String>> {
-    let con = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    let con = connect(None)?;
     con.execute_batch(&format!("ATTACH '{}' AS db (READ_ONLY)", sql_path(path)))
         .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
     Ok(con.query_row("SELECT max(id) FROM db.model.seed_info", [], |r| r.get::<_, Option<String>>(0)).ok().flatten())
@@ -1639,7 +1661,7 @@ fn columns(con: &Connection, sql: &str, database: &str, table: &str) -> DbResult
 
 fn migrate(old: &Path, state: &Path) -> DbResult<Migrated> {
     let sql = rendered_sql();
-    let con = Connection::open(state).map_err(|e| e.to_string())?;
+    let con = connect(Some(state))?;
     con.execute_batch(&format!("ATTACH '{}' AS old (READ_ONLY)", sql_path(old))).map_err(|e| e.to_string())?;
     let here: String = con.query_row("SELECT current_database()", [], |r| r.get(0)).map_err(|e| e.to_string())?;
     con.execute_batch("BEGIN TRANSACTION").map_err(|e| e.to_string())?;
@@ -1839,7 +1861,7 @@ mod tests {
     }
 
     #[test]
-    fn ggg_nearest_offers_the_nearest_reported_and_predicted_green_giants_until_visited() {
+    fn ggg_nearest_and_the_map_list_offer_reported_and_predicted_green_giants_until_visited() {
         let sql = rendered_sql();
         let con = Connection::open_in_memory().unwrap();
         let ddl: String = STATE_DDL.iter().map(|(_, d)| *d).collect::<Vec<_>>().join("
@@ -1874,6 +1896,17 @@ mod tests {
         );
         con.execute_batch("INSERT INTO system_visited (system, first_visited_utc) VALUES ('Near GGG', now()), ('Listed GGG', now()), ('Guess', now())").unwrap();
         assert_eq!(rows().iter().map(|(t, s, _)| (t.as_str(), s.as_str())).collect::<Vec<_>>(), [("~GGG", "Far guess"), ("GGG", "Far GGG")]);
+        con.execute_batch(&format!("CREATE TABLE {MODEL}.sector (sector VARCHAR, region_id BIGINT)")).unwrap();
+        let listed: Vec<(String, String, i64)> = con
+            .prepare(&sql["ggg_systems"][0])
+            .unwrap()
+            .query_map(duckdb::params![0.0, 0.0, 0.0, None::<String>, None::<String>, None::<i64>, None::<i64>, 10], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get("kind_count")?))
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(listed, [("Far guess".to_string(), "~GGG".to_string(), 2), ("Far GGG".to_string(), "GGG".to_string(), 2)]);
     }
 
     #[test]

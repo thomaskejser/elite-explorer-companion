@@ -560,6 +560,7 @@ Predicted icons are drawn above the line where the game will draw them below it,
   - The halo is the disc's colour at `FSS_ICON_RING_ALPHA` (0.75), translucent like the game's but bright enough that a 1 px ring still shows at the HUD's size; both are drawn anti-aliased (see *Icons are drawn anti-aliased*).
   - Colours are the game's: rock and metal `0xe7e7e7`, ice and signals `0x00ffff`, giants `0xffe600`, water worlds `0x1604ff`, asteroid clusters white, Earth-like `0x00ff00`, ammonia `0x849e9e`.
   - A signal source is three bars, since a cyan disc means ice.
+  - An asteroid cluster is three small irregular rocks in a diagonal line (`vector::Core::Asteroids`), since a white disc reads as a rocky body; the marks, the travel line and the status pane all pick the centre through `family_core`.
   - An atmospheric mark draws its halo in `FSS_ICON_ATMOSPHERE` (`0x3c78ff`) instead of the disc's colour; the game has no atmosphere glyph.
     That blue is darker and bluer than the ice cyan `0x00ffff` (luminance 0.22 against 0.79), so an icy body with an atmosphere still reads as two colours, and it keeps a contrast of about 5:1 against the panel's near-black.
   - Marks never carry the game's ring slash, as the spectrum does not show rings.
@@ -620,9 +621,13 @@ What the system the ship is in holds, in the tables' font, shown twice: under th
       - Of the 69 catalogued green gas giants (edGGG, `assets/green_gas_giants.csv`), it reads 37 green, 6 green at low confidence (edGGG's five that escape the nudge, and Blaa Hype TF-V d3-144 3 at 370 K) and 26 unpredictable, and none not green; the test `ggg::tests` holds those counts.
       - The journal's temperature is the only one precise enough: adjacent 32-bit temperatures, 0.00002 K apart, can differ in colour. Spansh truncated temperatures to whole kelvins until 31 January 2024, and every crack is a whole number, so `system_green_giant` leaves out a giant whose Spansh temperature is whole only when it was last updated before 2024-02-01.
     - The game writes the codex entry only the first time a class of green giant is found in a region (edGGG), so a later green giant of the same class in the same region is not confirmed and shows only if predicted.
-  - **Signal sources**: the signal icon, three cyan bars inside the ring like the game's transient-signal icon (a cyan disc is the icy bodies' icon), then the honk's count of signal sources (`FSSDiscoveryScan` `NonBodyCount`, `Here::signal_sources`), in white.
-    Before a honk it shows without a count when the FSS prediction shows a signal; a honk that counts none leaves it out, prediction or not.
-    The travel line's systems ahead have no honk, so they never show it.
+  - **Signal sources and asteroid clusters**: the honk's `NonBodyCount` counts both, so it is split (`jump::worlds`).
+    In 1,764 of the 1,798 fully scanned systems in this commander's journals, `NonBodyCount` is exactly the signals `FSSSignalDiscovered` names plus the `Belt Cluster` bodies `Scan` resolves; in the black it is nearly always belt clusters.
+    - The signal icon, three cyan bars inside the ring like the game's transient-signal icon (a cyan disc is the icy bodies' icon), counts the distinct `SignalName`s of this system's `FSSSignalDiscovered` events (`Here::signals`), in white.
+    - The asteroid icon, three white rocks inside the ring, counts the rest of `NonBodyCount` (`Here::non_body`), or the belt clusters resolved so far (`Here::belt_clusters`) when that is more, in white.
+    - Both update as the FSS resolves signals and clusters, so a signal the FSS names moves from the asteroid count to the signal count.
+    - Before a honk the signal icon shows without a count when the FSS prediction shows a signal; a honk that counts none leaves both out, prediction or not.
+    The travel line's systems ahead have no honk, so they never show either.
   - **Points of interest**: the POI pin (`vector::poi()`, a map pin in `POI_PIN`, `#c78fff`, the POI rows' violet), then the number of POIs the model holds for the system, the rows of the system pane's POI table, left out at none.
   - **Stations**: the station icon (`vector::station()`, the game's Coriolis icon: a square with bowed sides, a diamond touching their middles and a bar across the centre, in outline, in `STATION`, `#9fc4e8`), then the number of stations that are not fleet carriers, from Spansh's station list, left out at none.
   - **Carriers**: the fleet-carrier icon of the carrier line (`carrier_icon()`) in `JUMP_CARRIER` (`#ffb347`), then Spansh's count of carriers in the system, left out at none.
@@ -1046,6 +1051,8 @@ A standard application window beside the HUD, for what does not belong over the 
 - The tabs are a Win32 tab control; `build.rs` embeds the manifest that selects common controls 6, without which they draw in the Windows 95 style.
 - The tabs run Map, Codex, Trade, Engineers, Guardian, Thargoid, Carrier, Stats, Settings, Log, and the window opens on Map, the first.
   Each `*_TAB` constant in `win/main_window.rs` is both the tab's position and the index of its page in `pages`, which is filled by those constants, so reordering the tabs is a change to the constants and `TAB_NAMES` alone.
+- Every tab keeps one margin, `GAP` (8 px, scaled for DPI), between its content and the page's edges, and between the band of controls at the top and what lies below it: the Map tab's dropdown, search box, lists and legend, the Codex tab's tables and the gap between them, the lists of the Trade, Engineers, Guardian, Thargoid and Log tabs, the Carrier tab's name field and cards (`carrier_card::PAD`), the Stats tab's charts (`stats::PAD`) and the Settings pages.
+  The tab control's page is light, so a dark backdrop (`MainWindow::backdrop`, painted `TABLE_ROW` through `WM_CTLCOLORSTATIC`) lies under the tabs whose lists do not fill the page, and the margin reads as part of the dark panel.
 - The icon is resource 1 in the executable, so Explorer shows it for the file and the window class loads it for the title bar, taskbar and Alt+Tab.
   It is drawn per size by `assets/icon.py`, simplified below 32 px, because a downscaled 256 px drawing turns to mush at 16.
 - No image is fetched from EDSM: its pages and `/img/` assets are behind a Cloudflare browser challenge, and its API returns no image fields.
@@ -1079,8 +1086,10 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
 #### Above the map
 
 - The dropdown picks the kind; the map, its legend, both lists and the confirmed list follow it.
+  Its last entry, **Green gas giants**, is not a kind: see *Green gas giants* below.
 - The map, its legend and both lists count every prediction, the pool the HUD's sector rows and `REGION` line count, so the two agree.
-- The search box finds a sector by name, completing as it is typed: the sectors whose name starts with the text, then those that contain it, case-insensitive, at most 200.
+- The band and the list panel keep the same `GAP` margin from the window's right edge as the dropdown keeps from its left; the panel's legend keeps it too.
+- The search box, above the list panel and with the magnifying glass exactly as wide as it, right edges aligned, its text field painted in the dark `TABLE_ROW` like the carrier name field (`MainWindow::colour_edit`), marked by a magnifying glass in `MAP_LABEL` drawn on the map's top band to its left (`vector::magnifier`, `MapView::draw_search_icon`), finds a sector by name, completing as it is typed: the sectors whose name starts with the text, then those that contain it, case-insensitive, at most 200.
   Picking one from the list, or pressing Enter on a typed name, opens the sector's region at the region level and picks the sector there; Enter on a partial name takes the first match.
   The region is the sector's `region_id`, or the `region_map` cell under the centre of its box where it has none.
 - The 12,109 names (`sql/sector_names.sql`, every sector but the `crafted` sentinel) are read once, the first time the tab is opened, and matched in memory on the UI thread.
@@ -1161,6 +1170,18 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
 - Every confirmed find of the chosen kind (`GLOSSARY.md`) is a 3 px light grey dot (`MAP_CONFIRMED`) with a 1 px `MAP_SPACE` rim, so it reads on every shade of the gradient; `sql/map_confirmed.sql` reads `{{CONFIRMED_CTE}}`, the same pool as the confirmed list, `Conf` and the HUD's Nearest, and leaves out the finds with no position (about a tenth).
   The finds are read at startup and again each time the tab is opened, so a find made in flight appears on the next visit.
   The dots sit under the region labels and the sector grid.
+
+#### Green gas giants
+
+- The dropdown's last entry shows the green gas giants this commander has not visited, the same pool as the HUD's Nearest table: `{{GGG_CTE}}` (`sql/ggg_cte.sql`), read by `sql/ggg_nearest.sql`, `sql/map_ggg.sql` and `sql/ggg_systems.sql`.
+  - **Reported**: a system with a green gas giant in the Canonn codex sightings or the `ggg` points of interest.
+  - **Predicted**: a system with a `system_green_giant` row, the model's call from a scanned temperature, that no report names.
+- A green gas giant is a mode of the map, not a kind: it has no probability, so nothing is shaded and the legend is a key instead of a gradient.
+  Each system is a 7 px `GREEN_GAS_GIANT` square with a 1 px `MAP_SPACE` rim, filled when reported and hollow when predicted, the hollow ones drawn first (`map::ggg_dot`).
+- The confirmed list becomes `Green gas giants`: the nearest five with their distance and a `Total`, predicted ones with a leading `~`, in the scope the zoom sets, as for a kind.
+  A region holds the systems whose procedural sector is filed under it, so a hand-named system counts only in the galaxy's total.
+- The sector lists keep the last kind picked, since they rank predictions.
+- The systems are read at startup and each time the tab is opened, so one visited in flight drops out on the next visit.
 - Every page window sits above the tab control in z-order, and the controls above the map: a sibling below a `WS_CLIPSIBLINGS` window it overlaps is painted over, and the map was invisible until the tab control was moved to the bottom.
 
 #### The lists

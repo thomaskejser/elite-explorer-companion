@@ -252,10 +252,10 @@ pub fn sector_columns() -> Vec<Column> {
 }
 
 const MASS_COLUMNS: [Column; 4] = [
-    col("n_h", "Î£ H", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
-    col("n_g", "Î£ G", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
-    col("n_f", "Î£ F", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
-    col("n_e", "Î£ E", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_h", "Σ H", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_g", "Σ G", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_f", "Σ F", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
+    col("n_e", "Σ E", MASS_W, Anchor::E, Role::Dim, CellKind::Tally),
 ];
 
 pub const MASS_W: usize = 5;
@@ -265,7 +265,7 @@ pub const CUBE_LAYER: Rgb = Rgb::hex(0x3170cc);
 pub const TABLE_RULE: Rgb = Rgb::hex(0x4d2605);
 pub const TABLE_RULE_STEP: i32 = 3;
 
-pub const TALLY: Column = col("kind_count", "Î£", 5, Anchor::E, Role::Dim, CellKind::Tally);
+pub const TALLY: Column = col("kind_count", "Σ", 5, Anchor::E, Role::Dim, CellKind::Tally);
 
 pub fn nearest_columns() -> Vec<Column> {
     vec![

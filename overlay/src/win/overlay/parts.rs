@@ -1,5 +1,13 @@
 use super::*;
 
+pub(super) fn family_core(family: Family) -> vector::Core {
+    match family {
+        Family::Signal => vector::Core::Signal,
+        Family::Asteroid => vector::Core::Asteroids,
+        _ => vector::Core::Disc,
+    }
+}
+
 pub(super) fn family_rgb(family: Family) -> Rgb {
     match family {
         Family::Asteroid => FSS_ICON_ASTEROID,
@@ -160,9 +168,9 @@ impl Overlay {
                 HerePart::Volcano => self.icons.borrow_mut().extend(vector::volcano(centre, w as f64, GEO_CONE, GEO_VOLCANO)),
                 HerePart::Carrier(shut) => carrier_icon(dc, at + w / 2, mid, w, if *shut { JUMP_CARRIER_SHUT } else { JUMP_CARRIER }),
                 HerePart::Family(family) => {
-                    self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, family_rgb(*family), *family == Family::Signal, false))
+                    self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, family_rgb(*family), family_core(*family), false))
                 }
-                HerePart::GreenGiant => self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, GREEN_GAS_GIANT, false, false)),
+                HerePart::GreenGiant => self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, GREEN_GAS_GIANT, vector::Core::Disc, false)),
                 HerePart::Poi => self.icons.borrow_mut().extend(vector::poi(centre, w as f64, POI_PIN, TEXT_EDGE)),
                 HerePart::Station => self.icons.borrow_mut().extend(vector::station(centre, w as f64, STATION)),
                 HerePart::Star(shape, rgb) => self.icons.borrow_mut().extend(vector::star(*shape, centre, w as f64, *rgb)),

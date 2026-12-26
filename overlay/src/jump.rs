@@ -341,7 +341,7 @@ pub fn discoverer(info: Option<&SystemInfo>) -> Option<(String, String)> {
 pub fn counts_line(info: Option<&SystemInfo>) -> HereLine {
     let Some(info) = info else { return HereLine::default() };
     let counts = HereCounts { bodies: info.bodies, bio_bodies: info.bio_bodies, geo: info.geo, stations: info.stations, carriers: info.carriers, ..HereCounts::default() };
-    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(&[], info.worlds, [0; 3], info.worlds, false, None)) }
+    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(&[], info.worlds, [0; 3], info.worlds, false, None, 0, 0)) }
 }
 
 pub fn carriers_shut(info: &SystemInfo) -> bool {
@@ -388,7 +388,7 @@ pub struct HereCounts {
 
 pub const WORLDS: [Family; 3] = [Family::EarthLike, Family::Water, Family::Ammonia];
 
-pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], mapped: [usize; 3], complete: bool, signals: Option<i64>) -> Vec<(Family, String, bool)> {
+pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], mapped: [usize; 3], complete: bool, non_body: Option<i64>, signals: usize, clusters: usize) -> Vec<(Family, String, bool)> {
     let mut out: Vec<(Family, String, bool)> = WORLDS
         .iter()
         .enumerate()
@@ -401,10 +401,14 @@ pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], map
             }
         })
         .collect();
-    match signals {
-        Some(n) if n > 0 => out.push((Family::Signal, n.to_string(), false)),
-        None if predicted.contains(&Family::Signal) => out.push((Family::Signal, String::new(), false)),
-        _ => {}
+    if signals > 0 {
+        out.push((Family::Signal, signals.to_string(), false));
+    } else if non_body.is_none() && predicted.contains(&Family::Signal) {
+        out.push((Family::Signal, String::new(), false));
+    }
+    let clusters = non_body.map_or(0, |n| n - signals as i64).max(clusters as i64);
+    if clusters > 0 {
+        out.push((Family::Asteroid, clusters.to_string(), false));
     }
     out
 }
@@ -616,7 +620,7 @@ mod tests {
     #[test]
     fn a_predicted_world_reads_more_than_none_until_it_is_counted() {
         let seen = [Family::Water, Family::EarthLike, Family::Signal];
-        let w = |spansh, scanned, mapped, complete| worlds(&seen, spansh, scanned, mapped, complete, None);
+        let w = |spansh, scanned, mapped, complete| worlds(&seen, spansh, scanned, mapped, complete, None, 0, 0);
         assert_eq!(
             w([0, 0, 0], [0, 0, 0], [0, 0, 0], false),
             [(Family::EarthLike, ">0".into(), true), (Family::Water, ">0".into(), true), (Family::Signal, String::new(), false)]
@@ -626,12 +630,16 @@ mod tests {
     }
 
     #[test]
-    fn the_honk_counts_signal_sources_over_the_prediction() {
-        let signal = |predicted: &[Family], honk| worlds(predicted, [0; 3], [0; 3], [0; 3], true, honk);
-        assert_eq!(signal(&[Family::Signal], Some(4)), [(Family::Signal, "4".into(), false)]);
-        assert_eq!(signal(&[], Some(2)), [(Family::Signal, "2".into(), false)]);
-        assert!(signal(&[Family::Signal], Some(0)).is_empty());
-        assert_eq!(signal(&[Family::Signal], None), [(Family::Signal, String::new(), false)]);
+    fn the_honk_splits_its_non_body_count_into_signals_and_asteroid_clusters() {
+        let count = |predicted: &[Family], honk, signals| worlds(predicted, [0; 3], [0; 3], [0; 3], true, honk, signals, 0);
+        assert_eq!(count(&[Family::Signal], Some(3), 0), [(Family::Asteroid, "3".into(), false)]);
+        assert_eq!(count(&[], Some(5), 2), [(Family::Signal, "2".into(), false), (Family::Asteroid, "3".into(), false)]);
+        assert_eq!(count(&[], Some(2), 2), [(Family::Signal, "2".into(), false)]);
+        assert!(count(&[Family::Signal], Some(0), 0).is_empty());
+        assert_eq!(count(&[Family::Signal], None, 0), [(Family::Signal, String::new(), false)]);
+        assert_eq!(count(&[], None, 1), [(Family::Signal, "1".into(), false)]);
+        let resolved = worlds(&[], [0; 3], [0; 3], [0; 3], true, Some(3), 2, 2);
+        assert_eq!(resolved, [(Family::Signal, "2".into(), false), (Family::Asteroid, "2".into(), false)]);
     }
 
     #[test]

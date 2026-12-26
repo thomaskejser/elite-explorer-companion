@@ -131,6 +131,7 @@ pub enum Then {
     CarrierDestination,
     MapGrid,
     MapConfirmed,
+    MapGgg,
     MapCarriers,
     ConfirmedKind,
     Colony,
@@ -822,6 +823,11 @@ impl App {
                 if let Some(Answer::Geology(geology)) = r.remove("geology_entries") {
                     self.geology = geology;
                     self.update_surface();
+                }
+            }
+            Then::MapGgg => {
+                if let Some(Answer::Points(labels, pts)) = r.remove("map_ggg") {
+                    main_window::show_map_ggg(&labels, &pts);
                 }
             }
             Then::MapCarriers => {
@@ -2482,6 +2488,7 @@ impl App {
                 UiAsk::MapConfirmed => {
                     self.ask(vec![Ask::MapConfirmed], Then::MapConfirmed, false, Some("map_confirmed"))
                 }
+                UiAsk::MapGgg => self.ask(vec![Ask::MapGgg], Then::MapGgg, false, Some("map_ggg")),
                 UiAsk::MapCarriers => self.ask(vec![Ask::MapCarriers], Then::MapCarriers, false, Some("map_carriers")),
                 UiAsk::Stats => self.ask(vec![Ask::Stats], Then::Stats, false, Some("stats")),
                 UiAsk::Codex { region_id } => {
@@ -2805,7 +2812,7 @@ impl App {
         let green = jump::green_giants(self.here.green_giants());
         let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
         let carriers_shut = jump::carriers_shut(&known);
-        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete, self.here.signal_sources)) }
+        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
     }
 
     fn seed_here(&mut self) -> bool {

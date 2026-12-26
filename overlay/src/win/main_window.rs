@@ -3,8 +3,9 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
+    MapWindowPoints,
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, COLOR_BTNFACE, CreateFontW, DEFAULT_CHARSET, DeleteObject, FF_DONTCARE,
     FF_MODERN, FIXED_PITCH, FW_NORMAL, HBRUSH, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, VARIABLE_PITCH, CreateSolidBrush,
     SetBkColor, SetTextColor, DT_CENTER, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DrawTextW, InvalidateRect, SetBkMode,
@@ -27,7 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, HICON, IDC_ARROW, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR, LoadCursorW, LoadImageW, MoveWindow,
     PostQuitMessage, RegisterClassExW, SB_VERT, SCROLLINFO, SIF_ALL, SM_CXICON, SM_CXSMICON, SW_HIDE, SW_SHOW,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_METRICS_INDEX, SendMessageW, SetTimer,
-    SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY, WM_DRAWITEM, WM_DPICHANGED, WM_NOTIFY,
+    GetWindowRect, IsChild, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_DPICHANGED, WM_NOTIFY,
     WM_SETFONT, WM_SIZE, WM_TIMER, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE,
     WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
@@ -35,7 +36,7 @@ use windows::core::{PCWSTR, PWSTR, w};
 
 use crate::database::{CodexView, MapGrid, OutcomeRow, RegionExpected, SectorView, Stats, TradeRow};
 use crate::market::Quotes;
-use crate::kinds::KINDS;
+use crate::kinds::{GGG_PREDICTED, GGG_TITLE, KINDS};
 use crate::row::Row;
 use crate::table::{light_years, thousands_i};
 use crate::say;
@@ -126,7 +127,7 @@ const ES_PASSWORD: u32 = 0x0020;
 const ROUTE_WIDTH: i32 = 130;
 const ZOOM_OUT: &str = "Zoom out";
 const ZOOM_WIDTH: i32 = 90;
-const MAP_SEARCH_WIDTH: i32 = 220;
+const SEARCH_ICON_WIDTH: i32 = 24;
 const PLOT_CARRIER: &str = "Plot carrier route";
 const CARRIER_BUTTONS: [(&str, &str); 2] = [("To Shinrarta", "Shinrarta Dezhra"), ("To Colonia", "Colonia")];
 const GAP: i32 = 8;
@@ -144,6 +145,7 @@ pub enum UiAsk {
     RegionSectors { region_id: i64 },
     MapGrid,
     MapConfirmed,
+    MapGgg,
     MapCarriers,
     ConfirmedKind { kind: &'static str, region: Option<i64>, sector: Option<String> },
     Stats,
@@ -162,7 +164,7 @@ pub enum UiAsk {
 
 thread_local! {
     static MAIN: RefCell<Option<MainWindow>> = const { RefCell::new(None) };
-    static ASKS: RefCell<Vec<UiAsk>> = RefCell::new(vec![UiAsk::MapRegions, UiAsk::MapGrid, UiAsk::MapConfirmed, UiAsk::MapCarriers, UiAsk::Outcomes]);
+    static ASKS: RefCell<Vec<UiAsk>> = RefCell::new(vec![UiAsk::MapRegions, UiAsk::MapGrid, UiAsk::MapConfirmed, UiAsk::MapGgg, UiAsk::MapCarriers, UiAsk::Outcomes]);
 }
 
 fn pref_flags(p: &crate::prefs::Prefs) -> [bool; 5] {
@@ -270,7 +272,11 @@ pub fn show_confirmed_kind(rows: Vec<Row>) {
     let total = rows.first().map_or(Some(0), |r| r.kind_count);
     let mut cells: Vec<Vec<String>> = rows
         .iter()
-        .map(|r| vec![r.system.clone().unwrap_or_default(), r.dist_ly.map(light_years).unwrap_or_default()])
+        .map(|r| {
+            let system = r.system.clone().unwrap_or_default();
+            let shown = if r.detail.as_deref() == Some(GGG_PREDICTED) { format!("~{system}") } else { system };
+            vec![shown, r.dist_ly.map(light_years).unwrap_or_default()]
+        })
         .collect();
     let total_at = total.map(|t| {
         cells.push(vec!["Total".to_string(), thousands_i(t)]);
@@ -285,6 +291,10 @@ pub fn show_confirmed_kind(rows: Vec<Row>) {
 
 pub fn show_map_confirmed(kinds: Vec<String>, pts: Vec<[f64; 3]>) {
     with_main(|m| m.map.show_confirmed(&kinds, &pts));
+}
+
+pub fn show_map_ggg(labels: &[String], pts: &[[f64; 3]]) {
+    with_main(|m| m.map.show_ggg(labels, pts));
 }
 
 pub fn show_map_carriers(pts: &[[f64; 3]]) {
@@ -328,7 +338,7 @@ fn sector_matches(names: &[String], typed: &str) -> Vec<String> {
     prefix.chain(inside).map(|(n, _)| n.clone()).take(SEARCH_MATCHES).collect()
 }
 
-type ConfirmedScope = (usize, Option<i64>, Option<String>);
+type ConfirmedScope = (&'static str, Option<i64>, Option<String>);
 
 pub(super) fn confirmed_scope_check() {
     with_main(|m| m.check_confirmed());
@@ -501,6 +511,7 @@ pub struct MainWindow {
     tabs: HWND,
     pages: Vec<Vec<HWND>>,
     log: LogView,
+    backdrop: HWND,
     sectors: ExpectedTable,
     map: MapView,
     zoom_out: HWND,
@@ -624,6 +635,7 @@ impl MainWindow {
                     .map_err(|e| e.to_string())
             };
             let tabs = child(WC_TABCONTROLW, WINDOW_EX_STYLE::default(), WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP)?;
+            let backdrop = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WS_CLIPSIBLINGS)?;
             let edit = child(
                 w!("EDIT"),
                 WS_EX_CLIENTEDGE,
@@ -667,6 +679,8 @@ impl MainWindow {
                 let name = wide(&kind.title());
                 send(combo, CB_ADDSTRING, 0, name.as_ptr() as isize);
             }
+            let ggg = wide(GGG_TITLE);
+            send(combo, CB_ADDSTRING, 0, ggg.as_ptr() as isize);
             send(combo, CB_SETCURSEL, 0, 0);
             let keep_captures = if crate::fss::CALIBRATE {
                 let check = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32))?;
@@ -777,6 +791,7 @@ impl MainWindow {
             for c in [carrier_name, carrier_plot] {
                 let _ = SetWindowPos(c, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
+            let _ = SetWindowPos(backdrop, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             let _ = SetWindowPos(settings_tabs, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             let _ = SetWindowPos(tabs, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             let _ = SetWindowPos(combo, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -790,17 +805,18 @@ impl MainWindow {
                 pages: {
                     let mut pages = vec![Vec::new(); TAB_NAMES.len()];
                     pages[MAP_TAB] = vec![combo, zoom_out, sector_search, map.hwnd, sectors.list, sector_systems.list, confirmed.list];
-                    pages[CODEX_TAB] = [vec![codex_region], codex.lists()].concat();
-                    pages[TRADE_TAB] = vec![trade.list];
-                    pages[ENGINEERS_TAB] = vec![engineers.list];
-                    pages[GUARDIAN_TAB] = vec![guardian.list];
-                    pages[THARGOID_TAB] = vec![thargoid.list];
+                    pages[CODEX_TAB] = [vec![backdrop, codex_region], codex.lists()].concat();
+                    pages[TRADE_TAB] = vec![backdrop, trade.list];
+                    pages[ENGINEERS_TAB] = vec![backdrop, engineers.list];
+                    pages[GUARDIAN_TAB] = vec![backdrop, guardian.list];
+                    pages[THARGOID_TAB] = vec![backdrop, thargoid.list];
                     pages[CARRIER_TAB] = [vec![carrier_name, carrier_plot], routes.clone(), vec![carrier.hwnd]].concat();
                     pages[STATS_TAB] = vec![stats.hwnd];
                     pages[SETTINGS_TAB] = vec![settings_tabs];
-                    pages[LOG_TAB] = vec![edit];
+                    pages[LOG_TAB] = vec![backdrop, edit];
                     pages
                 },
+                backdrop,
                 log: LogView { edit, path: log_path.to_path_buf(), offset: 0, pending: Vec::new(), chars: 0 },
                 sectors,
                 map,
@@ -981,11 +997,16 @@ impl MainWindow {
         let place = |hwnd: HWND, x: i32, y: i32, cw: i32, ch: i32| unsafe {
             let _ = MoveWindow(hwnd, x, y, cw.max(0), ch.max(0), true);
         };
-        for &p in self.pages[LOG_TAB].iter().chain(&self.pages[TRADE_TAB]).chain(&self.pages[ENGINEERS_TAB]).chain(&self.pages[GUARDIAN_TAB]).chain(&self.pages[THARGOID_TAB]).chain(&self.pages[STATS_TAB]) {
-            place(p, page.left, page.top, w, h);
-        }
         let dpi = unsafe { GetDpiForWindow(self.hwnd) }.max(96) as i32;
         let px = |v: i32| v * dpi / 96;
+        place(self.backdrop, page.left, page.top, w, h);
+        for &p in self.pages[STATS_TAB].iter() {
+            place(p, page.left, page.top, w, h);
+        }
+        let inset = (page.left + px(GAP), page.top + px(GAP), w - 2 * px(GAP), h - 2 * px(GAP));
+        for &p in [LOG_TAB, TRADE_TAB, ENGINEERS_TAB, GUARDIAN_TAB, THARGOID_TAB].iter().flat_map(|&t| &self.pages[t]).filter(|&&p| p != self.backdrop) {
+            place(p, inset.0, inset.1, inset.2, inset.3);
+        }
         place(self.settings_tabs, page.left, page.top, w, h);
         let mut sub = page;
         send(self.settings_tabs, TCM_ADJUSTRECT, 0, &mut sub as *mut RECT as isize);
@@ -1043,13 +1064,14 @@ impl MainWindow {
             place(check, left, top, px(KEEP_CAPTURES_WIDTH).min(sub_w), px(CHECK_HEIGHT));
         }
         let table_w = px(SECTOR_WIDTH).min(w / 2);
-        let table_top = page.top + px(MAP_BAND);
+        let table_top = page.top + px(MAP_BAND + GAP);
         let table_h = (self.sectors.height_for(SECTOR_ROWS + 1) + px(4)).min(page.bottom - table_top);
         place(self.map.hwnd, page.left, page.top, w, h);
         place(self.combo, page.left + px(GAP), page.top + px(5), px(COMBO_WIDTH), px(COMBO_DROP));
         place(self.zoom_out, page.left + px(GAP), page.top + px(MAP_BAND + GAP), px(ZOOM_WIDTH), px(CHECK_HEIGHT + 4));
-        let search_left = GAP * 2 + COMBO_WIDTH;
-        place(self.sector_search, page.left + px(search_left), page.top + px(5), px(MAP_SEARCH_WIDTH), px(SEARCH_DROP));
+        let table_left = page.right - px(GAP) - table_w;
+        let search_w = (table_w - px(SEARCH_ICON_WIDTH)).max(0);
+        place(self.sector_search, table_left + table_w - search_w, page.top + px(5), search_w, px(SEARCH_DROP));
         place(self.carrier_name, page.left + px(GAP), page.top + px(5), px(SEARCH_WIDTH), px(CHECK_HEIGHT + 2));
         place(self.carrier_plot, page.left + px(GAP * 2 + SEARCH_WIDTH), page.top + px(4), px(ROUTE_WIDTH), px(CHECK_HEIGHT + 4));
         for (i, &route) in self.routes.iter().enumerate() {
@@ -1058,17 +1080,19 @@ impl MainWindow {
         }
         place(self.carrier.hwnd, page.left, page.top, w, h);
         place(self.codex_region, page.left + px(GAP), page.top + px(5), px(CODEX_COMBO_WIDTH), px(SEARCH_DROP));
-        self.codex.place(page.left, page.top + px(MAP_BAND), w, h - px(MAP_BAND), px(GAP) / 2);
+        let codex_top = page.top + px(MAP_BAND + GAP);
+        self.codex.place(page.left + px(GAP), codex_top, w - 2 * px(GAP), page.bottom - codex_top, px(GAP));
         self.carrier.set_top(px(MAP_BAND));
-        place(self.sectors.list, page.right - table_w, table_top, table_w, table_h);
+        place(self.sectors.list, table_left, table_top, table_w, table_h);
         self.map.set_layout(MapLayout {
             top: px(MAP_BAND),
-            right: table_w + px(GAP),
+            right: table_w + 2 * px(GAP),
             pad: px(GAP),
             inset: px(GAP * 2 + CHECK_HEIGHT + 4),
+            search: RECT { left: table_left - page.left, ..self.search_box_on_map() },
         });
-        place(self.sector_systems.list, page.right - table_w, table_top, table_w, table_h);
-        self.table_box = (page.right - table_w, table_top, table_w, (page.bottom - table_top).max(0));
+        place(self.sector_systems.list, table_left, table_top, table_w, table_h);
+        self.table_box = (table_left, table_top, table_w, (page.bottom - px(GAP) - table_top).max(0));
         self.fit_tables();
     }
 
@@ -1077,6 +1101,7 @@ impl MainWindow {
         if selected == MAP_TAB {
             push_ask(UiAsk::MapRegions);
             push_ask(UiAsk::MapConfirmed);
+            push_ask(UiAsk::MapGgg);
             self.confirmed_scope.replace(None);
             self.check_confirmed();
         }
@@ -1110,11 +1135,15 @@ impl MainWindow {
             self.keys.refresh();
         }
         for (i, page) in self.pages.iter().enumerate() {
-            for &p in page {
+            for &p in page.iter().filter(|&&p| p != self.backdrop) {
                 unsafe {
                     let _ = ShowWindow(p, if i == selected { SW_SHOW } else { SW_HIDE });
                 }
             }
+        }
+        let backdrop = self.pages.get(selected).is_some_and(|page| page.contains(&self.backdrop));
+        unsafe {
+            let _ = ShowWindow(self.backdrop, if backdrop { SW_SHOW } else { SW_HIDE });
         }
         for (i, page) in self.settings_pages.iter().enumerate() {
             for &p in page {
@@ -1261,23 +1290,30 @@ impl MainWindow {
     fn check_confirmed(&self) {
         let sector = self.map.focused().then(|| self.map.picked_sector()).flatten();
         let region = if sector.is_some() { None } else { self.map.zoomed_region() };
-        let scope = (self.map.kind(), region, sector);
+        let scope = (self.map.key(), region, sector);
         if self.confirmed_scope.borrow().as_ref() == Some(&scope) {
             return;
         }
         let (kind, region, sector) = scope.clone();
         self.confirmed_scope.replace(Some(scope));
-        push_ask(UiAsk::ConfirmedKind { kind: KINDS[kind].key, region, sector });
+        push_ask(UiAsk::ConfirmedKind { kind, region, sector });
     }
 
     fn kind_changed(&mut self) {
-        let kind = send(self.combo, CB_GETCURSEL, 0, 0);
-        if kind < 0 || kind as usize >= KINDS.len() {
+        let Ok(kind) = usize::try_from(send(self.combo, CB_GETCURSEL, 0, 0)) else { return };
+        if kind == KINDS.len() {
+            self.map.set_ggg(true);
+            self.confirmed.set_heading(0, GGG_TITLE);
+            self.check_confirmed();
             return;
         }
-        self.map.set_kind(kind as usize);
-        self.sectors.set_kind(kind as usize);
-        self.confirmed.set_heading(0, &confirmed_heading(kind as usize));
+        if kind > KINDS.len() {
+            return;
+        }
+        self.map.set_ggg(false);
+        self.map.set_kind(kind);
+        self.sectors.set_kind(kind);
+        self.confirmed.set_heading(0, &confirmed_heading(kind));
         self.check_confirmed();
         self.ask_sectors(self.map.selected_region());
         if let Some(sector) = self.map.picked_sector() {
@@ -1343,6 +1379,16 @@ impl MainWindow {
         if let Some(&id) = usize::try_from(picked).ok().and_then(|i| self.codex_regions.get(i)) {
             self.codex_pick = Some(id);
             push_ask(UiAsk::Codex { region_id: Some(id) });
+        }
+    }
+
+    fn search_box_on_map(&self) -> RECT {
+        let mut r = RECT::default();
+        unsafe {
+            let _ = GetWindowRect(self.sector_search, &mut r);
+            let mut corners = [POINT { x: r.left, y: r.top }, POINT { x: r.right, y: r.bottom }];
+            MapWindowPoints(None, Some(self.map.hwnd), &mut corners);
+            RECT { left: corners[0].x, top: corners[0].y, right: corners[1].x, bottom: corners[1].y }
         }
     }
 
@@ -1529,11 +1575,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             LRESULT(0)
         }
+        WM_CTLCOLORSTATIC => {
+            let backdrop = MAIN.with(|cell| match cell.try_borrow() {
+                Ok(guard) => guard.as_ref().filter(|m| m.backdrop.0 as isize == lparam.0).map(|m| LRESULT(m.band.0 as isize)),
+                Err(_) => None,
+            });
+            backdrop.unwrap_or_else(|| unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) })
+        }
         WM_CTLCOLOREDIT => {
             let coloured = MAIN.with(|cell| match cell.try_borrow() {
                 Ok(guard) => guard
                     .as_ref()
-                    .filter(|m| m.carrier_name.0 as isize == lparam.0)
+                    .filter(|m| m.carrier_name.0 as isize == lparam.0 || unsafe { IsChild(m.sector_search, HWND(lparam.0 as *mut _)) }.as_bool())
                     .map(|m| m.colour_edit(HDC(wparam.0 as *mut _))),
                 Err(_) => None,
             });

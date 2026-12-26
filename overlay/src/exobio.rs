@@ -85,6 +85,8 @@ pub enum Surveyed {
     Planets(Family),
 }
 
+const BELT_CLUSTER: &str = "Belt Cluster";
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Here {
     pub address: Option<i64>,
@@ -93,7 +95,9 @@ pub struct Here {
     pending: Option<(i64, String)>,
     pub bodies: BTreeMap<i64, Body>,
     pub body_count: Option<i64>,
-    pub signal_sources: Option<i64>,
+    pub non_body: Option<i64>,
+    pub signals: BTreeSet<String>,
+    pub belt_clusters: BTreeSet<i64>,
     pub complete: bool,
     pub star_discovered: Option<bool>,
     pub first: bool,
@@ -171,6 +175,9 @@ impl Here {
                 self.star_discovered = discovered;
                 changed
             }
+            "Scan" if text(e, "BodyName").is_some_and(|n| n.contains(BELT_CLUSTER)) => {
+                id(e, "SystemAddress") == self.address && self.address.is_some() && id(e, "BodyID").is_some_and(|b| self.belt_clusters.insert(b))
+            }
             "Scan" if text(e, "PlanetClass").is_some() => {
                 let fresh = id(e, "SystemAddress") == self.address && id(e, "BodyID").is_some_and(|b| self.scanned.insert(b));
                 let fresh = self.note_first(e) | fresh;
@@ -244,11 +251,14 @@ impl Here {
                 changed
             }
             "FSSDiscoveryScan" if id(e, "SystemAddress") == self.address && self.address.is_some() => {
-                let (count, signals) = (id(e, "BodyCount"), id(e, "NonBodyCount"));
-                let changed = count != self.body_count || signals != self.signal_sources;
+                let (count, non_body) = (id(e, "BodyCount"), id(e, "NonBodyCount"));
+                let changed = count != self.body_count || non_body != self.non_body;
                 self.body_count = count;
-                self.signal_sources = signals;
+                self.non_body = non_body;
                 changed
+            }
+            "FSSSignalDiscovered" if id(e, "SystemAddress") == self.address && self.address.is_some() => {
+                text(e, "SignalName").is_some_and(|name| self.signals.insert(name.to_string()))
             }
             "CodexEntry" => {
                 if id(e, "SystemAddress").is_none() || id(e, "SystemAddress") != self.address {
@@ -986,7 +996,14 @@ mod tests {
         let mut h = Here::default();
         h.fold(&ev(r#"{"event":"FSDJump","StarSystem":"X","SystemAddress":7}"#));
         assert!(h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":12,"NonBodyCount":5}"#)));
-        assert_eq!((h.body_count, h.signal_sources), (Some(12), Some(5)));
+        assert_eq!((h.body_count, h.non_body), (Some(12), Some(5)));
+        assert!(h.fold(&ev(r#"{"event":"FSSSignalDiscovered","SystemAddress":7,"SignalName":"$MULTIPLAYER_SCENARIO42_TITLE;"}"#)));
+        assert!(!h.fold(&ev(r#"{"event":"FSSSignalDiscovered","SystemAddress":7,"SignalName":"$MULTIPLAYER_SCENARIO42_TITLE;"}"#)));
+        assert!(!h.fold(&ev(r#"{"event":"FSSSignalDiscovered","SystemAddress":8,"SignalName":"Elsewhere"}"#)));
+        assert_eq!(h.signals.len(), 1);
+        assert!(h.fold(&ev(r#"{"event":"Scan","SystemAddress":7,"BodyID":20,"BodyName":"X A Belt Cluster 1"}"#)));
+        assert!(!h.fold(&ev(r#"{"event":"Scan","SystemAddress":7,"BodyID":20,"BodyName":"X A Belt Cluster 1"}"#)));
+        assert_eq!(h.belt_clusters.len(), 1);
         h.fold(&ev(r#"{"event":"FSSBodySignals","BodyID":3,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Biological;","Count":2},{"Type":"$SAA_SignalType_Geological;","Count":3}]}"#));
         h.fold(&ev(r#"{"event":"FSSBodySignals","BodyID":4,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Geological;","Count":1}]}"#));
         assert_eq!(h.signals(), (1, 2, 4));

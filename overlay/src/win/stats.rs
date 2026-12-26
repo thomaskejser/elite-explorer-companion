@@ -22,7 +22,7 @@ use super::expected_table::{colorref, fill};
 use super::main_window;
 use super::map::{draw_aligned, draw_text, text_width};
 
-const PAD: i32 = 16;
+const PAD: i32 = 8;
 const TITLE_H: i32 = 22;
 const LEGEND_H: i32 = 20;
 const AXIS_W: i32 = 44;

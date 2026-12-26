@@ -43,7 +43,7 @@ impl Overlay {
                     let c = [x as f64 + 0.5, b.row as f64 + 0.5];
                     let family = bands::family(class);
                     let mut icons = self.icons.borrow_mut();
-                    icons.extend(vector::body(c, b.length * FSS_ICON_RING_R, family_rgb(family), family == Family::Signal, m.atmosphere));
+                    icons.extend(vector::body(c, b.length * FSS_ICON_RING_R, family_rgb(family), family_core(family), m.atmosphere));
                 }
                 None => {
                     let warn = Role::Warn.rgb();

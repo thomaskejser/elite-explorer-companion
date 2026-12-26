@@ -7,6 +7,7 @@ use windows::core::GUID;
 const APP: &str = "explorers-companion";
 const LEGACY_APP: &str = "ed-overlay";
 pub const SEED_FILE: &str = "elite_mapping_seed.duckdb";
+pub const EXTENSIONS_DIR: &str = "extensions";
 pub const STATE_FILE: &str = "state.duckdb";
 pub const CHECKOUT_STATE_FILE: &str = "elite_mapping_current.duckdb";
 pub const LOG_FILE: &str = "explorers-companion.log";
@@ -66,6 +67,10 @@ pub fn game_bindings() -> Option<PathBuf> {
 
 fn exe_dir() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from))
+}
+
+pub fn extensions_dir() -> Option<PathBuf> {
+    Some(exe_dir()?.join(EXTENSIONS_DIR)).filter(|p| p.is_dir())
 }
 
 pub fn screenshot_dir() -> PathBuf {
