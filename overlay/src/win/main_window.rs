@@ -25,7 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CB_SHOWDROPDOWN, CBN_EDITCHANGE, CBN_SELCHANGE, CBN_SELENDOK, CBS_AUTOHSCROLL, CBS_DROPDOWN, CBS_DROPDOWNLIST, CW_USEDEFAULT,
     GetWindowTextLengthW, GetWindowTextW, SetCursor, CreateWindowExW, HWND_BOTTOM, HWND_TOP,
     DefWindowProcW, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_NOHIDESEL, ES_READONLY, GetClientRect, GetScrollInfo,
-    GetSystemMetrics, HICON, IDC_ARROW, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR, LoadCursorW, LoadImageW, MoveWindow,
+    GetSystemMetrics, HICON, IDC_ARROW, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR, LoadCursorW, LoadImageW,
     PostQuitMessage, RegisterClassExW, SB_VERT, SCROLLINFO, SIF_ALL, SM_CXICON, SM_CXSMICON, SW_HIDE, SW_SHOW,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_METRICS_INDEX, SendMessageW, SetTimer,
     GetWindowRect, IsChild, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_DPICHANGED, WM_NOTIFY,
@@ -43,7 +43,7 @@ use crate::say;
 use crate::theme::{BUTTON_OFF_TEXT, FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
 use crate::win::carrier_card::{CarrierCard, Section};
 use crate::win::codex::CodexTables;
-use crate::win::expected_table::{ExpectedTable, colorref, fill, fitted_height, list_height, stretch_first_column, summed};
+use crate::win::expected_table::{ExpectedTable, colorref, fill, fitted_height, hold, list_height, redraw, stretch_first_column, summed};
 use crate::win::map::{MapClick, MapLayout, MapView};
 use crate::win::sector_systems::SectorSystemsTable;
 use crate::win::settings::{KeyBindings, ReadOnlyTable, outcome_table, show_outcome_summary};
@@ -213,8 +213,7 @@ pub fn show_sectors(mut rows: Vec<RegionExpected>) {
         rows.retain(|r| r.p[kind] >= SECTOR_ZERO);
         let total = m.map.selected_total();
         m.sectors.set_name_heading(SECTOR_HEADING);
-        m.sectors.show_with_total(rows, total);
-        m.sectors.sort_by_kind(m.map.kind());
+        m.sectors.show_by_kind(rows, total, kind);
         m.fit_tables();
     });
 }
@@ -367,6 +366,12 @@ pub(super) fn wide(text: &str) -> Vec<u16> {
 
 pub(super) fn send(hwnd: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
     unsafe { SendMessageW(hwnd, msg, Some(WPARAM(wparam)), Some(LPARAM(lparam))).0 }
+}
+
+pub(super) fn place(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) {
+    unsafe {
+        let _ = SetWindowPos(hwnd, None, x, y, w.max(0), h.max(0), SWP_NOZORDER | SWP_NOACTIVATE);
+    }
 }
 
 fn app_icon(instance: HINSTANCE, metric: SYSTEM_METRICS_INDEX) -> HICON {
@@ -989,14 +994,11 @@ impl MainWindow {
         let mut client = RECT::default();
         unsafe {
             let _ = GetClientRect(self.hwnd, &mut client);
-            let _ = MoveWindow(self.tabs, 0, 0, client.right, client.bottom, true);
         }
+        place(self.tabs, 0, 0, client.right, client.bottom);
         let mut page = client;
         send(self.tabs, TCM_ADJUSTRECT, 0, &mut page as *mut RECT as isize);
         let (w, h) = (page.right - page.left, page.bottom - page.top);
-        let place = |hwnd: HWND, x: i32, y: i32, cw: i32, ch: i32| unsafe {
-            let _ = MoveWindow(hwnd, x, y, cw.max(0), ch.max(0), true);
-        };
         let dpi = unsafe { GetDpiForWindow(self.hwnd) }.max(96) as i32;
         let px = |v: i32| v * dpi / 96;
         place(self.backdrop, page.left, page.top, w, h);
@@ -1192,16 +1194,14 @@ impl MainWindow {
         }
         let total = summed(GALAXY_TOTAL, &rows);
         self.sectors.set_name_heading(REGION_HEADING);
-        self.sectors.show_with_total(rows, Some(total));
-        self.sectors.sort_by_kind(self.map.kind());
+        self.sectors.show_by_kind(rows, Some(total), self.map.kind());
         self.fit_tables();
     }
 
     fn show_square(&mut self, rows: Vec<RegionExpected>) {
         let total = summed(SQUARE_TOTAL, &rows);
         self.square = true;
-        self.sectors.show_with_total(rows, Some(total));
-        self.sectors.sort_by_kind(self.map.kind());
+        self.sectors.show_by_kind(rows, Some(total), self.map.kind());
         self.show_map_level();
         self.fit_tables();
     }
@@ -1214,27 +1214,25 @@ impl MainWindow {
         let shown = if self.map.zoomed_region().is_some() && !self.square { self.sector_systems.list } else { self.sectors.list };
         let confirmed_h = list_height(self.confirmed.list, CONFIRMED_ROWS);
         let reserved = gap + confirmed_h;
+        let lists = [self.sectors.list, self.sector_systems.list, self.confirmed.list];
+        for list in lists {
+            hold(list);
+        }
         for list in [self.sectors.list, self.sector_systems.list] {
             let h = fitted_height(list).min(self.sectors.height_for(SECTOR_ROWS + 1) + px(4)).min(most - reserved).max(0);
-            unsafe {
-                let _ = MoveWindow(list, x, y, w, h, true);
-            }
+            place(list, x, y, w, h);
             if list != shown {
                 continue;
             }
             self.map.set_caption_line(px(CAPTION_HEIGHT));
             let below = y + h + gap;
-            unsafe {
-                let _ = MoveWindow(self.confirmed.list, x, below, w, confirmed_h, true);
-            }
+            place(self.confirmed.list, x, below, w, confirmed_h);
         }
         stretch_first_column(self.confirmed.list, 2);
         self.sectors.autosize();
         self.sector_systems.autosize();
-        for list in [self.sectors.list, self.sector_systems.list] {
-            unsafe {
-                let _ = InvalidateRect(Some(list), None, true);
-            }
+        for list in lists {
+            redraw(list);
         }
     }
 
@@ -1673,7 +1671,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     Err(_) => {
                         if header.code == NM_CUSTOMDRAW {
                             unsafe {
-                                let _ = InvalidateRect(Some(header.hwndFrom), None, true);
+                                let _ = InvalidateRect(Some(header.hwndFrom), None, false);
                             }
                         }
                         LRESULT(0)

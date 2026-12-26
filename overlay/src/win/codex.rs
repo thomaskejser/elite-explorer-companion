@@ -6,7 +6,7 @@ use windows::Win32::UI::Controls::{
     LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMLVCUSTOMDRAW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, MoveWindow, WINDOW_STYLE, WM_SETFONT, WS_CHILD, WS_EX_CLIENTEDGE, WS_TABSTOP,
+    CreateWindowExW, WINDOW_STYLE, WM_SETFONT, WS_CHILD, WS_EX_CLIENTEDGE, WS_TABSTOP,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -18,7 +18,7 @@ use crate::win::clipboard;
 use super::expected_table::{
     autosize_columns, colour_row, highlight_selection, insert_columns, list_height, redraw, set_cells, style_list,
 };
-use super::main_window::{send, wide};
+use super::main_window::{place, send, wide};
 
 const COLUMNS: [(&str, bool); 4] =
     [("Entry", false), ("Systems reported", true), ("Nearest reported", false), ("Distance (Ly)", true)];
@@ -179,9 +179,7 @@ impl CodexTables {
                 let floor = list_height(t.list, MIN_ROWS.min(t.rows)) + gap;
                 let share = if total <= h { need[i] } else { (need[i] as i64 * h as i64 / total.max(1) as i64) as i32 };
                 let height = if i + 1 == range.end && total > h { top + h - y } else { share.max(floor.min(need[i])) };
-                unsafe {
-                    let _ = MoveWindow(t.list, x, y, column_w.max(0), (height - gap).max(0), true);
-                }
+                place(t.list, x, y, column_w, height - gap);
                 y += height;
             }
         }

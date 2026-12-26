@@ -3,8 +3,8 @@ use std::cmp::Ordering;
 
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CreateSolidBrush, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteObject,
-    DrawTextW, FillRect, HDC, HGDIOBJ, InvalidateRect, SetBkMode, SetTextColor, TRANSPARENT,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject,
+    DrawTextW, FillRect, GetCurrentObject, HDC, HGDIOBJ, InvalidateRect, OBJ_FONT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::Controls::{
     CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDIS_FOCUS, CDIS_HOT, CDIS_SELECTED, CDRF_DODEFAULT, CDRF_NEWFONT, CDRF_NOTIFYITEMDRAW,
@@ -100,6 +100,14 @@ fn draw_heading(header: HWND, dc: HDC, r: RECT, index: usize) {
         (Some(a), false) => format!("{label} {a}"),
         (None, _) => label,
     };
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let screen = dc;
+    let dc = unsafe { CreateCompatibleDC(Some(screen)) };
+    let sheet = unsafe { CreateCompatibleBitmap(screen, w, h) };
+    let old_sheet = unsafe { SelectObject(dc, HGDIOBJ(sheet.0)) };
+    let old_font = unsafe { SelectObject(dc, GetCurrentObject(screen, OBJ_FONT)) };
+    let at = r;
+    let r = RECT { left: 0, top: 0, right: w, bottom: h };
     fill(dc, r, TABLE_ROW);
     fill(dc, RECT { right: r.right - 1, bottom: r.bottom - 2, ..r }, HEADER_BG);
     fill(dc, RECT { top: r.bottom - 2, ..r }, HEADER_LINE);
@@ -111,6 +119,11 @@ fn draw_heading(header: HWND, dc: HDC, r: RECT, index: usize) {
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, colorref(HEADER_TEXT));
         DrawTextW(dc, &mut text, &mut text_rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS | align);
+        let _ = BitBlt(screen, at.left, at.top, w, h, Some(dc), 0, 0, SRCCOPY);
+        SelectObject(dc, old_font);
+        SelectObject(dc, old_sheet);
+        let _ = DeleteObject(HGDIOBJ(sheet.0));
+        let _ = DeleteDC(dc);
     }
 }
 
@@ -199,7 +212,7 @@ pub fn insert_columns(list: HWND, columns: &[(&str, bool)]) {
 }
 
 pub fn set_cells(list: HWND, rows: &[Vec<String>]) {
-    send(list, WM_SETREDRAW, 0, 0);
+    hold(list);
     send(list, LVM_DELETEALLITEMS, 0, 0);
     for (i, row) in rows.iter().enumerate() {
         for (c, value) in row.iter().enumerate() {
@@ -236,10 +249,14 @@ pub fn list_height(list: HWND, rows: usize) -> i32 {
     ((size >> 16) & 0xffff) as i32
 }
 
+pub fn hold(list: HWND) {
+    send(list, WM_SETREDRAW, 0, 0);
+}
+
 pub fn redraw(list: HWND) {
     send(list, WM_SETREDRAW, 1, 0);
     unsafe {
-        let _ = InvalidateRect(Some(list), None, true);
+        let _ = InvalidateRect(Some(list), None, false);
     }
 }
 
@@ -414,19 +431,15 @@ impl ExpectedTable {
         LRESULT(1)
     }
 
-    pub fn show_with_total(&mut self, rows: Vec<RegionExpected>, total: Option<RegionExpected>) {
+    pub fn show_by_kind(&mut self, rows: Vec<RegionExpected>, total: Option<RegionExpected>, kind: usize) {
         self.given_total = total;
-        self.show(rows);
+        self.loaded = true;
+        self.rows = rows;
+        self.sort_by_kind(kind);
     }
 
     pub fn set_empty_label(&mut self, label: &'static str) {
         self.empty_label = Some(label);
-    }
-
-    pub fn show(&mut self, rows: Vec<RegionExpected>) {
-        self.loaded = true;
-        self.rows = rows;
-        self.fill();
     }
 
     pub fn sort_by(&mut self, column: usize) {
@@ -476,7 +489,7 @@ impl ExpectedTable {
         self.highlight.set(None);
         self.flash.set(None);
         *self.shown.borrow_mut() = ordered.iter().map(|r| r.region.clone()).collect();
-        send(self.list, WM_SETREDRAW, 0, 0);
+        hold(self.list);
         send(self.list, LVM_DELETEALLITEMS, 0, 0);
         if let Some(label) = self.empty_label.filter(|_| self.loaded && self.rows.is_empty()) {
             let mut cell = wide(label);
@@ -484,10 +497,7 @@ impl ExpectedTable {
             send(self.list, LVM_INSERTITEMW, 0, &item as *const LVITEMW as isize);
             self.autosize();
             self.mark_sorted();
-            send(self.list, WM_SETREDRAW, 1, 0);
-            unsafe {
-                let _ = InvalidateRect(Some(self.list), None, true);
-            }
+            redraw(self.list);
             return;
         }
         for (i, row) in ordered.into_iter().chain(summary.as_ref()).enumerate() {
@@ -506,10 +516,7 @@ impl ExpectedTable {
         }
         self.autosize();
         self.mark_sorted();
-        send(self.list, WM_SETREDRAW, 1, 0);
-        unsafe {
-            let _ = InvalidateRect(Some(self.list), None, true);
-        }
+        redraw(self.list);
     }
 
     pub fn autosize(&self) {
