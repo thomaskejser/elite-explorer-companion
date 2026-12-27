@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use crate::database::TradeRow;
+use crate::database::SiteRow;
 use crate::route::dist;
 
 const SOURCES: [(&str, &str, &str); 2] = [
@@ -48,7 +48,7 @@ fn engineers() -> &'static [Engineer] {
     ALL.get_or_init(parse)
 }
 
-pub fn nearest(pos: [f64; 3]) -> Vec<TradeRow> {
+pub fn nearest(pos: [f64; 3]) -> Vec<SiteRow> {
     let mut best: BTreeMap<&str, (f64, &Engineer)> = BTreeMap::new();
     for e in engineers() {
         let d = dist(&e.pos, &pos);
@@ -57,13 +57,12 @@ pub fn nearest(pos: [f64; 3]) -> Vec<TradeRow> {
         }
     }
     best.into_values()
-        .map(|(d, e)| TradeRow {
+        .map(|(d, e)| SiteRow {
             kind: e.module.clone(),
             system: e.system.clone(),
             station: format!("{} ({})", e.engineer, e.station),
             dist_ly: Some(d),
-            arrival_ls: Some(e.arrival_ls),
-            note: None,
+            arrival_ls: e.arrival_ls,
         })
         .collect()
 }

@@ -13,7 +13,6 @@ pub const BIO: &str = "$SAA_SignalType_Biological;";
 const GEO: &str = "$SAA_SignalType_Geological;";
 pub const NEARBY_ROWS: i64 = 8;
 pub const SAMPLES: u8 = 3;
-const SITE_M: f64 = 3000.0;
 const BROWN_DWARF_T: &str = "T";
 const BROWN_DWARF_Y: &str = "Y";
 const WORLD_CLASSES: [&str; 3] = ["Earthlike body", "Water world", "Ammonia world"];
@@ -35,8 +34,6 @@ pub struct Body {
     pub logged_genera: BTreeSet<String>,
     pub species: BTreeMap<String, String>,
     pub codex: BTreeSet<String>,
-    pub codex_at: Vec<(String, [f64; 2])>,
-    pub radius: Option<f64>,
     pub footfalled: Option<bool>,
     pub green_predicted: bool,
     pub parents: Vec<i64>,
@@ -107,6 +104,7 @@ pub struct Here {
     pub signals: BTreeSet<String>,
     pub belt_clusters: BTreeSet<i64>,
     pub complete: bool,
+    pub all_found: bool,
     pub star_discovered: Option<bool>,
     pub first: bool,
     pub scanned: BTreeSet<i64>,
@@ -197,7 +195,6 @@ impl Here {
                 body.ls = e.get("DistanceFromArrivalLS").and_then(Value::as_f64);
                 body.landable = e.get("Landable").and_then(Value::as_bool);
                 body.volcanism = text(e, "Volcanism").filter(|v| !v.is_empty()).map(String::from);
-                body.radius = e.get("Radius").and_then(Value::as_f64);
                 body.known = true;
                 body.footfalled = e.get("WasFootfalled").and_then(Value::as_bool);
                 body.mass = e.get("MassEM").and_then(Value::as_f64);
@@ -260,7 +257,9 @@ impl Here {
             }
             "FSSDiscoveryScan" if id(e, "SystemAddress") == self.address && self.address.is_some() => {
                 let (count, non_body) = (id(e, "BodyCount"), id(e, "NonBodyCount"));
-                let changed = count != self.body_count || non_body != self.non_body;
+                let all_found = e.get("Progress").and_then(Value::as_f64).is_some_and(|p| p >= 1.0);
+                let changed = count != self.body_count || non_body != self.non_body || all_found != self.all_found;
+                self.all_found = all_found;
                 self.body_count = count;
                 self.non_body = non_body;
                 changed
@@ -272,11 +271,7 @@ impl Here {
                 if id(e, "SystemAddress").is_none() || id(e, "SystemAddress") != self.address {
                     return false;
                 }
-                let site = e.get("Latitude").and_then(Value::as_f64).zip(e.get("Longitude").and_then(Value::as_f64));
                 if let (Some(name), Some(body)) = (text(e, "Name").map(codex_key), self.body(e, "BodyID")) {
-                    if let Some((lat, lon)) = site {
-                        body.codex_at.push((name.clone(), [lat, lon]));
-                    }
                     body.codex.insert(name);
                 }
                 if !text(e, "Name").is_some_and(ggg::is_green_codex) {
@@ -329,10 +324,6 @@ impl Here {
         }
     }
 
-    pub fn scanned_with_atmosphere(&self) -> Vec<&str> {
-        self.bodies.values().filter(|b| b.atmo.as_deref().is_some_and(|a| !a.is_empty())).filter_map(|b| b.cls.as_deref()).collect()
-    }
-
     fn note_first(&mut self, e: &Value) -> bool {
         let first = self.address.is_some() && id(e, "SystemAddress") == self.address && e.get("WasDiscovered").and_then(Value::as_bool) == Some(false);
         let changed = first && !self.first;
@@ -341,7 +332,7 @@ impl Here {
     }
 
     pub fn bodies_unscanned(&self, known: &BTreeSet<i64>) -> bool {
-        !self.complete && self.body_count.is_some_and(|n| (self.scanned.union(known).count() as i64) < n)
+        !self.complete && !self.all_found && self.body_count.is_some_and(|n| (self.scanned.union(known).count() as i64) < n)
     }
 
     pub fn survey(&self) -> Vec<(Surveyed, usize)> {
@@ -384,6 +375,14 @@ impl Here {
 
     fn short<'a>(&self, name: &'a str) -> &'a str {
         self.system.as_deref().and_then(|s| name.strip_prefix(s)?.strip_prefix(' ')).unwrap_or(name)
+    }
+
+    pub fn recalled(&self, earlier: &[Value], visit: &[Value]) -> Here {
+        let mut here = Here { address: self.address, system: self.system.clone(), star: self.star.clone(), ..Here::default() };
+        for e in earlier.iter().chain(visit) {
+            here.fold(e);
+        }
+        Here { signals: self.signals.clone(), sampling: self.sampling.clone(), pending: self.pending.clone(), ..here }
     }
 
     pub fn seed(&mut self, known: &[KnownBody]) -> bool {
@@ -630,27 +629,8 @@ fn surface_body<'a>(here: &'a Here, body_name: &'a str) -> Option<(i64, &'a Body
     Some((id, body, here.short(body_name)))
 }
 
-fn sites_scanned(body: &Body, geology: &[(String, String)], at: Option<Surface>) -> i64 {
-    let is_geo = |c: &String| geology.iter().any(|(g, _)| g == c);
-    let types = body.codex.iter().filter(|c| is_geo(c)).count() as i64;
-    let Some(radius) = body.radius.or(at.map(|a| a.radius)) else { return types };
-    let points: Vec<[f64; 2]> = body.codex_at.iter().filter(|(c, _)| is_geo(c)).map(|(_, p)| *p).collect();
-    if points.is_empty() {
-        return types;
-    }
-    let apart = |a: [f64; 2], b: [f64; 2]| Surface { lat: a[0], lon: a[1], radius }.metres_to(b);
-    let mut site: Vec<usize> = (0..points.len()).collect();
-    for i in 0..points.len() {
-        for j in 0..i {
-            if apart(points[i], points[j]) <= SITE_M {
-                let (from, to) = (site[i], site[j]);
-                site.iter_mut().filter(|s| **s == from).for_each(|s| *s = to);
-            }
-        }
-    }
-    site.sort_unstable();
-    site.dedup();
-    site.len() as i64
+fn types_scanned(body: &Body, geology: &[(String, String)]) -> i64 {
+    body.codex.iter().filter(|c| geology.iter().any(|(g, _)| g == *c)).count() as i64
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -668,7 +648,7 @@ pub struct SurfaceLine {
 
 pub fn surface_line(here: &Here, body_name: &str, map: &SystemMap, geology: &[(String, String)], at: Option<Surface>, colony: &HashMap<String, f64>) -> Option<SurfaceLine> {
     let (_, _, short) = surface_body(here, body_name)?;
-    let items: Vec<SurfaceItem> = biology_items(here, body_name, map, at, colony).into_iter().chain(geology_item(here, body_name, geology, at)).collect();
+    let items: Vec<SurfaceItem> = biology_items(here, body_name, map, at, colony).into_iter().chain(geology_item(here, body_name, geology)).collect();
     if items.is_empty() {
         return None;
     }
@@ -676,10 +656,10 @@ pub fn surface_line(here: &Here, body_name: &str, map: &SystemMap, geology: &[(S
     Some(SurfaceLine { system, body: short.to_string(), items })
 }
 
-pub fn geology_item(here: &Here, body_name: &str, geology: &[(String, String)], at: Option<Surface>) -> Option<SurfaceItem> {
+pub fn geology_item(here: &Here, body_name: &str, geology: &[(String, String)]) -> Option<SurfaceItem> {
     let (_, body, _) = surface_body(here, body_name)?;
     let signals = body.geo.max(0);
-    let scanned = sites_scanned(body, geology, at).min(signals);
+    let scanned = types_scanned(body, geology).min(signals);
     if scanned == signals {
         return None;
     }
@@ -763,6 +743,24 @@ mod tests {
 
     fn ev(s: &str) -> Value {
         serde_json::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn a_return_visit_keeps_what_the_earlier_ones_scanned() {
+        let earlier = [
+            ev(r#"{"event":"Scan","SystemAddress":7,"BodyID":0,"BodyName":"X","StarType":"N","DistanceFromArrivalLS":0.0,"WasDiscovered":false}"#),
+            ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":2,"Progress":0.6}"#),
+            ev(r#"{"event":"Scan","SystemAddress":7,"BodyID":1,"BodyName":"X 1","PlanetClass":"High metal content body","WasDiscovered":false}"#),
+            ev(r#"{"event":"FSSAllBodiesFound","SystemAddress":7,"Count":2}"#),
+            ev(r#"{"event":"SAAScanComplete","SystemAddress":7,"BodyID":1}"#),
+        ];
+        let honk = ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":2,"NonBodyCount":0,"Progress":1.0}"#);
+        let mut h = Here::at(7, "X");
+        h.fold(&honk);
+        assert!(!h.all_scanned() && !h.bodies_unscanned(&BTreeSet::new()));
+        let h = h.recalled(&earlier, &[honk]);
+        assert!(h.all_scanned() && h.first && h.mapped.contains(&1));
+        assert_eq!((h.survey().len(), h.star_discovered), (2, Some(false)));
     }
 
     #[test]
@@ -919,19 +917,20 @@ mod tests {
     }
 
     #[test]
-    fn geology_counts_scanned_sites_against_the_signals() {
+    fn geology_counts_the_types_scanned_against_the_signals() {
         let mut h = Here::at(7, "X");
-        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":5,"SystemAddress":7,"PlanetClass":"Icy body","Radius":1000000.0,"Volcanism":"major water geysers volcanism"}"#));
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":5,"SystemAddress":7,"PlanetClass":"Icy body","Volcanism":"major water geysers volcanism"}"#));
         h.fold(&ev(r#"{"event":"SAASignalsFound","BodyName":"X 2","BodyID":5,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Geological;","Count":2}],"Genuses":[]}"#));
         let geology = geology();
-        let cell = |h: &Here| geology_item(h, "X 2", &geology, None).map(|i| (i.cells[0].0.clone(), i.icon));
+        let cell = |h: &Here| geology_item(h, "X 2", &geology).map(|i| (i.cells[0].0.clone(), i.icon));
         assert_eq!(cell(&h).unwrap(), ("0/2".to_string(), RowIcon::Volcano));
         assert!(h.fold(&geo_scan("IceGeysers_WaterGeysers", 5, 10.0)));
-        h.fold(&geo_scan("IceFumarole_WaterGeysers", 5, 10.001));
+        assert_eq!(cell(&h).unwrap().0, "1/2");
+        h.fold(&geo_scan("IceGeysers_WaterGeysers", 5, 40.0));
         assert_eq!(cell(&h).unwrap().0, "1/2");
         h.fold(&geo_scan("IceFumarole_WaterGeysers", 6, 12.0));
         assert_eq!(cell(&h).unwrap().0, "1/2");
-        h.fold(&geo_scan("IceFumarole_WaterGeysers", 5, 12.0));
+        h.fold(&geo_scan("IceFumarole_WaterGeysers", 5, 10.001));
         assert!(cell(&h).is_none());
     }
 

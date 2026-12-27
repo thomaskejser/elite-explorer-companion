@@ -1,9 +1,9 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::ops::RangeInclusive;
 
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DT_CENTER, DT_LEFT, DT_VCENTER, DeleteObject, FF_DONTCARE, FW_NORMAL,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DeleteObject, FF_DONTCARE, FW_NORMAL,
     GetDC, HDC, HFONT, HGDIOBJ, IntersectClipRect, OUT_DEFAULT_PRECIS, ReleaseDC, SelectClipRgn, VARIABLE_PITCH,
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -12,25 +12,23 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use crate::database::{MAP_GRID, REGION_CELL_LY, RegionExpected};
-use crate::kinds::{GGG_KEY, GGG_PREDICTED, KINDS};
-use crate::names::{SECTOR_LY, sector_cell};
+use crate::database::{MAP_GRID, RegionExpected};
+use crate::kinds::KINDS;
+use crate::names::sector_cell;
 use crate::table::{thousands, thousands_i};
 use crate::theme::{
-    GREEN_GAS_GIANT, JUMP_CARRIER, MAP_CONFIRMED, MAP_FADE, MAP_LABEL, MAP_SECTOR_ALPHA, MAP_SECTOR_GRID, MAP_SECTOR_NAME, MAP_SECTOR_ZERO,
+    MAP_CONFIRMED, MAP_FADE, MAP_LABEL, MAP_SECTOR_ALPHA, MAP_SECTOR_GRID, MAP_SECTOR_NAME, MAP_SECTOR_ZERO,
     MAP_SELECTED, MAP_SPACE, MAP_ZERO, Rgb,
 };
 
-use super::canvas::{Cache, Canvas, LEGEND_LINE, REGIONS, draw_aligned, draw_outlined, draw_text, gradient, lerp, outline, point, text_size, text_width, tint};
+use super::canvas::{Cache, Canvas, REGIONS, cells, column_bounds, column_span, draw_outlined, draw_text, gradient, lerp, outline, point, text_size, text_width, tint};
 use super::expected_table::fill;
 use super::main_window;
 use super::vector;
-use super::overlay::carrier_icon;
 
 const ZOOM_MARGIN_COLUMNS: f64 = 0.5;
 const PICK_EDGE: i32 = 2;
 const DOT: i32 = 1;
-const GGG_DOT: i32 = 3;
 const LABEL_PAD: i32 = 4;
 const LABEL_MIN_PERCENT: i32 = 75;
 const LABEL_MAX_PERCENT: i32 = 160;
@@ -117,28 +115,7 @@ pub struct MapView {
     caption_line: i32,
     zoom: Option<Zoom>,
     confirmed: Vec<(usize, f64, f64)>,
-    ggg: bool,
-    ggg_points: Vec<(bool, f64, f64)>,
-    carriers: Vec<(f64, f64)>,
     label: (i32, HFONT),
-}
-
-const GGG_LEGEND: &str = "Green gas giants not visited";
-const GGG_LEGEND_CONFIRMED: &str = "reported green";
-const GGG_LEGEND_PREDICTED: &str = "~ predicted green";
-
-fn ggg_dot(dc: HDC, px: i32, py: i32, predicted: bool) {
-    let rim = GGG_DOT + 1;
-    fill(dc, RECT { left: px - rim, right: px + rim + 1, top: py - rim, bottom: py + rim + 1 }, MAP_SPACE);
-    fill(dc, RECT { left: px - GGG_DOT, right: px + GGG_DOT + 1, top: py - GGG_DOT, bottom: py + GGG_DOT + 1 }, GREEN_GAS_GIANT);
-    if predicted {
-        let hole = GGG_DOT - 1;
-        fill(dc, RECT { left: px - hole, right: px + hole + 1, top: py - hole, bottom: py + hole + 1 }, MAP_SPACE);
-    }
-}
-
-fn column_span() -> f64 {
-    SECTOR_LY / REGION_CELL_LY
 }
 
 fn column_range(cell: usize) -> RangeInclusive<i64> {
@@ -146,14 +123,6 @@ fn column_range(cell: usize) -> RangeInclusive<i64> {
     let lo = (cell as f64 / span).floor() as i64;
     let hi = ((cell as f64 + 1.0 - COLUMN_EPSILON) / span).floor() as i64;
     lo..=hi
-}
-
-fn column_bounds((cx0, cz0): (i64, i64), (cx1, cz1): (i64, i64), margin: f64) -> (usize, usize, usize, usize) {
-    let span = column_span();
-    let last = (MAP_GRID - 1) as f64;
-    let lo = |c: i64| ((c as f64 - margin) * span).floor().clamp(0.0, last) as usize;
-    let hi = |c: i64| ((c as f64 + 1.0 + margin) * span).ceil().clamp(0.0, last) as usize;
-    (lo(cx0), lo(cz0), hi(cx1), hi(cz1))
 }
 
 fn region_columns(regions: &[u8], region: u8) -> Vec<(i64, i64)> {
@@ -221,9 +190,6 @@ impl MapView {
             caption_line: 0,
             zoom: None,
             confirmed: Vec::new(),
-            ggg: false,
-            ggg_points: Vec::new(),
-            carriers: Vec::new(),
             label: (0, HFONT::default()),
         })
     }
@@ -237,13 +203,8 @@ impl MapView {
         self.kind
     }
 
-    pub fn set_ggg(&mut self, on: bool) {
-        self.ggg = on;
-        self.invalidate();
-    }
-
     pub fn key(&self) -> &'static str {
-        if self.ggg { GGG_KEY } else { KINDS[self.kind].key }
+        KINDS[self.kind].key
     }
 
     pub fn selected_region(&self) -> Option<i64> {
@@ -408,40 +369,16 @@ impl MapView {
             .zip(pts)
             .filter_map(|(k, p)| {
                 let kind = KINDS.iter().position(|d| d.key == k)?;
-                Some((kind, (p[0] + 49985.0) / REGION_CELL_LY, (p[2] + 24105.0) / REGION_CELL_LY))
+                let (u, v) = cells(p);
+                Some((kind, u, v))
             })
             .collect();
         self.invalidate();
     }
 
-    pub fn show_ggg(&mut self, labels: &[String], pts: &[[f64; 3]]) {
-        let mut points: Vec<(bool, f64, f64)> =
-            labels.iter().zip(pts).map(|(l, p)| (l == GGG_PREDICTED, (p[0] + 49985.0) / REGION_CELL_LY, (p[2] + 24105.0) / REGION_CELL_LY)).collect();
-        points.sort_by_key(|&(predicted, ..)| !predicted);
-        self.ggg_points = points;
-        self.invalidate();
-    }
-
-    pub fn show_carriers(&mut self, pts: &[[f64; 3]]) {
-        self.carriers = pts.iter().map(|p| ((p[0] + 49985.0) / REGION_CELL_LY, (p[2] + 24105.0) / REGION_CELL_LY)).collect();
-        self.invalidate();
-    }
-
-    fn draw_carriers(&self, dc: HDC, r: RECT, zoom: &Zoom) {
-        let h = text_size(dc, self.canvas.small, "Ag").cy.max(1);
-        let cell = (h / 2).max(1);
+    fn draw_carriers(&self, dc: HDC, zoom: &Zoom) {
         let span = column_span();
-        let mut drawn = HashSet::new();
-        for &(cx, cz) in &self.carriers {
-            if !zoom.in_focus(((cx / span).floor() as i64, (cz / span).floor() as i64)) {
-                continue;
-            }
-            let (px, py) = self.canvas.to_px(r, cx, cz);
-            let (px, py) = (px.round() as i32, py.round() as i32);
-            if drawn.insert((px.div_euclid(cell), py.div_euclid(cell))) {
-                carrier_icon(dc, px, py, h, JUMP_CARRIER);
-            }
-        }
+        self.canvas.draw_carriers(dc, |u, v| zoom.focus.is_none() || zoom.in_focus(((u / span).floor() as i64, (v / span).floor() as i64)));
     }
 
     fn draw_search_icon(&self, pixels: &mut [u32], w: i32, h: i32) {
@@ -456,22 +393,7 @@ impl MapView {
         }
     }
 
-    fn draw_ggg(&self, dc: HDC, r: RECT) {
-        for &(predicted, cx, cz) in &self.ggg_points {
-            let (px, py) = self.canvas.to_px(r, cx, cz);
-            let (px, py) = (px as i32, py as i32);
-            if px < r.left || px >= r.right || py < r.top || py >= r.bottom {
-                continue;
-            }
-            ggg_dot(dc, px, py, predicted);
-        }
-    }
-
     fn draw_confirmed(&self, dc: HDC, r: RECT) {
-        if self.ggg {
-            self.draw_ggg(dc, r);
-            return;
-        }
         for &(kind, cx, cz) in &self.confirmed {
             if kind != self.kind {
                 continue;
@@ -502,13 +424,6 @@ impl MapView {
         Self::column_of(zoom, u, v)
     }
 
-    fn column_rect(&self, r: RECT, (cx, cz): (i64, i64)) -> RECT {
-        let span = column_span();
-        let (left, top) = self.canvas.to_px(r, cx as f64 * span, (cz + 1) as f64 * span);
-        let (right, bottom) = self.canvas.to_px(r, (cx + 1) as f64 * span, cz as f64 * span);
-        RECT { left: left.round() as i32, top: top.round() as i32, right: right.round() as i32, bottom: bottom.round() as i32 }
-    }
-
     fn column_cells(&self) -> Vec<i32> {
         let Some(zoom) = &self.zoom else { return Vec::new() };
         let r = self.canvas.map_rect();
@@ -519,10 +434,6 @@ impl MapView {
     }
 
     fn values(&self) -> (Vec<f64>, f64) {
-        if self.ggg {
-            let n = self.zoom.as_ref().map_or(self.regions.len(), |z| z.columns.len());
-            return (vec![0.0; n], 0.0);
-        }
         let v: Vec<f64> = match &self.zoom {
             Some(zoom) => (0..zoom.columns.len()).map(|c| zoom.value(c, self.kind)).collect(),
             None => self.regions.iter().map(|r| r.as_ref().map_or(0.0, |r| r.p[self.kind])).collect(),
@@ -603,7 +514,7 @@ impl MapView {
         let Some(zoom) = &self.zoom else { return };
         let Some(centre) = zoom.focus else { return };
         let r = self.canvas.map_rect();
-        let cell = self.column_rect(r, centre);
+        let cell = self.canvas.column_rect(r, centre);
         let cell_h = cell.bottom - cell.top;
         let most = zoom.focus_cells().iter().filter_map(|c| zoom.index.get(c)).map(|&i| zoom.by_column[i].len()).max().unwrap_or(1).max(1) as i32;
         let full = unsafe {
@@ -654,12 +565,12 @@ impl MapView {
         }
         let grid = if zoom.focus.is_some() { zoom.focus_cells() } else { zoom.columns.clone() };
         for col in grid {
-            outline(dc, self.column_rect(r, col), 1, MAP_SECTOR_GRID);
+            outline(dc, self.canvas.column_rect(r, col), 1, MAP_SECTOR_GRID);
         }
-        self.draw_carriers(dc, r, zoom);
+        self.draw_carriers(dc, zoom);
         let picked = zoom.lit_column();
         for (c, &col) in zoom.columns.iter().enumerate().filter(|(_, col)| zoom.in_focus(**col)) {
-            let cell = self.column_rect(r, col);
+            let cell = self.canvas.column_rect(r, col);
             let lines = self.lines(cell, zoom.by_column[c].len());
             for (k, (name, lit)) in Self::labels(zoom, c, lines.shown).iter().enumerate() {
                 let top = lines.first + k as i32 * lines.line;
@@ -668,7 +579,7 @@ impl MapView {
             }
         }
         if let Some(c) = picked {
-            outline(dc, self.column_rect(r, zoom.columns[c]), PICK_EDGE, MAP_SELECTED);
+            outline(dc, self.canvas.column_rect(r, zoom.columns[c]), PICK_EDGE, MAP_SELECTED);
         }
         if let Some((name, (x0, z0, x1, z1))) = &zoom.outline {
             let (left, top) = self.canvas.to_px(r, *x0, *z1);
@@ -685,24 +596,7 @@ impl MapView {
         }
     }
 
-    fn draw_ggg_legend(&self, dc: HDC, r: RECT) {
-        let line = LEGEND_LINE + 2;
-        let caption = RECT { left: r.left, right: r.right, top: r.bottom - 3 * line, bottom: r.bottom - 2 * line };
-        draw_aligned(dc, self.canvas.font, caption, GGG_LEGEND, MAP_LABEL, DT_CENTER | DT_VCENTER);
-        for (k, (label, predicted)) in [(GGG_LEGEND_CONFIRMED, false), (GGG_LEGEND_PREDICTED, true)].into_iter().enumerate() {
-            let top = r.bottom - (2 - k as i32) * line;
-            let row = RECT { left: r.left, right: r.right, top, bottom: top + line };
-            ggg_dot(dc, row.left + GGG_DOT + 2, (row.top + row.bottom) / 2, predicted);
-            let text = RECT { left: row.left + 2 * GGG_DOT + 8, ..row };
-            draw_aligned(dc, self.canvas.font, text, label, MAP_LABEL, DT_LEFT | DT_VCENTER);
-        }
-    }
-
     fn draw_legend(&self, dc: HDC, r: RECT) {
-        if self.ggg {
-            self.draw_ggg_legend(dc, r);
-            return;
-        }
         let (_, max) = self.values();
         let decimals = if max < 10.0 { 1 } else { 0 };
         let per = if self.zoom.is_some() { "square" } else { "region" };
@@ -756,7 +650,7 @@ impl MapView {
         if !self.zoom.as_ref().is_some_and(|z| z.in_focus(z.columns[col])) {
             return None;
         }
-        let cell = self.column_rect(self.canvas.map_rect(), self.zoom.as_ref()?.columns[col]);
+        let cell = self.canvas.column_rect(self.canvas.map_rect(), self.zoom.as_ref()?.columns[col]);
         let names: Vec<String> = Self::column_names(self.zoom.as_ref()?, col).into_iter().map(String::from).collect();
         let lines = self.lines(cell, names.len());
         let zoom = self.zoom.as_mut()?;

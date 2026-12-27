@@ -34,7 +34,7 @@ From the repo root, with the Bash tool's `run_in_background: true` (the process 
 - `--state` keeps the commander's state in the one file the ETL also uses, and a file named this way is never replaced by a seed install.
 - Pass through whatever the user asked for: `--sector "<name>"`, `--trace`, `--slow-ms <ms>`.
   `explorers-companion.exe --help` lists the rest.
-- Sounds, throttle lights, navigation keys, always-visible, the title bar, dragging, HUD size and opacity, and keeping FSS screenshots are not flags: they are on the Settings tab, saved in the state file.
+- Sounds, throttle lights, navigation keys, always-visible, the title bar, dragging, HUD size and opacity, and the FSS bar width are not flags: they are on the Settings tab, saved in the state file.
 - If the binary is missing, build it: `(cd overlay && cargo build --release)`.
 
 ## 3. Confirm it came up

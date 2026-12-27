@@ -15,43 +15,46 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
     EM_GETFIRSTVISIBLELINE, EM_GETSEL, EM_LINEFROMCHAR, EM_LINEINDEX, EM_LINESCROLL, EM_REPLACESEL, EM_SETLIMITTEXT,
-    EM_SETSEL, ICC_LISTVIEW_CLASSES, ICC_STANDARD_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
+    EM_SETSEL, ICC_BAR_CLASSES, ICC_LISTVIEW_CLASSES, ICC_STANDARD_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
     DRAWITEMSTRUCT, InitCommonControlsEx, LVN_COLUMNCLICK, ODS_DISABLED, ODS_SELECTED, LVN_ITEMCHANGING, NM_CUSTOMDRAW, NM_DBLCLK, NMHDR, NMLISTVIEW, SetWindowTheme,
     TCIF_TEXT, TCITEMW, TCM_ADJUSTRECT, TCM_GETCURSEL, TCM_INSERTITEMW, TCN_SELCHANGE, WC_TABCONTROLW,
+    TBM_SETPAGESIZE, TBM_SETPOS, TBM_SETRANGEMAX, TBM_SETRANGEMIN, TBS_NOTICKS, TB_THUMBTRACK, TRACKBAR_CLASSW,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_OWNERDRAW, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL, CB_SETEDITSEL,
     CB_SHOWDROPDOWN, CBN_EDITCHANGE, CBN_SELCHANGE, CBN_SELENDOK, CBS_AUTOHSCROLL, CBS_DROPDOWN, CBS_DROPDOWNLIST, CW_USEDEFAULT,
-    GetWindowTextLengthW, GetWindowTextW, SetCursor, CreateWindowExW, HWND_BOTTOM, HWND_TOP,
+    GetWindowTextLengthW, GetWindowTextW, IsIconic, SetCursor, CreateWindowExW, HWND_BOTTOM, HWND_TOP,
     DefWindowProcW, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_NOHIDESEL, ES_READONLY, GetClientRect, GetScrollInfo,
     GetSystemMetrics, HICON, IDC_ARROW, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR, LoadCursorW, LoadImageW,
     PostQuitMessage, RegisterClassExW, SB_VERT, SCROLLINFO, SIF_ALL, SM_CXICON, SM_CXSMICON, SW_HIDE, SW_SHOW,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_METRICS_INDEX, SendMessageW, SetTimer,
-    GetWindowRect, IsChild, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_DPICHANGED, WM_NOTIFY,
+    GetWindowRect, IsChild, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_DPICHANGED, WM_HSCROLL, WM_NOTIFY,
     WM_SETFONT, WM_SIZE, WM_TIMER, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE,
     WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
-use crate::database::{CodexView, MapGrid, OutcomeRow, RegionExpected, SectorView, Stats, TradeRow};
+use crate::codex_map::{self, CATALOGUES, Catalogue};
+use crate::database::{MapGrid, OutcomeRow, RegionExpected, SectorView, Stats, SiteRow};
 use crate::market::Quotes;
-use crate::kinds::{GGG_PREDICTED, GGG_TITLE, KINDS};
+use crate::kinds::KINDS;
 use crate::row::Row;
 use crate::table::{light_years, thousands_i};
 use crate::say;
-use crate::theme::{BUTTON_OFF_TEXT, FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
-use crate::win::canvas::MapLayout;
+use crate::theme::{BUTTON_OFF_TEXT, FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, MINIMAP_SHIP_STEP_MS, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
+use crate::win::aliens_page::AliensPage;
+use crate::win::canvas::{Canvas, MapLayout};
 use crate::win::carrier_card::{CarrierCard, Section};
-use crate::win::codex::CodexTables;
+use crate::win::codex_page::CodexPage;
 use crate::win::exobio_page::{ExobioPage, PageLayout};
 use crate::win::expected_table::{ExpectedTable, colorref, fill, fitted_height, hold, list_height, redraw, stretch_first_column, summed};
 use crate::win::map::{MapClick, MapView};
 use crate::win::sector_systems::SectorSystemsTable;
 use crate::win::settings::{KeyBindings, ReadOnlyTable, outcome_table, show_outcome_summary};
 use crate::win::stats::StatsView;
-use crate::win::trade::TradeTable;
+use crate::win::sites::SiteTable;
 
 pub const TITLE: &str = "Explorers Companion";
 
@@ -60,24 +63,25 @@ const LOG_POLL_MS: u32 = 250;
 const FLASH_TIMER: usize = 2;
 const FLASH_MS: u32 = 350;
 const ROUTE_FLASH_TIMER: usize = 3;
+const SHIP_TIMER: usize = 4;
 const LOG_BACKLOG_BYTES: u64 = 512 << 10;
 const LOG_MAX_CHARS: usize = 2 << 20;
 const LOG_KEEP_CHARS: usize = 1 << 20;
 
-const MAP_TAB: usize = 0;
-const CODEX_TAB: usize = 1;
-const EXOBIO_TAB: usize = 2;
-const TRADE_TAB: usize = 3;
-const ENGINEERS_TAB: usize = 4;
-const GUARDIAN_TAB: usize = 5;
-const THARGOID_TAB: usize = 6;
+const STARS_TAB: usize = 0;
+const EXOBIO_TAB: usize = 1;
+const ALIENS_TAB: usize = 2;
+const POI_TAB: usize = 3;
+const GEOLOGY_TAB: usize = 4;
+const BODIES_TAB: usize = 5;
+const ENGINEERS_TAB: usize = 6;
 const CARRIER_TAB: usize = 7;
 const STATS_TAB: usize = 8;
 const SETTINGS_TAB: usize = 9;
 const LOG_TAB: usize = 10;
-const TAB_NAMES: [&str; 11] = ["Map", "Codex", "Exobiology", "Trade", "Engineers", "Guardian", "Thargoid", "Carrier", "Stats", "Settings", "Log"];
+const TAB_NAMES: [&str; 11] = ["Stars", "Exobiology", "Aliens", "POI", "Geology", "Bodies", "Engineers", "Carrier", "Stats", "Settings", "Log"];
 const KEYS_PAGE: usize = 1;
-const SETTINGS_PAGE_NAMES: [&str; 6] = ["General", "Keybinds", "Mini Map", "Tour", "Publish", "Debug"];
+const SETTINGS_PAGE_NAMES: [&str; 5] = ["General", "Keybinds", "Mini Map", "Tour", "Publish"];
 const KEY_LABEL_WIDTH: i32 = 440;
 const KEY_BUTTON_WIDTH: i32 = 220;
 const KEY_ROW: i32 = 30;
@@ -97,8 +101,10 @@ const COMBO_WIDTH: i32 = 220;
 const COMBO_DROP: i32 = 220;
 const CHECK_HEIGHT: i32 = 22;
 const CAPTION_HEIGHT: i32 = CHECK_HEIGHT;
-const KEEP_CAPTURES: &str = "Keep every FSS screenshot (calibration data; otherwise only the latest)";
-const KEEP_CAPTURES_WIDTH: i32 = 460;
+const FSS_WIDTH_CAPTION: i32 = 320;
+const FSS_WIDTH_SLIDER: i32 = 600;
+const FSS_WIDTH_PAGE: usize = 10;
+const TBM_GETPOS: u32 = 0x0400;
 const PREF_CHECKS: [&str; 5] = [
     "Play sounds",
     "Drive the VKB throttle lights",
@@ -139,37 +145,37 @@ const SEARCH_WIDTH: i32 = 280;
 const SEARCH_DROP: i32 = 360;
 const SEARCH_MATCHES: usize = 200;
 const SECTOR_SYSTEMS_LIMIT: i64 = 20;
-const CODEX_COMBO_WIDTH: i32 = 320;
+const MISSING_STARS: &str = "Missing from my codex";
 
 pub enum UiAsk {
     Prefs(crate::prefs::Prefs),
     EdsmAccount { commander: String, key: String },
-    KeepFssCaptures(bool),
+    FssWidth { permille: u32, save: bool },
     MapRegions,
     RegionSectors { region_id: i64 },
     MapGrid,
     MapConfirmed,
-    MapGgg,
+    GreenGiants,
     MapCarriers,
     ConfirmedKind { kind: &'static str, region: Option<i64>, sector: Option<String> },
     Stats,
-    Codex { region_id: Option<i64> },
+    CodexKinds { catalogue: Catalogue },
+    CodexSites { catalogue: Catalogue, region: u8 },
     ExobioCodex,
-    Trade,
     Engineers,
-    Alien,
     Carrier,
     CarrierRoute { destination: String },
     Outcomes,
     Sectors { region_id: i64, column: &'static str, limit: i64 },
     SectorBest { sector: String, column: &'static str, kind: &'static str },
     SectorNames,
+    SectorCells,
     SectorView { sector: String, column: &'static str, limit: i64, locate: bool },
 }
 
 thread_local! {
     static MAIN: RefCell<Option<MainWindow>> = const { RefCell::new(None) };
-    static ASKS: RefCell<Vec<UiAsk>> = RefCell::new(vec![UiAsk::MapRegions, UiAsk::MapGrid, UiAsk::MapConfirmed, UiAsk::MapGgg, UiAsk::MapCarriers, UiAsk::Outcomes]);
+    static ASKS: RefCell<Vec<UiAsk>> = RefCell::new(vec![UiAsk::MapRegions, UiAsk::MapGrid, UiAsk::MapConfirmed, UiAsk::MapCarriers, UiAsk::Outcomes]);
 }
 
 fn pref_flags(p: &crate::prefs::Prefs) -> [bool; 5] {
@@ -184,6 +190,21 @@ fn push_ask(ask: UiAsk) {
     ASKS.with(|q| q.borrow_mut().push(ask));
 }
 
+pub(super) fn ask_codex(page: &CodexPage) {
+    if page.is_green() {
+        push_ask(UiAsk::GreenGiants);
+        return;
+    }
+    push_ask(UiAsk::CodexKinds { catalogue: page.catalogue });
+    if let Some(region) = page.open_region() {
+        ask_codex_sites(page.catalogue, region);
+    }
+}
+
+pub(super) fn ask_codex_sites(catalogue: Catalogue, region: u8) {
+    push_ask(UiAsk::CodexSites { catalogue, region });
+}
+
 pub(super) fn plot_carrier_to(system: String) {
     push_ask(UiAsk::CarrierRoute { destination: system });
 }
@@ -191,6 +212,7 @@ pub(super) fn plot_carrier_to(system: String) {
 pub fn show_map_regions(rows: Vec<RegionExpected>) {
     with_main(|m| {
         m.map.show_regions(&rows);
+        m.aliens.show_regions(rows.iter().filter_map(|r| Some((u8::try_from(r.id?).ok()?, r.region.clone()))));
         if m.galaxy_level() {
             m.show_galaxy();
         }
@@ -223,20 +245,32 @@ pub fn show_sectors(mut rows: Vec<RegionExpected>) {
     });
 }
 
-pub fn show_trade(rows: Vec<TradeRow>) {
-    with_main(|m| m.trade.show_rows(rows));
-}
-
-pub fn show_engineers(rows: Vec<TradeRow>) {
+pub fn show_engineers(rows: Vec<SiteRow>) {
     with_main(|m| m.engineers.show_rows(rows));
 }
 
-pub fn show_guardian(rows: Vec<TradeRow>) {
-    with_main(|m| m.guardian.show_rows(rows));
+pub fn show_ship(pos: [f64; 3]) {
+    with_main(|m| {
+        for canvas in [&mut m.map.canvas, &mut m.exobio.canvas, &mut m.aliens.canvas].into_iter().chain(m.codex.iter_mut().map(|p| &mut p.canvas)) {
+            canvas.show_ship(pos);
+        }
+        m.aliens.show_ship(pos);
+        for page in &mut m.codex {
+            page.show_ship(pos);
+        }
+        if let Some(page) = m.shown_codex() {
+            ask_codex(page);
+        }
+    });
 }
 
-pub fn show_thargoid(rows: Vec<TradeRow>) {
-    with_main(|m| m.thargoid.show_rows(rows));
+pub fn show_sector_cells(cells: Vec<(i64, String)>) {
+    with_main(|m| {
+        for page in &mut m.codex {
+            page.show_sectors(&cells);
+        }
+        m.aliens.show_sectors(cells);
+    });
 }
 
 pub fn show_carrier(sections: Vec<Section>, load: Option<(i64, i64)>) {
@@ -268,7 +302,11 @@ pub fn show_map_grid(grid: MapGrid) {
     let grid = Rc::new(grid);
     with_main(|m| {
         m.map.canvas.show_grid(grid.clone());
-        m.exobio.show_grid(grid);
+        m.exobio.show_grid(grid.clone());
+        for page in &mut m.codex {
+            page.show_grid(grid.clone());
+        }
+        m.aliens.show_grid(grid);
     });
 }
 
@@ -281,9 +319,7 @@ pub fn show_confirmed_kind(rows: Vec<Row>) {
     let mut cells: Vec<Vec<String>> = rows
         .iter()
         .map(|r| {
-            let system = r.system.clone().unwrap_or_default();
-            let shown = if r.detail.as_deref() == Some(GGG_PREDICTED) { format!("~{system}") } else { system };
-            vec![shown, r.dist_ly.map(light_years).unwrap_or_default()]
+            vec![r.system.clone().unwrap_or_default(), r.dist_ly.map(light_years).unwrap_or_default()]
         })
         .collect();
     let total_at = total.map(|t| {
@@ -301,20 +337,31 @@ pub fn show_map_confirmed(kinds: Vec<String>, pts: Vec<[f64; 3]>) {
     with_main(|m| m.map.show_confirmed(&kinds, &pts));
 }
 
-pub fn show_map_ggg(labels: &[String], pts: &[[f64; 3]]) {
-    with_main(|m| m.map.show_ggg(labels, pts));
-}
-
 pub fn show_map_carriers(pts: &[[f64; 3]]) {
-    with_main(|m| m.map.show_carriers(pts));
+    with_main(|m| {
+        m.map.canvas.show_carriers(pts);
+        m.exobio.show_carriers(pts);
+        m.aliens.show_carriers(pts);
+        for page in &mut m.codex {
+            page.show_carriers(pts);
+        }
+    });
 }
 
 pub fn show_stats(stats: Stats) {
     with_main(|m| m.stats.show(stats));
 }
 
-pub fn show_codex(view: CodexView) {
-    with_main(|m| m.show_codex(view));
+pub fn show_codex_kinds(catalogue: Catalogue, regions: Vec<codex_map::Region>) {
+    with_main(|m| m.codex[catalogue as usize].show(regions));
+}
+
+pub fn show_codex_sites(catalogue: Catalogue, region: u8, sites: Vec<codex_map::Site>) {
+    with_main(|m| m.codex[catalogue as usize].show_sites(region, sites));
+}
+
+pub fn show_green_giants(giants: Vec<codex_map::GreenGiant>) {
+    with_main(|m| m.codex[Catalogue::Bodies as usize].show_giants(giants));
 }
 
 pub fn show_exobio_codex(regions: Vec<crate::exobio_codex::Region>) {
@@ -323,6 +370,14 @@ pub fn show_exobio_codex(regions: Vec<crate::exobio_codex::Region>) {
 
 pub(super) fn with_exobio<R>(hwnd: HWND, f: impl FnOnce(&mut ExobioPage) -> R) -> Option<R> {
     with_main(|m| m.exobio.owns(hwnd).then(|| f(&mut m.exobio))).flatten()
+}
+
+pub(super) fn with_aliens<R>(hwnd: HWND, f: impl FnOnce(&mut AliensPage) -> R) -> Option<R> {
+    with_main(|m| m.aliens.owns(hwnd).then(|| f(&mut m.aliens))).flatten()
+}
+
+pub(super) fn with_codex<R>(hwnd: HWND, f: impl FnOnce(&mut CodexPage) -> R) -> Option<R> {
+    with_main(|m| m.codex.iter_mut().find(|p| p.owns(hwnd)).map(f)).flatten()
 }
 
 pub(super) fn with_stats<R>(f: impl FnOnce(&mut StatsView) -> R) -> Option<R> {
@@ -543,16 +598,12 @@ pub struct MainWindow {
     table_box: (i32, i32, i32, i32),
     square: bool,
     sector_matches: Vec<String>,
-    trade: TradeTable,
-    engineers: TradeTable,
-    guardian: TradeTable,
-    thargoid: TradeTable,
+    engineers: SiteTable,
+    aliens: AliensPage,
     carrier: CarrierCard,
-    codex: CodexTables,
+    codex: Vec<CodexPage>,
+    missing_stars: bool,
     exobio: ExobioPage,
-    codex_region: HWND,
-    codex_regions: Vec<i64>,
-    codex_pick: Option<i64>,
     stats: StatsView,
     settings_tabs: HWND,
     settings_pages: Vec<Vec<HWND>>,
@@ -562,7 +613,8 @@ pub struct MainWindow {
     confirmed_scope: RefCell<Option<ConfirmedScope>>,
     confirmed_systems: Vec<String>,
     combo: HWND,
-    keep_captures: Option<HWND>,
+    fss_label: HWND,
+    fss_slider: HWND,
     pref_checks: Vec<HWND>,
     pref_labels: Vec<HWND>,
     pref_combos: Vec<HWND>,
@@ -584,6 +636,18 @@ pub struct MainWindow {
     fonts: Fonts,
 }
 
+fn codex_tab(catalogue: Catalogue) -> usize {
+    match catalogue {
+        Catalogue::Poi => POI_TAB,
+        Catalogue::Geology => GEOLOGY_TAB,
+        Catalogue::Bodies => BODIES_TAB,
+        Catalogue::Stars => STARS_TAB,
+    }
+}
+
+fn fss_caption(permille: u32) -> String {
+    format!("FSS bar width: {}", crate::prefs::share_of_height(permille))
+}
 
 fn tour_title(i: usize) -> String {
     let key = crate::prefs::tour_key(i);
@@ -603,7 +667,10 @@ impl MainWindow {
         MAIN.with(|cell| *cell.borrow_mut() = Some(window));
         with_main(|m| {
             m.log.poll();
-            unsafe { SetTimer(Some(m.hwnd), LOG_TIMER, LOG_POLL_MS, None) };
+            unsafe {
+                SetTimer(Some(m.hwnd), LOG_TIMER, LOG_POLL_MS, None);
+                SetTimer(Some(m.hwnd), SHIP_TIMER, MINIMAP_SHIP_STEP_MS, None);
+            }
         });
         Ok(())
     }
@@ -612,7 +679,7 @@ impl MainWindow {
         unsafe {
             let controls = INITCOMMONCONTROLSEX {
                 dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-                dwICC: ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES,
+                dwICC: ICC_BAR_CLASSES | ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES,
             };
             let _ = InitCommonControlsEx(&controls);
             let instance = GetModuleHandleW(None).map_err(|e| e.to_string())?;
@@ -682,17 +749,12 @@ impl MainWindow {
                 WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE((CBS_DROPDOWN | CBS_AUTOHSCROLL) as u32),
             )?;
             let _ = SetWindowTheme(sector_search, w!("DarkMode_CFD"), PCWSTR::null());
-            let trade = TradeTable::create(hwnd, instance.into())?;
-            let engineers = TradeTable::create(hwnd, instance.into())?;
-            let guardian = TradeTable::create(hwnd, instance.into())?;
-            let thargoid = TradeTable::create(hwnd, instance.into())?;
+            let engineers = SiteTable::create(hwnd, instance.into())?;
+            let aliens = AliensPage::create(hwnd, instance.into(), ZOOM_OUT)?;
             let carrier = CarrierCard::create(hwnd, instance.into())?;
             let stats = StatsView::create(hwnd, instance.into())?;
-            let codex = CodexTables::create(hwnd, instance.into())?;
+            let codex: Vec<CodexPage> = CATALOGUES.iter().map(|&c| CodexPage::create(hwnd, instance.into(), c, ZOOM_OUT)).collect::<Result<_, _>>()?;
             let exobio = ExobioPage::create(hwnd, instance.into(), ZOOM_OUT)?;
-            let codex_region =
-                child(w!("COMBOBOX"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE(CBS_DROPDOWNLIST as u32))?;
-            let _ = SetWindowTheme(codex_region, w!("DarkMode_CFD"), PCWSTR::null());
             let settings_tabs = child(WC_TABCONTROLW, WINDOW_EX_STYLE::default(), WS_CLIPSIBLINGS | WS_TABSTOP)?;
             let keys = KeyBindings::create(hwnd, instance.into())?;
             let outcomes = outcome_table(hwnd, instance.into())?;
@@ -703,19 +765,18 @@ impl MainWindow {
                 let name = wide(&kind.title());
                 send(combo, CB_ADDSTRING, 0, name.as_ptr() as isize);
             }
-            let ggg = wide(GGG_TITLE);
-            send(combo, CB_ADDSTRING, 0, ggg.as_ptr() as isize);
+            let missing = wide(MISSING_STARS);
+            send(combo, CB_ADDSTRING, 0, missing.as_ptr() as isize);
             send(combo, CB_SETCURSEL, 0, 0);
-            let keep_captures = if crate::fss::CALIBRATE {
-                let check = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32))?;
-                let label = wide(KEEP_CAPTURES);
-                let _ = SetWindowTextW(check, PCWSTR(label.as_ptr()));
-                send(check, BM_SETCHECK, crate::fss::keep_all() as usize, 0);
-                Some(check)
-            } else {
-                None
-            };
             let prefs = crate::prefs::get();
+            let fss_label = child(w!("STATIC"), WINDOW_EX_STYLE::default(), WINDOW_STYLE(0))?;
+            let text = wide(&fss_caption(prefs.fss_width));
+            let _ = SetWindowTextW(fss_label, PCWSTR(text.as_ptr()));
+            let fss_slider = child(TRACKBAR_CLASSW, WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(TBS_NOTICKS))?;
+            send(fss_slider, TBM_SETRANGEMIN, 0, *crate::prefs::FSS_WIDTH_RANGE.start() as isize);
+            send(fss_slider, TBM_SETRANGEMAX, 0, *crate::prefs::FSS_WIDTH_RANGE.end() as isize);
+            send(fss_slider, TBM_SETPAGESIZE, 0, FSS_WIDTH_PAGE as isize);
+            send(fss_slider, TBM_SETPOS, 1, prefs.fss_width as isize);
             let mut pref_checks = Vec::new();
             for (label, on) in PREF_CHECKS.iter().zip(pref_flags(&prefs)) {
                 let check = child(w!("BUTTON"), WINDOW_EX_STYLE::default(), WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32))?;
@@ -828,13 +889,13 @@ impl MainWindow {
                 tabs,
                 pages: {
                     let mut pages = vec![Vec::new(); TAB_NAMES.len()];
-                    pages[MAP_TAB] = vec![combo, zoom_out, sector_search, map.canvas.hwnd, sectors.list, sector_systems.list, confirmed.list];
-                    pages[CODEX_TAB] = [vec![backdrop, codex_region], codex.lists()].concat();
+                    pages[STARS_TAB] = vec![combo, zoom_out, sector_search, map.canvas.hwnd, sectors.list, sector_systems.list, confirmed.list];
+                    for page in &codex {
+                        pages[codex_tab(page.catalogue)].extend(page.controls());
+                    }
                     pages[EXOBIO_TAB] = exobio.controls();
-                    pages[TRADE_TAB] = vec![backdrop, trade.list];
                     pages[ENGINEERS_TAB] = vec![backdrop, engineers.list];
-                    pages[GUARDIAN_TAB] = vec![backdrop, guardian.list];
-                    pages[THARGOID_TAB] = vec![backdrop, thargoid.list];
+                    pages[ALIENS_TAB] = aliens.controls();
                     pages[CARRIER_TAB] = [vec![carrier_name, carrier_plot], routes.clone(), vec![carrier.hwnd]].concat();
                     pages[STATS_TAB] = vec![stats.hwnd];
                     pages[SETTINGS_TAB] = vec![settings_tabs];
@@ -852,28 +913,22 @@ impl MainWindow {
                 table_box: (0, 0, 0, 0),
                 square: false,
                 sector_matches: Vec::new(),
-                trade,
                 engineers,
-                guardian,
-                thargoid,
+                aliens,
                 carrier,
                 codex,
+                missing_stars: false,
                 exobio,
-                codex_region,
-                codex_regions: Vec::new(),
-                codex_pick: None,
                 stats,
                 settings_tabs,
                 settings_pages: {
-                    let mut sub = vec![
-                        [pref_checks.clone(), pref_labels.clone(), pref_combos.clone(), vec![outcomes.list]].concat(),
+                    vec![
+                        [pref_checks.clone(), pref_labels.clone(), pref_combos.clone(), vec![fss_label, fss_slider, outcomes.list]].concat(),
                         keys.controls(),
                         [vec![map_kinds_label], map_kind_checks.clone()].concat(),
                         [vec![tour_kinds_label], tour_kind_checks.clone(), vec![tour_help]].concat(),
                         [publish_checks.clone(), edsm_labels.clone(), edsm_fields.clone(), vec![publish_help, publish_status]].concat(),
-                    ];
-                    sub.extend(keep_captures.map(|c| vec![c]));
-                    sub
+                    ]
                 },
                 keys,
                 outcomes,
@@ -881,7 +936,8 @@ impl MainWindow {
                 confirmed_scope: RefCell::new(None),
                 confirmed_systems: Vec::new(),
                 combo,
-                keep_captures,
+                fss_label,
+                fss_slider,
                 pref_checks,
                 pref_labels,
                 pref_combos,
@@ -917,6 +973,19 @@ impl MainWindow {
         }
     }
 
+    fn fss_width(&self) -> u32 {
+        send(self.fss_slider, TBM_GETPOS, 0, 0) as u32
+    }
+
+    fn fss_width_changed(&self, save: bool) {
+        let permille = self.fss_width();
+        let text = wide(&fss_caption(permille));
+        unsafe {
+            let _ = SetWindowTextW(self.fss_label, PCWSTR(text.as_ptr()));
+        }
+        push_ask(UiAsk::FssWidth { permille, save });
+    }
+
     fn chosen_prefs(&self) -> crate::prefs::Prefs {
         let on: Vec<bool> = self.pref_checks.iter().map(|c| send(*c, BM_GETCHECK, 0, 0) == 1).collect();
         let pick = |i: usize, choices: &[u32], fallback: u32| {
@@ -942,6 +1011,7 @@ impl MainWindow {
             opacity: pick(1, &crate::prefs::OPACITY_CHOICES, was.opacity),
             dss_min: pick(2, &crate::prefs::DSS_CHOICES, was.dss_min),
             route_width: pick(3, &crate::prefs::ROUTE_WIDTH_CHOICES, was.route_width),
+            fss_width: self.fss_width(),
             publish_edsm: send(self.publish_checks[0], BM_GETCHECK, 0, 0) == 1,
             publish_neutrons: send(self.publish_checks[1], BM_GETCHECK, 0, 0) == 1,
             map_kinds,
@@ -954,14 +1024,8 @@ impl MainWindow {
         send(self.tabs, WM_SETFONT, ui, 1);
         send(self.log.edit, WM_SETFONT, self.fonts.mono.0 as usize, 1);
         send(self.sectors.list, WM_SETFONT, ui, 1);
-        send(self.trade.list, WM_SETFONT, ui, 1);
-        self.trade.autosize();
         send(self.engineers.list, WM_SETFONT, ui, 1);
         self.engineers.autosize();
-        send(self.guardian.list, WM_SETFONT, ui, 1);
-        self.guardian.autosize();
-        send(self.thargoid.list, WM_SETFONT, ui, 1);
-        self.thargoid.autosize();
         self.carrier.set_fonts(self.fonts.ui, self.fonts.small, self.fonts.big);
         self.stats.set_fonts(self.fonts.ui, self.fonts.small);
         send(self.settings_tabs, WM_SETFONT, ui, 1);
@@ -973,12 +1037,10 @@ impl MainWindow {
         send(self.confirmed.list, WM_SETFONT, ui, 1);
         self.confirmed.autosize();
         send(self.combo, WM_SETFONT, ui, 1);
-        send(self.codex_region, WM_SETFONT, ui, 1);
-        self.codex.set_font(ui);
         for &control in self
-            .keep_captures
+            .pref_checks
             .iter()
-            .chain(&self.pref_checks)
+            .chain([&self.fss_label])
             .chain(&self.pref_labels)
             .chain(&self.pref_combos)
             .chain([&self.map_kinds_label])
@@ -999,6 +1061,10 @@ impl MainWindow {
         self.sectors.autosize();
         self.map.canvas.set_fonts(self.fonts.ui, self.fonts.small);
         self.exobio.set_fonts(self.fonts.ui, self.fonts.small);
+        self.aliens.set_fonts(self.fonts.ui, self.fonts.small);
+        for page in &mut self.codex {
+            page.set_fonts(self.fonts.ui, self.fonts.small);
+        }
         send(self.sector_search, WM_SETFONT, ui, 1);
         send(self.sector_systems.list, WM_SETFONT, ui, 1);
         self.sector_systems.autosize();
@@ -1028,7 +1094,7 @@ impl MainWindow {
             place(p, page.left, page.top, w, h);
         }
         let inset = (page.left + px(GAP), page.top + px(GAP), w - 2 * px(GAP), h - 2 * px(GAP));
-        for &p in [LOG_TAB, TRADE_TAB, ENGINEERS_TAB, GUARDIAN_TAB, THARGOID_TAB].iter().flat_map(|&t| &self.pages[t]).filter(|&&p| p != self.backdrop) {
+        for &p in [LOG_TAB, ENGINEERS_TAB].iter().flat_map(|&t| &self.pages[t]).filter(|&&p| p != self.backdrop) {
             place(p, inset.0, inset.1, inset.2, inset.3);
         }
         place(self.settings_tabs, page.left, page.top, w, h);
@@ -1050,7 +1116,11 @@ impl MainWindow {
             place(combo, x + px(PREF_LABEL_WIDTH) + px(GAP), y, px(PREF_COMBO_WIDTH), px(COMBO_DROP));
         }
         let level_rows = (self.pref_combos.len() as i32 + per_row - 1) / per_row;
-        let summary_top = levels_top + level_rows * (px(CHECK_HEIGHT) + px(GAP)) + px(GAP);
+        let fss_top = levels_top + level_rows * (px(CHECK_HEIGHT) + px(GAP));
+        place(self.fss_label, left, fss_top + px(3), px(FSS_WIDTH_CAPTION), px(CHECK_HEIGHT));
+        let slider_left = px(FSS_WIDTH_CAPTION + GAP);
+        place(self.fss_slider, left + slider_left, fss_top, px(FSS_WIDTH_SLIDER).min(sub_w - slider_left), px(CHECK_HEIGHT + 4));
+        let summary_top = fss_top + px(CHECK_HEIGHT) + px(GAP) * 2;
         let summary_h = (list_height(self.outcomes.list, KINDS.len()) + px(4)).min(sub.bottom - px(GAP) - summary_top);
         place(self.outcomes.list, left, summary_top, sub_w, summary_h);
         for (i, (&label, &button)) in self.keys.labels.iter().zip(&self.keys.buttons).enumerate() {
@@ -1084,9 +1154,6 @@ impl MainWindow {
         let help_w = sub_w.min(px(PUBLISH_CHECK_WIDTH + 80));
         place(self.publish_help, left, publish_help_top, help_w, PUBLISH_HELP_LINES * px(CHECK_HEIGHT));
         place(self.publish_status, left, publish_help_top + (PUBLISH_HELP_LINES + 1) * px(CHECK_HEIGHT), help_w, 3 * px(CHECK_HEIGHT));
-        if let Some(check) = self.keep_captures {
-            place(check, left, top, px(KEEP_CAPTURES_WIDTH).min(sub_w), px(CHECK_HEIGHT));
-        }
         let table_w = px(SECTOR_WIDTH).min(w / 2);
         let table_top = page.top + px(MAP_BAND + GAP);
         let table_h = (self.sectors.height_for(SECTOR_ROWS + 1) + px(4)).min(page.bottom - table_top);
@@ -1103,12 +1170,9 @@ impl MainWindow {
             place(route, x, page.top + px(4), px(ROUTE_WIDTH), px(CHECK_HEIGHT + 4));
         }
         place(self.carrier.hwnd, page.left, page.top, w, h);
-        place(self.codex_region, page.left + px(GAP), page.top + px(5), px(CODEX_COMBO_WIDTH), px(SEARCH_DROP));
-        let codex_top = page.top + px(MAP_BAND + GAP);
-        self.codex.place(page.left + px(GAP), codex_top, w - 2 * px(GAP), page.bottom - codex_top, px(GAP));
         self.carrier.set_top(px(MAP_BAND));
         place(self.sectors.list, table_left, table_top, table_w, table_h);
-        self.exobio.layout(&PageLayout {
+        let map_page = PageLayout {
             page,
             band: px(MAP_BAND),
             gap: px(GAP),
@@ -1116,7 +1180,12 @@ impl MainWindow {
             button_w: px(ZOOM_WIDTH),
             list_w: table_w,
             dpi,
-        });
+        };
+        self.exobio.layout(&map_page);
+        self.aliens.layout(&map_page);
+        for page in &mut self.codex {
+            page.layout(&map_page);
+        }
         self.map.canvas.set_layout(MapLayout {
             top: px(MAP_BAND),
             right: table_w + 2 * px(GAP),
@@ -1131,24 +1200,20 @@ impl MainWindow {
 
     fn show_selected(&self) {
         let selected = send(self.tabs, TCM_GETCURSEL, 0, 0).max(0) as usize;
-        if selected == MAP_TAB {
+        if selected == STARS_TAB {
             push_ask(UiAsk::MapRegions);
             push_ask(UiAsk::MapConfirmed);
-            push_ask(UiAsk::MapGgg);
             self.confirmed_scope.replace(None);
             self.check_confirmed();
         }
-        if selected == MAP_TAB && self.sector_names.is_empty() {
+        if selected == STARS_TAB && self.sector_names.is_empty() {
             push_ask(UiAsk::SectorNames);
         }
-        if selected == CODEX_TAB {
-            push_ask(UiAsk::Codex { region_id: self.codex_pick });
+        if let Some(page) = self.shown_codex() {
+            ask_codex(page);
         }
         if selected == EXOBIO_TAB {
             push_ask(UiAsk::ExobioCodex);
-        }
-        if selected == TRADE_TAB {
-            push_ask(UiAsk::Trade);
         }
         if selected == ENGINEERS_TAB {
             push_ask(UiAsk::Engineers);
@@ -1156,8 +1221,8 @@ impl MainWindow {
         if selected == CARRIER_TAB {
             push_ask(UiAsk::Carrier);
         }
-        if selected == GUARDIAN_TAB || selected == THARGOID_TAB {
-            push_ask(UiAsk::Alien);
+        if (selected == ALIENS_TAB && self.aliens.needs_sectors()) || self.shown_codex().is_some_and(CodexPage::needs_sectors) {
+            push_ask(UiAsk::SectorCells);
         }
         if selected == STATS_TAB {
             push_ask(UiAsk::Stats);
@@ -1188,18 +1253,46 @@ impl MainWindow {
                 }
             }
         }
-        if selected == MAP_TAB {
-            self.show_map_level();
+        if selected == STARS_TAB {
+            self.show_stars_mode();
+        }
+        if let Some(page) = self.shown_codex() {
+            page.show_level();
         }
         if selected == EXOBIO_TAB {
             self.exobio.show_level();
         }
+        if selected == ALIENS_TAB {
+            self.aliens.show_level();
+        }
+    }
+
+    fn shown_codex(&self) -> Option<&CodexPage> {
+        let selected = send(self.tabs, TCM_GETCURSEL, 0, 0).max(0) as usize;
+        self.codex.iter().find(|p| codex_tab(p.catalogue) == selected).filter(|p| p.catalogue != Catalogue::Stars || self.missing_stars)
+    }
+
+    fn show_stars_mode(&self) {
+        let show = |on: bool| if on { SW_SHOW } else { SW_HIDE };
+        for page in self.codex.iter().filter(|p| p.catalogue == Catalogue::Stars) {
+            for control in page.controls() {
+                unsafe {
+                    let _ = ShowWindow(control, show(self.missing_stars));
+                }
+            }
+        }
+        for control in [self.sector_search, self.map.canvas.hwnd, self.confirmed.list] {
+            unsafe {
+                let _ = ShowWindow(control, show(!self.missing_stars));
+            }
+        }
+        self.show_map_level();
     }
 
     fn show_map_level(&self) {
         self.check_confirmed();
         let zoomed = self.map.zoomed_region().is_some();
-        let on_map = send(self.tabs, TCM_GETCURSEL, 0, 0).max(0) as usize == MAP_TAB;
+        let on_map = send(self.tabs, TCM_GETCURSEL, 0, 0).max(0) as usize == STARS_TAB && !self.missing_stars;
         let shown = |on: bool| if on && on_map { SW_SHOW } else { SW_HIDE };
         unsafe {
             let _ = ShowWindow(self.sectors.list, shown(!zoomed || self.square));
@@ -1336,19 +1429,19 @@ impl MainWindow {
 
     fn kind_changed(&mut self) {
         let Ok(kind) = usize::try_from(send(self.combo, CB_GETCURSEL, 0, 0)) else { return };
-        if kind == KINDS.len() {
-            self.map.set_ggg(true);
-            self.confirmed.set_heading(0, GGG_TITLE);
-            self.check_confirmed();
+        self.missing_stars = kind == KINDS.len();
+        self.show_stars_mode();
+        if self.missing_stars {
+            if let Some(page) = self.shown_codex() {
+                page.show_level();
+                ask_codex(page);
+            }
             return;
         }
-        if kind > KINDS.len() {
-            return;
-        }
-        self.map.set_ggg(false);
         self.map.set_kind(kind);
         self.sectors.set_kind(kind);
         self.confirmed.set_heading(0, &confirmed_heading(kind));
+        self.fit_tables();
         self.check_confirmed();
         self.ask_sectors(self.map.selected_region());
         if let Some(sector) = self.map.picked_sector() {
@@ -1395,26 +1488,6 @@ impl MainWindow {
             let _ = SetWindowTextW(self.sector_search, PCWSTR(text.as_ptr()));
         }
         self.ask_sector_view(sector, true);
-    }
-
-    fn show_codex(&mut self, view: CodexView) {
-        send(self.codex_region, CB_RESETCONTENT, 0, 0);
-        for r in &view.regions {
-            let item = wide(&format!("{}  \u{00B7}  {} of {} logged", r.region, r.logged, r.known));
-            send(self.codex_region, CB_ADDSTRING, 0, item.as_ptr() as isize);
-        }
-        self.codex_regions = view.regions.iter().map(|r| r.region_id).collect();
-        let at = view.region_id.and_then(|id| self.codex_regions.iter().position(|&r| r == id));
-        send(self.codex_region, CB_SETCURSEL, at.unwrap_or(usize::MAX), 0);
-        self.codex.show(&view.sections);
-    }
-
-    fn codex_region_changed(&mut self) {
-        let picked = send(self.codex_region, CB_GETCURSEL, 0, 0);
-        if let Some(&id) = usize::try_from(picked).ok().and_then(|i| self.codex_regions.get(i)) {
-            self.codex_pick = Some(id);
-            push_ask(UiAsk::Codex { region_id: Some(id) });
-        }
     }
 
     fn search_box_on_map(&self) -> RECT {
@@ -1530,8 +1603,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let drawn = MAIN.with(|cell| match cell.try_borrow() {
                 Ok(guard) => guard
                     .as_ref()
-                    .filter(|m| m.routes.contains(&item.hwndItem) || [m.carrier_plot, m.zoom_out, m.exobio.zoom_out, m.exobio.check].contains(&item.hwndItem))
-                    .map(|m| if m.exobio.check == item.hwndItem { m.exobio.draw_check(item) } else { m.draw_route(item) }),
+                    .filter(|m| m.routes.contains(&item.hwndItem) || [m.carrier_plot, m.zoom_out, m.exobio.zoom_out, m.exobio.check, m.aliens.zoom_out].contains(&item.hwndItem) || m.codex.iter().any(|p| [p.check, p.zoom_out].contains(&item.hwndItem)))
+                    .map(|m| match m.codex.iter().find(|p| p.check == item.hwndItem) {
+                        Some(page) => page.draw_check(item),
+                        None if m.exobio.check == item.hwndItem => m.exobio.draw_check(item),
+                        None => m.draw_route(item),
+                    }),
                 Err(_) => None,
             });
             match drawn {
@@ -1546,8 +1623,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             with_main(|m| m.sectors.end_flash());
             LRESULT(0)
         }
+        WM_TIMER if wparam.0 == SHIP_TIMER => {
+            with_main(|m| {
+                if !unsafe { IsIconic(m.hwnd) }.as_bool() {
+                    [&m.map.canvas, &m.exobio.canvas, &m.aliens.canvas].into_iter().chain(m.codex.iter().map(|p| &p.canvas)).for_each(Canvas::step_pulse);
+                }
+            });
+            LRESULT(0)
+        }
         WM_TIMER if wparam.0 == LOG_TIMER => {
             with_main(|m| m.log.poll());
+            LRESULT(0)
+        }
+        WM_HSCROLL => {
+            with_main(|m| {
+                if m.fss_slider.0 as isize == lparam.0 {
+                    m.fss_width_changed((wparam.0 & 0xffff) as u32 != TB_THUMBTRACK);
+                }
+            });
             LRESULT(0)
         }
         WM_COMMAND => {
@@ -1575,8 +1668,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     if m.combo.0 as isize == lparam.0 {
                         m.kind_changed();
                     }
-                    if m.codex_region.0 as isize == lparam.0 {
-                        m.codex_region_changed();
+                    if let Some(page) = m.codex.iter_mut().find(|p| p.combo.is_some_and(|c| c.0 as isize == lparam.0)) {
+                        page.choice_changed();
                     }
                     if m.pref_combos.iter().any(|c| c.0 as isize == lparam.0) {
                         push_ask(UiAsk::Prefs(m.chosen_prefs()));
@@ -1587,9 +1680,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 with_main(|m| {
                     if m.pref_checks.iter().chain(&m.map_kind_checks).chain(&m.tour_kind_checks).chain(&m.publish_checks).any(|c| c.0 as isize == lparam.0) {
                         push_ask(UiAsk::Prefs(m.chosen_prefs()));
-                    }
-                    if let Some(check) = m.keep_captures.filter(|c| c.0 as isize == lparam.0) {
-                        push_ask(UiAsk::KeepFssCaptures(send(check, BM_GETCHECK, 0, 0) == 1));
                     }
                     if m.keys.clicked(lparam.0) {
                         unsafe {
@@ -1604,6 +1694,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     }
                     if m.exobio.zoom_out.0 as isize == lparam.0 {
                         m.exobio.go_out();
+                    }
+                    if m.aliens.zoom_out.0 as isize == lparam.0 {
+                        m.aliens.go_out();
+                    }
+                    for page in &mut m.codex {
+                        if page.check.0 as isize == lparam.0 {
+                            page.toggle();
+                        }
+                        if page.zoom_out.0 as isize == lparam.0 {
+                            page.go_out();
+                        }
                     }
                     if m.zoom_out.0 as isize == lparam.0 {
                         m.zoom_out();
@@ -1640,6 +1741,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     if m.exobio.table.list == header.hwndFrom {
                         m.exobio.activated(lparam);
                     }
+                    if m.aliens.table.list == header.hwndFrom {
+                        m.aliens.activated(lparam);
+                    }
+                    if let Some(page) = m.codex.iter_mut().find(|p| p.table.list == header.hwndFrom) {
+                        page.activated(lparam);
+                    }
                     if m.sectors.list == header.hwndFrom
                         && let Some(name) = m.sectors.activated(lparam)
                     {
@@ -1655,26 +1762,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             if header.code == NM_CUSTOMDRAW || header.code == LVN_ITEMCHANGING {
                 return MAIN.with(|cell| match cell.try_borrow() {
                     Ok(guard) => match guard.as_ref() {
-                        Some(m) if m.trade.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
-                            m.trade.custom_draw(lparam)
-                        }
-                        Some(m) if m.trade.list == header.hwndFrom => m.trade.select(lparam),
-                        Some(m) if m.codex.find(header.hwndFrom).is_some() => {
-                            let table = m.codex.find(header.hwndFrom).expect("matched above");
-                            if header.code == NM_CUSTOMDRAW { table.custom_draw(lparam) } else { table.select(lparam) }
+                        Some(m) if m.codex.iter().any(|p| p.table.list == header.hwndFrom) => {
+                            let page = m.codex.iter().find(|p| p.table.list == header.hwndFrom).expect("matched above");
+                            if header.code == NM_CUSTOMDRAW { page.custom_draw(lparam) } else { page.picked(lparam) }
                         }
                         Some(m) if m.engineers.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
                             m.engineers.custom_draw(lparam)
                         }
                         Some(m) if m.engineers.list == header.hwndFrom => m.engineers.select(lparam),
-                        Some(m) if m.guardian.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
-                            m.guardian.custom_draw(lparam)
-                        }
-                        Some(m) if m.guardian.list == header.hwndFrom => m.guardian.select(lparam),
-                        Some(m) if m.thargoid.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
-                            m.thargoid.custom_draw(lparam)
-                        }
-                        Some(m) if m.thargoid.list == header.hwndFrom => m.thargoid.select(lparam),
+                        Some(m) if m.aliens.table.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => m.aliens.custom_draw(lparam),
+                        Some(m) if m.aliens.table.list == header.hwndFrom => m.aliens.picked(lparam),
                         Some(m) if m.sector_systems.list == header.hwndFrom && header.code == NM_CUSTOMDRAW => {
                             m.sector_systems.custom_draw(lparam)
                         }

@@ -12,7 +12,7 @@ It shows where the rare stars, unlogged biology and points of interest are, and 
   The HUD reads that route, so one plot can confirm rare stars thousands of light years away before anyone flies there.
 
 The program, `explorers-companion.exe`, follows the game's journal and status files.
-It never sends input to the game.
+It never reads the game's screen or memory, and never sends input to the game.
 
 ## What you see in game
 
@@ -25,11 +25,12 @@ Each pane shows only on the screens it serves, and all of them hide when Elite i
 - **Current system** (top centre): its name and star type, then icons with counts.
   - Counts cover the bodies, biological and geological signals, Earth-like, water and ammonia worlds, green gas giants, signal sources, asteroid clusters, points of interest, stations and carriers.
   - It also tallies the stars and planets you have scanned here.
-  - A `~` or `>0` marks a predicted count, from the FSS spectrum or, for green gas giants, from a scanned temperature.
+  - A `~` marks a predicted count of green gas giants, from a scanned temperature.
 - **Travel line** (bottom centre): the plotted route from left to right.
   - Your system, the next two and the destination each show their star, distance, bodies, biology, stations, carriers and discoverer.
   - Jumps that need a neutron or injection boost have their own colour.
 - **Nearest** (top left): the nearest confirmed find of each rare kind, green gas giants, fleet carrier open to everyone, neutron star and unvisited point of interest.
+  It also lists the nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.
   A confirmed find is a rare star your route plots revealed that you have not visited and nobody has scanned.
 - **Range line** (top left corner): your jump range with the fuel and cargo aboard, your supercharged range, your carrier's state, and the neutron route or tour you are following.
 - **Clock** (top right corner): systems visited this session, systems per minute and the local time.
@@ -43,17 +44,15 @@ A line at the top centre replaces the current system and the travel line.
 It shows what is left on the body:
 
 - each genus not yet logged, with its value, the samples taken and your distance from the nearest sample against the minimum the species needs;
-- the geological sites scanned, out of the body's total.
+- the geology types scanned, out of the body's total.
 
 ### On the galaxy map
 
 - **Sector table** (bottom left): your sector and the 26 around it, with the number of undiscovered objects of each kind the model expects there, and the total for the region.
   Selecting a sector copies its best system.
 - **Mini map** (above the sector table): the same sectors from above, with your route, your carrier's route, your confirmed finds and parked fleet carriers.
-- **Destinations** (right edge): your tour, the nearest finds, the ten nearest points of interest, your carrier's next five stops, and the eight most valuable systems within 250 Ly with unlogged biology.
+- **Destinations** (right edge): your tour, the nearest finds and station services, the ten nearest points of interest, your carrier's next five stops, and the eight most valuable systems within 250 Ly with unlogged biology.
 - **Coordinates** (bottom centre): your system, the plotted destination and the difference between them.
-- **Giants and black holes**: `Shift+S` captures the map and circles the stars that look like giants, supergiants or black holes.
-  [The giants document](GALAXY_MAP_GIANTS.md) explains the method.
 
 ### On the system map
 
@@ -69,9 +68,9 @@ The system's points of interest are listed underneath.
 
 ### In the FSS
 
-When the FSS opens, the HUD reads the spectrum bar and draws the body icons it predicts above it.
-Earth-like, water and ammonia worlds then show before you tune to them.
-[The FSS document](overlay/FSS_SPECTRUM.md) explains the spectrum and how the prediction is learned.
+A row of labelled bars above the spectrum shows where each type of object lies, so you can tell what a wave is before you tune to it.
+If the bars do not line up with the spectrum, move the **FSS bar width** slider on the Settings tab while the FSS is open.
+The current system, your carrier's state and the clock stay on screen, so the counts change as you resolve bodies.
 
 ### Sounds and lights
 
@@ -85,19 +84,19 @@ Earth-like, water and ammonia worlds then show before you tune to them.
 A standard window opens beside the HUD.
 Closing it quits the program, HUD included.
 
-| Tab         | What it shows                                                                                                                                                                                        |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Map         | The galaxy's regions shaded by how many of one kind the model expects there. Zoom into a region, its sectors and their likeliest systems, search for a sector by name, or show the green gas giants. |
-| Codex       | The stars, planets, geology, phenomena and alien entries you have not logged in a region, and the nearest system where each was reported.                                                            |
-| Exobiology  | A galaxy map of the species you have not logged in each region, or the colour variants nobody has reported there, and what stars or materials to look for.                                           |
-| Trade       | The nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.                                                                                 |
-| Engineers   | The nearest engineer for each module type at grade 5, and for each Odyssey suit and weapon modification.                                                                                             |
-| Guardian    | The nearest site of each Guardian kind.                                                                                                                                                              |
-| Thargoid    | The nearest site of each Thargoid kind.                                                                                                                                                              |
-| Carrier     | Your fleet carrier's position, jump state and Tritium, the planned route to a destination you set, and where to buy Tritium.                                                                         |
-| Stats       | Your finds, and the finds you visited, per day and kind.                                                                                                                                             |
-| Settings    | Every choice about the HUD, and how the predictions fared in the systems you visited.                                                                                                                |
-| Log         | The program's run log, live.                                                                                                                                                                         |
+| Tab        | What it shows                                                                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stars      | The galaxy's regions shaded by how many of one kind the model expects there. Zoom into a region, its sectors and their likeliest systems, search for a sector by name, or show the star types missing from your codex. |
+| Exobiology | A galaxy map of the species you have not logged in each region, or the colour variants nobody has reported there, and what stars or materials to look for.                                                             |
+| Aliens     | A galaxy map of every Guardian and Thargoid site, coloured by type. Zoom into a region for its sectors, and into a sector for its sites and their distance.                                                            |
+| POI        | A galaxy map of the space plants, molluscs, crystals, clouds and anomalies you have not logged in each region, and the catalogued sights you have not visited.                                                         |
+| Geology    | The same map for geysers, fumaroles, gas vents and lava spouts.                                                                                                                                                        |
+| Bodies     | The same map for planet types, or for the green gas giants, reported and predicted.                                                                                                                                    |
+| Engineers  | The nearest engineer for each module type at grade 5, and for each Odyssey suit and weapon modification.                                                                                                               |
+| Carrier    | Your fleet carrier's position, jump state and Tritium, the planned route to a destination you set, and where to buy Tritium.                                                                                           |
+| Stats      | Your finds, and the finds you visited, per day and kind.                                                                                                                                                               |
+| Settings   | Every choice about the HUD, and how the predictions fared in the systems you visited.                                                                                                                                  |
+| Log        | The program's run log, live.                                                                                                                                                                                           |
 
 Clicking a row that names a system copies the name.
 
@@ -110,7 +109,7 @@ Clicking a row that names a system copies the name.
 - The installer is not signed, so Windows SmartScreen warns when you run it: choose *More info*, then *Run anyway*.
   Windows 11's Smart App Control blocks it when that is on.
 - Run the game **borderless**.
-  The FSS and galaxy map readings copy the game's window, and cannot see a fullscreen one.
+  The HUD cannot be drawn over a fullscreen one.
 - The program finds the journal through Windows' Saved Games folder, so there is no path to set.
 - The first start copies the 1.2 GB galaxy database to `%LOCALAPPDATA%\explorers-companion\state.duckdb`.
   In flight the program holds about 100 MB of memory; it peaks near 700 MB while it starts.
@@ -131,7 +130,6 @@ Change them on the Settings tab.
 | `Page Up` / `Page Down` | Go to the previous or next table on screen                                                                 |
 | `Shift+N`               | Plot the neutron route with the fewest jumps to the selected row, up to 10,000 Ly; press again to clear it |
 | `Shift+T`               | Plan a short tour of the confirmed finds and points of interest within 1,000 Ly; press again to clear it   |
-| `Shift+S`               | Circle the giants and black holes on the galaxy map                                                        |
 | `Shift+Backspace`       | Mark the selected prediction as not existing                                                               |
 | `Shift+A`               | Record that the selected prediction is the plotted destination under another name                          |
 
@@ -263,10 +261,8 @@ The overlay's tests run with `cargo test --release` in `overlay/`.
 | [DEAD_ENDS.md](DEAD_ENDS.md)                                                 | Targets ruled out, with the reason                   |
 | [CLEANUP.md](CLEANUP.md)                                                     | What must never be deleted, and why                  |
 | [RARE_DISCOVERABLES.md](RARE_DISCOVERABLES.md)                               | The original taxonomy of rare discoverables          |
-| [GALAXY_MAP_GIANTS.md](GALAXY_MAP_GIANTS.md)                                 | Finding giants on the galaxy map from a screenshot   |
 | [overlay/README.md](overlay/README.md)                                       | The overlay's build, installer and state files       |
 | [overlay/DESIGN.md](overlay/DESIGN.md)                                       | What every pane and tab shows, and why               |
-| [overlay/FSS_SPECTRUM.md](overlay/FSS_SPECTRUM.md)                           | How the FSS spectrum is drawn and read               |
 | [lore/RAXXLA.md](lore/RAXXLA.md), [lore/RAXXLA_LORE.md](lore/RAXXLA_LORE.md) | The Raxxla search log and lore                       |
 
 ## Limits

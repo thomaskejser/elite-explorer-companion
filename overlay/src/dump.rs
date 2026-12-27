@@ -104,6 +104,7 @@ pub fn run(args: &Args, state: &Path) -> Result<(), String> {
         put("carrier_targets", &crate::carriers::nearest(p, 1)?, &theme::nearest_columns());
     }
     put("neutron_targets", &db.neutron_targets(pos, 1)?, &theme::nearest_columns());
+    put("service_nearest", &db.service_nearest(pos)?, &theme::nearest_columns());
     put("poi_nearest", &db.poi_nearest(pos, 1)?, &theme::nearest_columns());
     if let Some(p) = pos {
         let found = db.tour_targets(&crate::prefs::DEFAULT.tour_keys(), p, crate::tour::RADIUS_LY, crate::tour::MAX_STOPS as i64)?;

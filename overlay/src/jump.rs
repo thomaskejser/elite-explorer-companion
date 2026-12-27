@@ -341,7 +341,7 @@ pub fn discoverer(info: Option<&SystemInfo>) -> Option<(String, String)> {
 pub fn counts_line(info: Option<&SystemInfo>) -> HereLine {
     let Some(info) = info else { return HereLine::default() };
     let counts = HereCounts { bodies: info.bodies, bio_bodies: info.bio_bodies, geo: info.geo, stations: info.stations, carriers: info.carriers, ..HereCounts::default() };
-    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(&[], info.worlds, [0; 3], info.worlds, false, None, 0, 0)) }
+    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(info.worlds, [0; 3], info.worlds, false, None, 0, 0)) }
 }
 
 pub fn carriers_shut(info: &SystemInfo) -> bool {
@@ -381,7 +381,6 @@ pub struct HereCounts {
     pub bodies: usize,
     pub bio_bodies: usize,
     pub bio_named: usize,
-    pub predicted_bio: usize,
     pub geo: usize,
     pub stations: usize,
     pub carriers: usize,
@@ -389,14 +388,13 @@ pub struct HereCounts {
 
 pub const WORLDS: [Family; 3] = [Family::EarthLike, Family::Water, Family::Ammonia];
 
-pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], mapped: [usize; 3], complete: bool, non_body: Option<i64>, signals: usize, clusters: usize) -> Vec<(Family, String, bool)> {
+pub fn worlds(spansh: [usize; 3], scanned: [usize; 3], mapped: [usize; 3], complete: bool, non_body: Option<i64>, signals: usize, clusters: usize) -> Vec<(Family, String, bool)> {
     let mut out: Vec<(Family, String, bool)> = WORLDS
         .iter()
         .enumerate()
         .filter_map(|(i, &f)| {
             let known = if complete { scanned[i] } else { spansh[i].max(scanned[i]) };
             match known {
-                0 if !complete && predicted.contains(&f) => Some((f, ">0".to_string(), true)),
                 0 => None,
                 n => Some((f, n.to_string(), mapped[i] < n)),
             }
@@ -404,8 +402,6 @@ pub fn worlds(predicted: &[Family], spansh: [usize; 3], scanned: [usize; 3], map
         .collect();
     if signals > 0 {
         out.push((Family::Signal, signals.to_string(), false));
-    } else if non_body.is_none() && predicted.contains(&Family::Signal) {
-        out.push((Family::Signal, String::new(), false));
     }
     let clusters = non_body.map_or(0, |n| n - signals as i64).max(clusters as i64);
     if clusters > 0 {
@@ -426,11 +422,7 @@ pub fn green_giants((confirmed, predicted): (usize, usize)) -> Option<String> {
 pub fn here_line(c: HereCounts, worlds: Vec<(Family, String, bool)>) -> HereLine {
     HereLine {
         bodies: if c.bodies > 0 { c.bodies.to_string() } else { String::new() },
-        bio: match (c.bio_bodies, c.predicted_bio) {
-            (0, 0) => None,
-            (0, p) => Some(format!("~{p}")),
-            (b, _) => Some(b.saturating_sub(c.bio_named)).filter(|left| *left > 0).map(|left| left.to_string()),
-        },
+        bio: Some(c.bio_bodies.saturating_sub(c.bio_named)).filter(|left| *left > 0).map(|left| left.to_string()),
         geo: (c.geo > 0).then(|| c.geo.to_string()),
         worlds,
         stations: (c.stations > 0).then(|| c.stations.to_string()),
@@ -610,10 +602,10 @@ mod tests {
     }
 
     #[test]
-    fn the_system_line_counts_bodies_and_prefers_known_biology_to_the_prediction() {
-        let c = HereCounts { bodies: 21, predicted_bio: 3, geo: 4, carriers: 1, ..HereCounts::default() };
+    fn the_system_line_counts_bodies_and_the_biology_left_to_name() {
+        let c = HereCounts { bodies: 21, geo: 4, carriers: 1, ..HereCounts::default() };
         let l = here_line(c, Vec::new());
-        assert_eq!((l.bodies.as_str(), l.bio.as_deref(), l.geo.as_deref(), l.stations.as_deref(), l.carriers.as_deref()), ("21", Some("~3"), Some("4"), None, Some("1")));
+        assert_eq!((l.bodies.as_str(), l.bio.as_deref(), l.geo.as_deref(), l.stations.as_deref(), l.carriers.as_deref()), ("21", None, Some("4"), None, Some("1")));
         assert_eq!(here_line(HereCounts { bio_bodies: 2, ..c }, Vec::new()).bio.as_deref(), Some("2"));
         assert_eq!(here_line(HereCounts { bio_bodies: 2, bio_named: 1, ..c }, Vec::new()).bio.as_deref(), Some("1"));
         assert_eq!(here_line(HereCounts { bio_bodies: 2, bio_named: 2, ..c }, Vec::new()).bio, None);
@@ -621,27 +613,23 @@ mod tests {
     }
 
     #[test]
-    fn a_predicted_world_reads_more_than_none_until_it_is_counted() {
-        let seen = [Family::Water, Family::EarthLike, Family::Signal];
-        let w = |spansh, scanned, mapped, complete| worlds(&seen, spansh, scanned, mapped, complete, None, 0, 0);
-        assert_eq!(
-            w([0, 0, 0], [0, 0, 0], [0, 0, 0], false),
-            [(Family::EarthLike, ">0".into(), true), (Family::Water, ">0".into(), true), (Family::Signal, String::new(), false)]
-        );
-        assert_eq!(w([0, 2, 0], [1, 1, 0], [1, 1, 0], false)[..2], [(Family::EarthLike, "1".into(), false), (Family::Water, "2".into(), true)]);
-        assert_eq!(w([0, 2, 1], [1, 1, 0], [0, 1, 0], true)[..2], [(Family::EarthLike, "1".into(), true), (Family::Water, "1".into(), false)]);
+    fn a_world_is_green_until_every_one_of_its_kind_is_mapped() {
+        let w = |spansh, scanned, mapped, complete| worlds(spansh, scanned, mapped, complete, None, 0, 0);
+        assert!(w([0, 0, 0], [0, 0, 0], [0, 0, 0], false).is_empty());
+        assert_eq!(w([0, 2, 0], [1, 1, 0], [1, 1, 0], false), [(Family::EarthLike, "1".into(), false), (Family::Water, "2".into(), true)]);
+        assert_eq!(w([0, 2, 1], [1, 1, 0], [0, 1, 0], true), [(Family::EarthLike, "1".into(), true), (Family::Water, "1".into(), false)]);
     }
 
     #[test]
     fn the_honk_splits_its_non_body_count_into_signals_and_asteroid_clusters() {
-        let count = |predicted: &[Family], honk, signals| worlds(predicted, [0; 3], [0; 3], [0; 3], true, honk, signals, 0);
-        assert_eq!(count(&[Family::Signal], Some(3), 0), [(Family::Asteroid, "3".into(), false)]);
-        assert_eq!(count(&[], Some(5), 2), [(Family::Signal, "2".into(), false), (Family::Asteroid, "3".into(), false)]);
-        assert_eq!(count(&[], Some(2), 2), [(Family::Signal, "2".into(), false)]);
-        assert!(count(&[Family::Signal], Some(0), 0).is_empty());
-        assert_eq!(count(&[Family::Signal], None, 0), [(Family::Signal, String::new(), false)]);
-        assert_eq!(count(&[], None, 1), [(Family::Signal, "1".into(), false)]);
-        let resolved = worlds(&[], [0; 3], [0; 3], [0; 3], true, Some(3), 2, 2);
+        let count = |honk, signals| worlds([0; 3], [0; 3], [0; 3], true, honk, signals, 0);
+        assert_eq!(count(Some(3), 0), [(Family::Asteroid, "3".into(), false)]);
+        assert_eq!(count(Some(5), 2), [(Family::Signal, "2".into(), false), (Family::Asteroid, "3".into(), false)]);
+        assert_eq!(count(Some(2), 2), [(Family::Signal, "2".into(), false)]);
+        assert!(count(Some(0), 0).is_empty());
+        assert!(count(None, 0).is_empty());
+        assert_eq!(count(None, 1), [(Family::Signal, "1".into(), false)]);
+        let resolved = worlds([0; 3], [0; 3], [0; 3], true, Some(3), 2, 2);
         assert_eq!(resolved, [(Family::Signal, "2".into(), false), (Family::Asteroid, "2".into(), false)]);
     }
 

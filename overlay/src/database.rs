@@ -5,9 +5,10 @@ use std::time::Instant;
 use duckdb::types::Value;
 use duckdb::{Connection, params_from_iter};
 
+use crate::codex_map::{self, CATALOG_SIGHTS, Catalogue, GreenGiant};
 use crate::exobio_codex;
 use crate::journal::{CodexLogged, Hop, Waypoint};
-use crate::kinds::{self, KINDS};
+use crate::kinds::{self, GGG_PREDICTED, KINDS};
 use crate::neutron_route::{self, ChainHop, Corridor};
 use crate::route::dist;
 use crate::row::*;
@@ -62,7 +63,7 @@ const SQL: &[(&str, &str)] = sql_files!(
     "carrier_destination",
     "carrier_destination_set",
     "setting_set",
-    "trade_targets",
+    "service_nearest",
     "system_local",
     "exobio_nearby",
     "system_bodies",
@@ -76,18 +77,21 @@ const SQL: &[(&str, &str)] = sql_files!(
     "minimap_density",
     "minimap_regions",
     "map_confirmed",
-    "map_ggg",
+    "green_giants",
     "map_carriers",
     "colony_distances",
     "geology_entries",
     "stats_visited",
     "stats_confirmed",
     "sector_names",
+    "sector_cells",
     "sector_find",
     "sector_systems",
     "region_of",
-    "codex_regions",
-    "codex_entries",
+    "my_codex_cte",
+    "codex_sites_cte",
+    "codex_kinds",
+    "codex_sites",
     "exobio_codex",
     "sector_summary",
     "poi_in_system",
@@ -95,7 +99,6 @@ const SQL: &[(&str, &str)] = sql_files!(
     "poi_nearest",
     "tour_targets",
     "ggg_nearest",
-    "ggg_systems",
     "promote_confirmed",
     "neutron_corridor",
     "chain_corridor",
@@ -231,6 +234,7 @@ fn fragments() -> HashMap<&'static str, String> {
         ),
     );
     f.insert("MIN_RARE", MIN_RARE.to_string());
+    f.insert("CATALOG_SIGHTS", CATALOG_SIGHTS.to_string());
     f.insert("CARRIER_FRESH_DAYS", CARRIER_FRESH_DAYS.to_string());
     f.insert("CARRIER_SAME_LY", CARRIER_SAME_LY.to_string());
     f.insert("EXOBIO_RANGE_LY", format!("{EXOBIO_RANGE_LY:.1}"));
@@ -251,6 +255,7 @@ fn fragments() -> HashMap<&'static str, String> {
         ("ROW_CONFIRMED", ROW_CONFIRMED),
         ("ROW_POI", ROW_POI),
         ("ROW_GGG", ROW_GGG),
+        ("ROW_SERVICE", ROW_SERVICE),
         ("ROW_PREDICTED", ROW_PREDICTED),
         ("ROW_SECTOR", ROW_SECTOR),
         ("ROW_SECTOR_UNNAMED", ROW_SECTOR_UNNAMED),
@@ -286,6 +291,10 @@ pub fn rendered_sql() -> HashMap<&'static str, Vec<String>> {
     f.insert("CONFIRMED_CTE", cte);
     let ggg = render(SQL.iter().find(|(n, _)| *n == "ggg_cte").unwrap().1, &f);
     f.insert("GGG_CTE", ggg);
+    let my_codex = SQL.iter().find(|(n, _)| *n == "my_codex_cte").unwrap().1.trim().to_string();
+    f.insert("MY_CODEX_CTE", my_codex);
+    let codex_sites = render(SQL.iter().find(|(n, _)| *n == "codex_sites_cte").unwrap().1.trim(), &f);
+    f.insert("CODEX_SITES_CTE", codex_sites);
     SQL.iter()
         .map(|(name, text)| {
             let stmts = render(text, &f)
@@ -323,7 +332,7 @@ fn cell(v: Value) -> Cell {
 
 fn logged_json(logged: &[CodexLogged]) -> String {
     let entries: Vec<serde_json::Value> =
-        logged.iter().filter(|l| l.region_id.is_some()).map(|l| serde_json::json!({"region_id": l.region_id, "codex": l.codex})).collect();
+        logged.iter().filter(|l| l.region_id.is_some()).map(|l| serde_json::json!({"region_id": l.region_id, "codex": l.codex, "entry": l.entry})).collect();
     serde_json::Value::Array(entries).to_string()
 }
 
@@ -393,13 +402,12 @@ pub struct CarrierHop {
 }
 
 #[derive(Clone, Debug)]
-pub struct TradeRow {
+pub struct SiteRow {
     pub kind: String,
     pub system: String,
     pub station: String,
     pub dist_ly: Option<f64>,
-    pub arrival_ls: Option<f64>,
-    pub note: Option<String>,
+    pub arrival_ls: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -553,36 +561,6 @@ pub struct Stats {
 }
 
 #[derive(Clone, Debug)]
-pub struct CodexRegion {
-    pub region_id: i64,
-    pub region: String,
-    pub known: i64,
-    pub logged: i64,
-}
-
-#[derive(Clone, Debug)]
-pub struct CodexRow {
-    pub entry: String,
-    pub systems: Option<i64>,
-    pub nearest: Option<String>,
-    pub nearest_ly: Option<f64>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct CodexSection {
-    pub category: String,
-    pub known: i64,
-    pub rows: Vec<CodexRow>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct CodexView {
-    pub regions: Vec<CodexRegion>,
-    pub region_id: Option<i64>,
-    pub sections: Vec<CodexSection>,
-}
-
-#[derive(Clone, Debug)]
 pub struct RouteEnd {
     pub system: String,
     pub xyz: Option<[f64; 3]>,
@@ -671,15 +649,13 @@ impl Database {
 
     pub fn confirmed_kind(&mut self, pos: Option<[f64; 3]>, kind: &str, region: Option<i64>, sector: Option<&str>, limit: i64) -> DbResult<Vec<Row>> {
         let mut p = pos_params(pos);
-        if kind != crate::kinds::GGG_KEY {
-            p.push(s(kind));
-        }
+        p.push(s(kind));
         let sector = sector.map_or(Value::Null, s);
         p.extend([sector.clone(), sector]);
         let region = region.map_or(Value::Null, Value::BigInt);
         p.extend([region.clone(), region]);
         p.push(Value::BigInt(limit));
-        self.rows(if kind == crate::kinds::GGG_KEY { "ggg_systems" } else { "confirmed_kind" }, 0, p)
+        self.rows("confirmed_kind", 0, p)
     }
 
     pub fn top_targets(&mut self, sector: &str, limit: i64, pos: Option<[f64; 3]>) -> DbResult<Vec<Row>> {
@@ -928,27 +904,6 @@ impl Database {
         Ok(Some(CarrierHop { target_pos: [x, y, z], next }))
     }
 
-    pub fn trade_targets(&mut self, pos: [f64; 3]) -> DbResult<Vec<TradeRow>> {
-        let params = pos.iter().map(|&v| Value::Double(v)).collect();
-        let mut rows: Vec<TradeRow> = self
-            .table("trade_targets", 0, params)?
-            .into_iter()
-            .map(|r| TradeRow {
-                kind: r[0].text().unwrap_or_default(),
-                system: r[1].text().unwrap_or_default(),
-                station: r[2].text().unwrap_or_default(),
-                dist_ly: r[3].float(),
-                arrival_ls: r[4].float(),
-                note: None,
-            })
-            .collect();
-        let after_brokers = rows.iter().rposition(|r| r.kind.ends_with("tech broker")).map_or(rows.len(), |i| i + 1);
-        if let Some(sirius) = crate::sirius::nearest(pos) {
-            rows.insert(after_brokers, sirius);
-        }
-        Ok(rows)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn system_map(
         &mut self,
@@ -1070,6 +1025,10 @@ impl Database {
         Ok(self.table("sector_names", 0, Vec::new())?.into_iter().filter_map(|r| r[0].text()).collect())
     }
 
+    pub fn sector_cells(&mut self) -> DbResult<Vec<(i64, String)>> {
+        Ok(self.table("sector_cells", 0, Vec::new())?.into_iter().filter_map(|r| r[0].int().zip(r[1].text())).collect())
+    }
+
     pub fn sector_view(&mut self, sector: &str, column: &str, limit: i64) -> DbResult<Option<SectorView>> {
         let _p = self.timing.phase("sector_view");
         let Some(found) = self.one("sector_find", 0, vec![s(sector)])? else { return Ok(None) };
@@ -1118,59 +1077,59 @@ impl Database {
         Ok(MapGrid { regions, density })
     }
 
-    pub fn codex_view(
-        &mut self,
-        region_id: Option<i64>,
-        sector: Option<&str>,
-        pos: Option<[f64; 3]>,
-        logged: &[CodexLogged],
-    ) -> DbResult<CodexView> {
-        let regions: Vec<CodexRegion> = self
-            .table("codex_regions", 0, vec![s(&logged_json(logged))])?
-            .into_iter()
-            .filter_map(|r| {
-                let region_id = r[0].int()?;
-                Some(CodexRegion {
-                    region_id,
-                    region: r[1].text()?,
-                    known: r[2].int().unwrap_or(0),
-                    logged: r[3].int().unwrap_or(0),
-                })
-            })
-            .collect();
-        let here = match (sector, pos) {
-            (None, None) => None,
-            _ => {
-                let (x, z) = (opt_f(pos.map(|p| p[0])), opt_f(pos.map(|p| p[2])));
-                self.one("region_of", 0, vec![opt_s(sector), z, x])?.and_then(|r| r[0].int())
+    pub fn codex_kinds(&mut self, catalogue: Catalogue, pos: Option<[f64; 3]>, logged: &[CodexLogged]) -> DbResult<Vec<codex_map::Region>> {
+        let mut params = vec![s(catalogue.category())];
+        params.extend(pos_params(pos));
+        params.push(s(&logged_json(logged)));
+        let mut regions: Vec<codex_map::Region> = Vec::new();
+        for r in self.table("codex_kinds", 0, params)? {
+            let Some(id) = r[0].int().and_then(|id| u8::try_from(id).ok()) else { continue };
+            if regions.last().is_none_or(|region| region.id != id) {
+                regions.push(codex_map::Region { id, name: r[1].text().unwrap_or_default(), kinds: Vec::new() });
             }
-        };
-        let Some(region) = region_id.or(here).or_else(|| logged.last().and_then(|l| l.region_id)) else {
-            return Ok(CodexView { regions, ..CodexView::default() });
-        };
-        let mut params = pos_params(pos);
-        params.push(Value::BigInt(region));
-        let mine: HashSet<&str> =
-            logged.iter().filter(|l| l.region_id == Some(region)).map(|l| l.codex.as_str()).collect();
-        let mut sections: Vec<CodexSection> = Vec::new();
-        for r in self.table("codex_entries", 0, params)? {
-            let category = r[2].text().unwrap_or_default();
-            if sections.last().is_none_or(|s| s.category != category) {
-                sections.push(CodexSection { category, ..CodexSection::default() });
-            }
-            let Some(section) = sections.last_mut() else { continue };
-            section.known += 1;
-            if r[0].text().is_some_and(|codex| mine.contains(codex.as_str())) {
-                continue;
-            }
-            section.rows.push(CodexRow {
-                entry: r[1].text().unwrap_or_default(),
-                systems: r[3].int(),
-                nearest: r[4].text(),
-                nearest_ly: r[5].float(),
+            let (Some(region), Some(codex)) = (regions.last_mut(), r[2].text()) else { continue };
+            region.kinds.push(codex_map::Kind {
+                codex,
+                entry: r[3].text().unwrap_or_default(),
+                systems: r[4].int().unwrap_or(0),
+                nearest: r[5].text().unwrap_or_default(),
+                ly: r[6].float(),
+                logged: matches!(r[7], Cell::Bool(true)),
+                logged_anywhere: matches!(r[8], Cell::Bool(true)),
             });
         }
-        Ok(CodexView { regions, region_id: Some(region), sections })
+        Ok(regions)
+    }
+
+    pub fn codex_sites(&mut self, catalogue: Catalogue, region: u8, logged: &[CodexLogged]) -> DbResult<Vec<codex_map::Site>> {
+        let params = vec![s(catalogue.category()), s(&logged_json(logged)), Value::BigInt(i64::from(region))];
+        Ok(self
+            .table("codex_sites", 0, params)?
+            .into_iter()
+            .filter_map(|r| {
+                Some(codex_map::Site {
+                    codex: r[0].text()?,
+                    label: r[1].text()?,
+                    system: r[2].text()?,
+                    pos: [r[3].float()?, r[4].float()?, r[5].float()?],
+                })
+            })
+            .collect())
+    }
+
+    pub fn green_giants(&mut self) -> DbResult<Vec<GreenGiant>> {
+        Ok(self
+            .table("green_giants", 0, Vec::new())?
+            .into_iter()
+            .filter_map(|r| {
+                Some(GreenGiant {
+                    system: r[0].text()?,
+                    predicted: r[1].text()? == GGG_PREDICTED,
+                    detail: r[2].text().unwrap_or_default(),
+                    pos: [r[3].float()?, r[4].float()?, r[5].float()?],
+                })
+            })
+            .collect())
     }
 
     pub fn exobio_codex(&mut self, logged: &[CodexLogged]) -> DbResult<Vec<exobio_codex::Region>> {
@@ -1217,10 +1176,6 @@ impl Database {
 
     pub fn map_confirmed(&mut self) -> DbResult<(Vec<String>, Vec<[f64; 3]>)> {
         self.named_points("map_confirmed", Vec::new())
-    }
-
-    pub fn map_ggg(&mut self) -> DbResult<(Vec<String>, Vec<[f64; 3]>)> {
-        self.named_points("map_ggg", Vec::new())
     }
 
     pub fn geology_entries(&mut self) -> DbResult<Vec<(String, String)>> {
@@ -1515,6 +1470,14 @@ impl Database {
         }
         let p = [pos_params(pos), pos_params(pos)].concat();
         self.rows("ggg_nearest", 0, p)
+    }
+
+    pub fn service_nearest(&mut self, pos: Option<[f64; 3]>) -> DbResult<Vec<Row>> {
+        let Some(at) = pos else { return Ok(Vec::new()) };
+        let mut rows = self.rows("service_nearest", 0, pos_params(pos))?;
+        rows.extend(crate::sirius::nearest(at));
+        rows.sort_by_key(|r| r.rank);
+        Ok(rows)
     }
 
     pub fn poi_nearest(&mut self, pos: Option<[f64; 3]>, limit: i64) -> DbResult<Vec<Row>> {
@@ -1881,12 +1844,10 @@ mod tests {
              CREATE TABLE {MODEL}.region (region_id BIGINT, region VARCHAR);
              CREATE TABLE {MODEL}.exobio_variant (variant VARCHAR, species VARCHAR, entry VARCHAR, decided_by VARCHAR, material VARCHAR, stars VARCHAR, planets VARCHAR, temp_low INTEGER, temp_high INTEGER);
              CREATE TABLE {MODEL}.exobio_region_variant (region_id BIGINT, variant VARCHAR, bodies BIGINT, expected DOUBLE);
-             CREATE TABLE {MODEL}.codex_sighting (codex VARCHAR, region_id BIGINT, category VARCHAR);
              INSERT INTO {MODEL}.region VALUES (4, 'Odin''s Hold'), (9, 'Arm');
              INSERT INTO {MODEL}.exobio_variant VALUES ('strat_07_m', 'Tectonicas', 'Tectonicas - Green', 'star', NULL, 'm', NULL, NULL, NULL),
                  ('strat_07_k', 'Tectonicas', 'Tectonicas - Lime', 'star', NULL, 'k', NULL, NULL, NULL);
-             INSERT INTO {MODEL}.exobio_region_variant VALUES (4, 'strat_07_m', 5, NULL), (4, 'strat_07_k', 0, 0.5), (9, 'strat_07_m', 7, NULL);
-             INSERT INTO {MODEL}.codex_sighting VALUES ('strat_07_m', 4, 'Biology'), ('dab', 4, 'Stars'), ('n', 4, 'Stars'), ('dab', 9, 'Stars');"
+             INSERT INTO {MODEL}.exobio_region_variant VALUES (4, 'strat_07_m', 5, NULL), (4, 'strat_07_k', 0, 0.5), (9, 'strat_07_m', 7, NULL);"
         ))
         .unwrap();
         let logged: Vec<CodexLogged> = [("strat_07_m", Some(4)), ("dab", Some(4)), ("dab", None)]
@@ -1899,10 +1860,120 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         assert_eq!(rows, [(4, "Tectonicas - Green".into(), true, true), (4, "Tectonicas - Lime".into(), false, true), (9, "Tectonicas - Green".into(), false, false)]);
-        let mut st = con.prepare(&sql["codex_regions"][0]).unwrap();
-        let regions: Vec<(i64, i64, i64)> =
-            st.query_map([logged_json(&logged)], |r| Ok((r.get(0)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect();
-        assert_eq!(regions, [(9, 1, 0), (4, 2, 1)]);
+    }
+
+    #[test]
+    fn a_sampled_genus_settles_whether_it_is_new_on_similar_planets() {
+        let sql = rendered_sql();
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(&format!(
+            "ATTACH ':memory:' AS cur; CREATE SCHEMA cur.model;
+             CREATE TABLE {MODEL}.exobio_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, bodies BIGINT, p_bio DOUBLE, signals_bio DOUBLE, codexed_bodies BIGINT, cr_species DOUBLE);
+             CREATE TABLE {MODEL}.exobio_genus_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, genus VARCHAR, share DOUBLE, cr_genus DOUBLE);
+             CREATE TABLE {MODEL}.exobio_species (species VARCHAR, species_key VARCHAR, genus VARCHAR, genus_key VARCHAR, cr_value BIGINT);
+             CREATE TABLE {MODEL}.exobio_variant_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, variant VARCHAR, genus VARCHAR, share DOUBLE);
+             CREATE TABLE {MODEL}.exobio_variant (variant VARCHAR, species VARCHAR, decided_by VARCHAR, stars VARCHAR, bodies BIGINT);
+             CREATE TABLE {MODEL}.codex_sighting (codex VARCHAR, category VARCHAR);
+             CREATE TABLE {MODEL}.body_poi (system_id BIGINT, body VARCHAR, poi_id INTEGER);
+             INSERT INTO {MODEL}.exobio_odds SELECT '*', 'Thin Carbon dioxide', 'Rocky body', unnest([140, 160]), 1000, 0.5, 2, 1000, 1e6;
+             INSERT INTO {MODEL}.exobio_species VALUES ('Tussock Ventusa', '$Codex_Ent_Tussocks_02_Name;', 'Tussock', '$Codex_Ent_Tussocks_Genus_Name;', 1000000),
+                 ('Tussock Propagito', '$Codex_Ent_Tussocks_09_Name;', 'Tussock', '$Codex_Ent_Tussocks_Genus_Name;', 1000000),
+                 ('Bacterium Vesicula', '$Codex_Ent_Bacterial_05_Name;', 'Bacterium', '$Codex_Ent_Bacterial_Genus_Name;', 1000000);
+             INSERT INTO {MODEL}.exobio_variant VALUES ('codex_ent_tussocks_09_f', 'Tussock Propagito', 'star', 'f,n', 9), ('codex_ent_tussocks_09_k', 'Tussock Propagito', 'star', 'k', 9),
+                 ('codex_ent_bacterial_05_tellurium', 'Bacterium Vesicula', 'material', 'f', 9);
+             INSERT INTO {MODEL}.exobio_variant_odds SELECT '*', 'Thin Carbon dioxide', 'Rocky body', unnest([140, 160]), 'codex_ent_tussocks_02_f', 'Tussock', 0.5;
+             INSERT INTO {MODEL}.exobio_variant_odds VALUES ('*', 'Thin Carbon dioxide', 'Rocky body', 140, 'codex_ent_bacterial_05_yttrium', 'Bacterium', 0.5);"
+        ))
+        .unwrap();
+        let body = |name: &str, temp: f64, star: &str, variants: &[&str]| {
+            serde_json::json!({"body": name, "cls": "Rocky body", "atmo": "thin carbon dioxide atmosphere", "temp": temp, "landable": true, "known": true, "bio": 2,
+                               "geo": 0, "genera": ["Bacterium", "Tussock"], "logged": 0, "logged_genera": [], "parent_star": star, "variants": variants})
+        };
+        let new_on = |sampled: &[&str], logged: &[&str]| -> Vec<(String, String)> {
+            let bodies = serde_json::json!([body("1 a", 152.0, "N", sampled), body("1 b", 153.0, "N", &[]), body("1 c", 154.0, "F", &[]), body("1 d", 155.0, "K_OrangeGiant", &[]), body("1 e", 165.0, "N", &[])]);
+            let mut rows: Vec<(String, String)> = con
+                .prepare(&sql["system_bodies"][0])
+                .unwrap()
+                .query_map(duckdb::params![bodies.to_string(), serde_json::json!(logged).to_string(), "N", 7_i64, 1_000_000_i64], |r| Ok((r.get("body")?, r.get("genera")?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            rows.sort();
+            rows.into_iter()
+                .map(|(b, genera): (String, String)| {
+                    let mut new: Vec<&str> = genera.split(';').filter(|g| g.ends_with("|new")).filter_map(|g| g.split('|').next()).collect();
+                    new.sort_unstable();
+                    (b, new.join(","))
+                })
+                .collect()
+        };
+        let expect = |rows: [(&str, &str); 5]| rows.map(|(b, g)| (b.to_string(), g.to_string())).to_vec();
+        let both = "Bacterium,Tussock";
+        let known = ["codex_ent_tussocks_09_f", "codex_ent_bacterial_05_tellurium"];
+        assert_eq!(new_on(&[], &known), expect([("1 a", both), ("1 b", both), ("1 c", both), ("1 d", both), ("1 e", "Tussock")]));
+        assert_eq!(new_on(&known, &known), expect([("1 a", ""), ("1 b", "Bacterium"), ("1 c", "Bacterium"), ("1 d", both), ("1 e", "Tussock")]));
+        assert_eq!(new_on(&known[..1], &["codex_ent_tussocks_09_k"]), expect([("1 a", both), ("1 b", both), ("1 c", both), ("1 d", "Bacterium"), ("1 e", both)]));
+    }
+
+    #[test]
+    fn the_codex_map_joins_reports_and_pois_and_drops_visited_sights() {
+        let sql = rendered_sql();
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(&format!(
+            "ATTACH ':memory:' AS cur; CREATE SCHEMA cur.model;
+             CREATE TABLE system_visited (system VARCHAR);
+             CREATE TABLE poi_visited (system VARCHAR);
+             CREATE TABLE {MODEL}.region (region_id BIGINT, region VARCHAR);
+             CREATE TABLE {MODEL}.region_map (region_id BIGINT, z_row INTEGER, x_start INTEGER, length INTEGER);
+             CREATE TABLE {MODEL}.codex_sighting (codex VARCHAR, entry VARCHAR, category VARCHAR, region_id BIGINT, systems INTEGER, system VARCHAR, x DOUBLE, y DOUBLE, z DOUBLE);
+             CREATE TABLE {MODEL}.poi (poi_id INTEGER, poi VARCHAR, poi_class VARCHAR);
+             CREATE TABLE {MODEL}.system_poi (poi_id INTEGER, system VARCHAR, x DOUBLE, y DOUBLE, z DOUBLE);
+             INSERT INTO {MODEL}.region VALUES (4, 'Arm'), (9, 'Rim');
+             INSERT INTO {MODEL}.region_map VALUES (4, 488, 0, 2048);
+             INSERT INTO {MODEL}.codex_sighting VALUES
+                 ('cry_wte', 'Albidium Ice Crystals', 'Phenomena', 4, 7, 'Shared', 10, 0, 0),
+                 ('dab', 'DAB Type Star', 'Stars', 4, 5, 'Dwarf A', 30, 0, 0), ('dab', 'DAB Type Star', 'Stars', 4, 6, 'Dwarf B', 20, 0, 0),
+                 ('dab', 'DAB Type Star', 'Stars', 9, 1, 'Dwarf C', 90, 0, 0);
+             INSERT INTO {MODEL}.poi VALUES (1, 'Albidum Ice Crystals', 'nsp'), (2, 'Q03-Type Anomaly', 'anomaly'), (3, 'Nebulae', 'gec'), (4, 'Guardian Beacon', 'guardian');
+             INSERT INTO {MODEL}.system_poi VALUES (1, 'Shared', 10, 0, 0), (1, 'Extra', 5, 0, 0), (2, 'Odd', 7, 0, 0), (3, 'Sight', 8, 0, 0), (3, 'Been', 1, 0, 0), (4, 'Ruin', 2, 0, 0);
+             INSERT INTO system_visited VALUES ('Been');"
+        ))
+        .unwrap();
+        let logged = |codex: &str, region: i64, entry: &str| CodexLogged {
+            codex: codex.into(),
+            region_id: Some(region),
+            entry: entry.into(),
+            category: String::new(),
+            system: String::new(),
+            at: String::new(),
+        };
+        let mine = logged_json(&[logged("dab", 9, "DAB Type Star"), logged("q_type", 4, "Q03-Type Anomaly")]);
+        let kinds = |category: &str| -> Vec<(i64, Option<String>, Option<i64>, Option<String>, bool, bool)> {
+            con.prepare(&sql["codex_kinds"][0])
+                .unwrap()
+                .query_map(duckdb::params![category, 0.0, 0.0, 0.0, mine], |r| Ok((r.get(0)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(7)?, r.get(8)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        let row = |region, entry: &str, systems, nearest: &str, here, anywhere| (region, Some(entry.to_string()), Some(systems), Some(nearest.to_string()), here, anywhere);
+        let none = (9, None, None, None, false, false);
+        assert_eq!(
+            kinds("Phenomena"),
+            [row(4, "Albidium Ice Crystals", 2, "Extra", false, false), row(4, "Q03-Type Anomaly", 1, "Odd", true, true), row(4, CATALOG_SIGHTS, 1, "Sight", false, false), none]
+        );
+        assert_eq!(kinds("Stars"), [row(4, "DAB Type Star", 11, "Dwarf B", false, true), row(9, "DAB Type Star", 1, "Dwarf C", true, true)]);
+        let sites = |category: &str, region: i64| -> Vec<(String, String)> {
+            con.prepare(&sql["codex_sites"][0])
+                .unwrap()
+                .query_map(duckdb::params![category, mine, region], |r| Ok((r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        let site = |label: &str, system: &str| (label.to_string(), system.to_string());
+        assert_eq!(sites("Phenomena", 4), [site("Albidium Ice Crystals", "Extra"), site("Albidium Ice Crystals", "Shared"), site("Nebulae", "Sight")]);
+        assert!(sites("Stars", 9).is_empty());
     }
 
     #[test]
@@ -1924,6 +1995,31 @@ mod tests {
         };
         assert_eq!(region("Straddle", Some(20786.6), Some(-9378.3)), Some(4));
         assert_eq!(region("Straddle", None, None), Some(9));
+    }
+
+    #[test]
+    fn service_nearest_offers_the_closest_listed_station_of_each_service() {
+        let sql = rendered_sql();
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(&format!(
+            "SET TimeZone = 'UTC'; ATTACH ':memory:' AS cur; CREATE SCHEMA {MODEL};
+             CREATE TABLE {MODEL}.station (system VARCHAR, station VARCHAR, is_listed BOOLEAN, is_carrier BOOLEAN, has_universal_cartographics BOOLEAN,
+                 has_vista_genomics BOOLEAN, has_repair BOOLEAN, has_restock BOOLEAN, large_pads INTEGER, last_reported TIMESTAMPTZ, x DOUBLE, y DOUBLE, z DOUBLE);
+             CREATE TABLE {MODEL}.station_service (system VARCHAR, station VARCHAR, is_listed BOOLEAN, technology_broker VARCHAR, material_trader VARCHAR, x DOUBLE, y DOUBLE, z DOUBLE);
+             INSERT INTO {MODEL}.station VALUES ('Near', 'A', true, false, true, true, true, true, 0, now(), 1, 0, 0),
+                                                ('Far', 'B', true, false, true, true, true, true, 2, now(), 5, 0, 0),
+                                                ('Stale', 'C-1', true, true, true, false, false, false, 1, TIMESTAMPTZ '2020-01-01 00:00:00+00', 1, 0, 0),
+                                                ('Fresh', 'C-2', true, true, true, false, false, false, 1, now(), 9, 0, 0);
+             INSERT INTO {MODEL}.station_service VALUES ('Gone', 'D', false, 'Human', 'Raw', 1, 0, 0),
+                                                        ('Trader', 'E', true, NULL, 'Manufactured', 3, 0, 0),
+                                                        ('Broker', 'F', true, 'Guardian', NULL, 4, 0, 0);"
+        ))
+        .unwrap();
+        let (names, cells) = query(&con, &sql["service_nearest"][0], pos_params(Some([0.0; 3]))).unwrap();
+        let rows: Vec<Row> = cells.into_iter().map(|c| Row::from_cells(&names, c).unwrap()).collect();
+        let shown: Vec<String> = rows.iter().map(|r| format!("{} {} {}", r.type_label.as_deref().unwrap(), r.system.as_deref().unwrap(), r.wide_text.as_deref().unwrap())).collect();
+        assert_eq!(shown, ["UC Near A", "UC CARR Fresh C-2", "VISTA Near A", "REPAIR Far B", "GRD TECH Broker F", "MANU MAT Trader E"]);
+        assert!(rows.iter().all(|r| r.grp() == ROW_SERVICE && r.type_label.as_ref().unwrap().len() <= 8));
     }
 
     #[test]
@@ -1962,17 +2058,15 @@ mod tests {
         );
         con.execute_batch("INSERT INTO system_visited (system, first_visited_utc) VALUES ('Near GGG', now()), ('Listed GGG', now()), ('Guess', now())").unwrap();
         assert_eq!(rows().iter().map(|(t, s, _)| (t.as_str(), s.as_str())).collect::<Vec<_>>(), [("~GGG", "Far guess"), ("GGG", "Far GGG")]);
-        con.execute_batch(&format!("CREATE TABLE {MODEL}.sector (sector VARCHAR, region_id BIGINT)")).unwrap();
-        let listed: Vec<(String, String, i64)> = con
-            .prepare(&sql["ggg_systems"][0])
+        let listed: Vec<(String, String, String)> = con
+            .prepare(&sql["green_giants"][0])
             .unwrap()
-            .query_map(duckdb::params![0.0, 0.0, 0.0, None::<String>, None::<String>, None::<i64>, None::<i64>, 10], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get("kind_count")?))
-            })
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        assert_eq!(listed, [("Far guess".to_string(), "~GGG".to_string(), 2), ("Far GGG".to_string(), "GGG".to_string(), 2)]);
+        let row = |system: &str, label: &str, detail: &str| (system.to_string(), label.to_string(), detail.to_string());
+        assert_eq!(listed, [row("Far GGG", "GGG", "Green class I gas giant"), row("Far guess", "~GGG", "Far guess 2")]);
     }
 
     #[test]

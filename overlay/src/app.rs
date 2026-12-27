@@ -3,14 +3,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
+use crate::codex_map::Catalogue;
 use crate::args::Args;
 use crate::database::{self, AliasOutcome, CarrierHop, CarrierStop, CarrierView, ExoSystemRow, MiniDensity, SystemLocal, SystemMap};
 use crate::dbworker::{Answer, Ask, DbWorker, Only, Results};
 use crate::exobio::{self, BodyList, Here, Sheet, Surface, SurfaceLine};
-use crate::bands::{self, Family, Mark};
-use crate::fss::{self, Fss, Resolved, ScreenBar, Shot};
-use crate::galaxy::{self, Galaxy, Giants};
-use crate::spectrum::Tip;
 use crate::journal::{self, Gated, Hop, JournalReader};
 use crate::kinds::{self, KINDS};
 use crate::lights::{self, Lights};
@@ -30,7 +27,7 @@ use crate::trace;
 use crate::voice::Voice;
 use crate::win::hotkeys::{self, Action};
 use crate::jump::{self, HereLine, Panel, RoutePopup};
-use crate::lookup::{Locate, Lookup, SystemInfo};
+use crate::lookup::{Locate, Lookup, SystemInfo, Visits};
 use crate::win::overlay::{FLASH_TIMER, HYPER_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Scene, Style, pulse_radius, standby_glow};
 use crate::prefs::{self, Prefs};
 use crate::win::screen;
@@ -51,6 +48,7 @@ const CARRIER_STOPS: usize = 5;
 const NEUTRON_ROWS: usize = 1;
 const POI_ROWS: usize = 1;
 const GGG_ROWS: usize = 2;
+const SERVICE_ROWS: usize = 10;
 const POI_TABLE_ROWS: usize = 10;
 const CONFIRMED_KIND_ROWS: i64 = 5;
 const ROUTE_ROWS: usize = 2;
@@ -132,17 +130,18 @@ pub enum Then {
     CarrierDestination,
     MapGrid,
     MapConfirmed,
-    MapGgg,
+    GreenGiants,
     MapCarriers,
     ConfirmedKind,
     Colony,
     Geology,
     Stats,
-    Codex,
+    CodexKinds(Catalogue),
+    CodexSites(Catalogue, u8),
     ExobioCodex,
     SectorNames,
+    SectorCells,
     SectorView { sector: String, locate: bool },
-    Trade,
     Outcomes,
     Exobio,
 }
@@ -183,8 +182,6 @@ macro_rules! scene {
             surface: $s.surface_line.as_ref(),
             system_list: $s.system_list.as_ref(),
             popup: $s.route_popup.as_ref().map(|(p, _)| p),
-            giants: $s.giants.as_ref(),
-            marks: $s.fss_prediction.as_ref().filter(|p| p.address == $s.here.address).map(|p| (p.bar, p.marks.as_slice(), p.tips.as_slice())),
             sectors: &$s.rows[SECT],
             density: $s.mini_density.as_ref(),
             route: jump::map_route(&$s.route_hops, $s.system.as_deref(), $s.loadout.as_ref().and_then(ship::unboosted_ceiling)),
@@ -209,15 +206,7 @@ pub struct App {
     publisher: crate::publish::Publisher,
     market_asked: Option<[f64; 3]>,
     carriers: Carriers,
-    fss: Fss,
     fss_open: bool,
-    fss_prediction: Option<Prediction>,
-    fss_blind: bool,
-    fss_watched: Option<Instant>,
-    fss_waiting: bool,
-    galaxy: Galaxy,
-    galaxy_hidden: bool,
-    giants: Option<Giants>,
     carrier_asked: Option<[f64; 3]>,
     req: u64,
     pending: HashMap<u64, Then>,
@@ -231,7 +220,6 @@ pub struct App {
     pub marks_pane: Overlay,
     pub system_pane: Overlay,
     pub coords_pane: Overlay,
-    pub giants_pane: Overlay,
     pub surface_pane: Overlay,
     pub clock_pane: Overlay,
     pub range_pane: Overlay,
@@ -253,6 +241,10 @@ pub struct App {
     geology: Vec<(String, String)>,
     game_h: i32,
     lookup: Lookup,
+    visits: Visits,
+    recalled: Option<i64>,
+    arrived_at: String,
+    visit: Vec<Value>,
     locate: Locate,
     infos: HashMap<String, Option<SystemInfo>>,
     route_hops: Vec<Hop>,
@@ -286,6 +278,7 @@ pub struct App {
     unsolvable: HashMap<String, (String, i64)>,
     follow: Option<Follow>,
     carrier_rows: Option<Vec<Row>>,
+    service_rows: Option<Vec<Row>>,
     carrier_target: Option<String>,
     carrier_target_pos: Option<[f64; 3]>,
     carrier: Option<journal::Carrier>,
@@ -326,12 +319,12 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(args: Args, worker: DbWorker, fss: Fss, game_h: i32, panes: [Overlay; 14]) -> App {
-        let [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
+    pub fn new(args: Args, worker: DbWorker, game_h: i32, panes: [Overlay; 13]) -> App {
+        let [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, surface_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
         let tables = [
             TargetTable::new(
                 theme::nearest_columns(),
-                KINDS.len() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + POI_ROWS + GGG_ROWS + ROUTE_ROWS,
+                KINDS.len() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + POI_ROWS + GGG_ROWS + SERVICE_ROWS + ROUTE_ROWS,
                 NEAREST_TITLE,
                 true,
                 true,
@@ -350,7 +343,7 @@ impl App {
             TargetTable::new(theme::carrier_jump_columns(), CARRIER_STOPS + 1, CARRIER_TITLE, true, false).untitled(),
             TargetTable::new(
                 theme::plan_nearest_columns(),
-                KINDS.iter().map(|k| k.by_mass.len().max(1)).sum::<usize>() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + GGG_ROWS,
+                KINDS.iter().map(|k| k.by_mass.len().max(1)).sum::<usize>() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + GGG_ROWS + SERVICE_ROWS,
                 NEAREST_TITLE,
                 true,
                 true,
@@ -369,12 +362,7 @@ impl App {
             market: Market::start(),
             market_asked: None,
             carriers: Carriers::start(),
-            fss,
             fss_open: false,
-            fss_prediction: None,
-            fss_blind: false,
-            fss_watched: None,
-            fss_waiting: false,
             carrier_asked: None,
             req: 0,
             pending: HashMap::new(),
@@ -387,7 +375,6 @@ impl App {
             marks_pane,
             system_pane,
             coords_pane,
-            giants_pane,
             surface_pane,
             clock_pane,
             range_pane,
@@ -395,9 +382,6 @@ impl App {
             status_pane,
             route_popup: None,
             route_planning: false,
-            galaxy: Galaxy::start(crate::paths::screenshot_dir().join("galaxy")),
-            galaxy_hidden: false,
-            giants: None,
             here: Here::default(),
             system_local: HashMap::new(),
             local_asked: Vec::new(),
@@ -412,6 +396,10 @@ impl App {
             geology: Vec::new(),
             game_h,
             lookup: Lookup::start(),
+            visits: Visits::start(),
+            recalled: None,
+            arrived_at: String::new(),
+            visit: Vec::new(),
             locate: Locate::start(),
             infos: HashMap::new(),
             route_hops: Vec::new(),
@@ -444,6 +432,7 @@ impl App {
             unsolvable: HashMap::new(),
             follow: None,
             carrier_rows: None,
+            service_rows: None,
             carrier_target: None,
             carrier_target_pos: None,
             painted_pos: None,
@@ -493,11 +482,11 @@ impl App {
         scene!(self)
     }
 
-    fn panes(&self) -> [&Overlay; 14] {
-        [&self.ui, &self.top, &self.map, &self.plan, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.giants_pane, &self.surface_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
+    fn panes(&self) -> [&Overlay; 13] {
+        [&self.ui, &self.top, &self.map, &self.plan, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.surface_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
     }
 
-    fn panes_mut(&mut self) -> [&mut Overlay; 14] {
+    fn panes_mut(&mut self) -> [&mut Overlay; 13] {
         [
             &mut self.ui,
             &mut self.top,
@@ -507,7 +496,6 @@ impl App {
             &mut self.marks_pane,
             &mut self.system_pane,
             &mut self.coords_pane,
-            &mut self.giants_pane,
             &mut self.surface_pane,
             &mut self.clock_pane,
             &mut self.range_pane,
@@ -522,7 +510,7 @@ impl App {
 
     pub fn pane_mut(&mut self, hwnd: windows::Win32::Foundation::HWND) -> &mut Overlay {
         let at = self.panes().iter().position(|p| p.hwnd == hwnd).unwrap_or(0);
-        self.panes_mut().into_iter().nth(at).expect("fourteen panes")
+        self.panes_mut().into_iter().nth(at).expect("thirteen panes")
     }
 
     pub fn dropped(&mut self, hwnd: windows::Win32::Foundation::HWND) {
@@ -547,11 +535,8 @@ impl App {
         if scene.popup.is_some() {
             self.popup.refresh(&scene);
         }
-        if scene.marks.is_some() {
+        if self.fss_open {
             self.marks_pane.refresh(&scene);
-        }
-        if scene.giants.is_some() {
-            self.giants_pane.refresh(&scene);
         }
         let flashing = self.tables.iter().any(TargetTable::flashing);
         if flashing && !self.flash_running {
@@ -600,6 +585,18 @@ impl App {
         self.ask(vec![Ask::SetSettings { pairs: chosen.settings() }], Then::Saved, true, None);
         if chosen.dss_min != was.dss_min {
             self.ask_system_map();
+        }
+    }
+
+    fn set_fss_width(&mut self, permille: u32, save: bool) {
+        let chosen = Prefs { fss_width: permille, ..prefs::get() };
+        if chosen != prefs::get() {
+            prefs::set(chosen);
+            self.restyle();
+        }
+        if save {
+            say!("settings: FSS bar {}", prefs::share_of_height(permille));
+            self.ask(vec![Ask::SetSettings { pairs: chosen.settings() }], Then::Saved, true, None);
         }
     }
 
@@ -788,14 +785,14 @@ impl App {
             }
             Then::Outcomes => self.took_outcomes(r),
             Then::Exobio => self.took_exobio(r),
-            Then::Trade => {
-                if let Some(Answer::Trade(rows)) = r.remove("trade_targets") {
-                    main_window::show_trade(rows);
-                }
-            }
             Then::SectorNames => {
                 if let Some(Answer::Names(names)) = r.remove("sector_names") {
                     main_window::show_sector_names(names);
+                }
+            }
+            Then::SectorCells => {
+                if let Some(Answer::Cells(cells)) = r.remove("sector_cells") {
+                    main_window::show_sector_cells(cells);
                 }
             }
             Then::SectorView { sector, locate } => match r.remove("sector_view") {
@@ -829,9 +826,9 @@ impl App {
                     self.update_surface();
                 }
             }
-            Then::MapGgg => {
-                if let Some(Answer::Points(labels, pts)) = r.remove("map_ggg") {
-                    main_window::show_map_ggg(&labels, &pts);
+            Then::GreenGiants => {
+                if let Some(Answer::GreenGiants(giants)) = r.remove("green_giants") {
+                    main_window::show_green_giants(giants);
                 }
             }
             Then::MapCarriers => {
@@ -851,9 +848,14 @@ impl App {
                     main_window::show_exobio_codex(regions);
                 }
             }
-            Then::Codex => {
-                if let Some(Answer::Codex(view)) = r.remove("codex") {
-                    main_window::show_codex(*view);
+            Then::CodexKinds(catalogue) => {
+                if let Some(Answer::CodexKinds(regions)) = r.remove("codex_kinds") {
+                    main_window::show_codex_kinds(catalogue, regions);
+                }
+            }
+            Then::CodexSites(catalogue, region) => {
+                if let Some(Answer::CodexSites(sites)) = r.remove("codex_sites") {
+                    main_window::show_codex_sites(catalogue, region, sites);
                 }
             }
         }
@@ -866,7 +868,7 @@ impl App {
         let moved = p.xyz.is_some() && p.xyz != self.pos;
         if moved {
             self.pos = p.xyz;
-            self.ask_trade();
+            self.show_engineers();
         }
         if record {
             self.advance_route(&system);
@@ -910,9 +912,13 @@ impl App {
         row
     }
 
+    fn service_named(row: Row) -> Row {
+        Row { type_label: row.detail.clone(), ..row }
+    }
+
     fn dress_nearest(&self, mut rows: Vec<Row>) -> Vec<Row> {
         for row in &mut rows {
-            if row.grp() == ROW_CARRIER && self.system.is_some() && row.system == self.system {
+            if matches!(row.grp(), ROW_CARRIER | ROW_SERVICE) && self.system.is_some() && row.system == self.system {
                 row.arrived_text = row.wide_text.clone();
             }
         }
@@ -1148,6 +1154,9 @@ impl App {
         if moved || self.ggg_rows.is_none() {
             asks.push(Ask::GggNearest { pos });
         }
+        if moved || self.service_rows.is_none() {
+            asks.push(Ask::ServiceNearest { pos });
+        }
         asks.push(Ask::AdjacentSectors { pos });
         if moved || self.mini_density.is_none() {
             asks.push(Ask::MinimapDensity { pos });
@@ -1183,13 +1192,6 @@ impl App {
         if let Some(Answer::Outcomes(rows)) = r.remove("outcomes") {
             main_window::show_outcomes(rows);
         }
-    }
-
-    fn ask_trade(&mut self) {
-        if let Some(pos) = self.pos {
-            self.ask(vec![Ask::TradeTargets { pos }], Then::Trade, false, Some("trade"));
-        }
-        self.show_engineers();
     }
 
     fn set_carrier_target(&mut self, target: String) {
@@ -1388,8 +1390,7 @@ impl App {
     fn show_engineers(&self) {
         if let Some(pos) = self.pos {
             main_window::show_engineers(crate::engineers::nearest(pos));
-            main_window::show_guardian(crate::alien::nearest(pos, crate::alien::GUARDIAN));
-            main_window::show_thargoid(crate::alien::nearest(pos, crate::alien::THARGOID));
+            main_window::show_ship(pos);
         }
     }
 
@@ -1421,6 +1422,10 @@ impl App {
         if let Some(rows) = take_rows(&mut r, "ggg_nearest") {
             self.ggg_rows = Some(rows);
         }
+        if let Some(rows) = take_rows(&mut r, "service_nearest") {
+            self.service_rows = Some(rows);
+        }
+        let services = self.service_rows.clone().unwrap_or_default();
         let ggg = self.ggg_rows.clone().unwrap_or_default();
         let by_letter = take_rows(&mut r, "confirmed_targets").unwrap_or_default();
         let confirmed = Self::nearest_per_kind(&by_letter);
@@ -1429,6 +1434,7 @@ impl App {
         plan_nearest.extend(self.carrier_rows.clone().unwrap_or_default());
         plan_nearest.extend(self.neutron_rows.clone().unwrap_or_default());
         plan_nearest.extend(ggg.iter().cloned());
+        plan_nearest.extend(services.iter().cloned().map(Self::service_named));
         self.tables[PLAN_NEAR].show(plan_nearest.clone());
         self.rows[PLAN_NEAR] = plan_nearest;
         let mut nearest = confirmed.clone();
@@ -1441,6 +1447,7 @@ impl App {
         let pois = self.poi_rows.clone().unwrap_or_default();
         nearest.extend(pois.iter().take(POI_ROWS).cloned());
         nearest.extend(ggg);
+        nearest.extend(services);
         nearest.extend(self.route_rows());
         let mut nearest = self.dress_nearest(nearest);
         nearest.sort_by(|a, b| a.dist_ly.unwrap_or(f64::INFINITY).total_cmp(&b.dist_ly.unwrap_or(f64::INFINITY)));
@@ -1774,11 +1781,6 @@ impl App {
         true
     }
 
-    fn flash(&mut self, title: String) {
-        self.route_popup = Some((RoutePopup { title, rows: Vec::new(), neutron: None }, Instant::now() + ROUTE_POPUP));
-        self.redraw();
-    }
-
     fn start_planning(&mut self, dest: &str) {
         let title = format!("Plotting a neutron route to {dest}");
         self.route_popup = Some((RoutePopup { title, rows: Vec::new(), neutron: Some(true) }, Instant::now() + ROUTE_PLAN_MAX));
@@ -1811,62 +1813,6 @@ impl App {
         }
         let scene = scene!(self);
         self.popup.refresh(&scene);
-    }
-
-    fn capture_galaxy(&mut self) {
-        if self.gui() != GUI_GALAXY_MAP {
-            self.note("galaxy: not captured -- open the galaxy map first");
-            self.flash("Open the galaxy map to capture it".into());
-            return;
-        }
-        if self.galaxy_hidden {
-            return;
-        }
-        for pane in self.panes() {
-            pane.hide_from_capture(true);
-        }
-        self.galaxy_hidden = true;
-        self.giants = None;
-        self.check_focus();
-        self.flash("Looking for giants\u{2026}".into());
-        self.galaxy.shoot(galaxy::Shot { system: self.system.clone(), address: self.here.address, pos: self.pos });
-    }
-
-    fn drain_galaxy(&mut self) {
-        for outcome in self.galaxy.drain() {
-            for pane in self.panes() {
-                pane.hide_from_capture(false);
-            }
-            self.galaxy_hidden = false;
-            match outcome {
-                Ok(capture) => {
-                    let circled = capture.giants.rings.iter().filter(|r| !r.dim).count();
-                    let dim = capture.giants.rings.len() - circled;
-                    let holes = capture.giants.holes.len();
-                    self.note(&format!("galaxy: saved {}, {} stars, {circled} giant(s), {dim} doubtful, {holes} black hole(s)", capture.path.display(), capture.stars));
-                    self.giants = Some(capture.giants);
-                    let mut parts = vec![match circled {
-                        0 => "No giants found".to_string(),
-                        1 => "1 giant circled".to_string(),
-                        n => format!("{n} giants circled"),
-                    }];
-                    match holes {
-                        0 => {}
-                        1 => parts.push("1 black hole".into()),
-                        n => parts.push(format!("{n} black holes")),
-                    }
-                    if dim > 0 {
-                        parts.push(format!("{dim} doubtful"));
-                    }
-                    self.flash(parts.join(", "));
-                    self.check_focus();
-                }
-                Err(e) => {
-                    self.note(&format!("galaxy: capture failed: {e}"));
-                    self.flash(format!("Galaxy map not captured: {e}"));
-                }
-            }
-        }
     }
 
     fn assert_alias(&mut self) {
@@ -2425,9 +2371,10 @@ impl App {
         self.set_planning(GUI_SHOWS_PLANNING.contains(&gui));
         self.ui.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         let cockpit = shown && !GUI_HIDES_TOP.contains(&gui);
+        let bars = cockpit || (shown && gui == GUI_FSS);
         self.top.set_visible(cockpit && self.jump.is_some() && self.surface_body().is_none());
         self.nearest_pane.set_visible(cockpit && self.tables[NEAR].visible);
-        self.status_pane.set_visible(cockpit && self.surface_body().is_none() && self.jump.as_ref().is_some_and(|p| p.here.is_some()));
+        self.status_pane.set_visible(bars && self.surface_body().is_none() && self.jump.as_ref().is_some_and(|p| p.here.is_some()));
         self.map.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         self.plan.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         self.system_pane.set_visible(shown && gui == GUI_SYSTEM_MAP && (self.system_list.is_some() || !self.system_sheets.is_empty()));
@@ -2436,16 +2383,12 @@ impl App {
         self.clock_pane.set_visible(focused && !self.clock_text.is_empty());
         let range = self.range_shown();
         let errands = !self.carrier_state.is_empty() || self.neutron_plot.is_some() || self.tour_line.is_some();
-        self.range_pane.set_visible(shown && (range || (cockpit && errands)));
+        self.range_pane.set_visible(shown && (range || (bars && errands)));
         if self.route_popup.as_ref().is_some_and(|(_, until)| Instant::now() >= *until) {
             self.route_popup = None;
         }
         self.popup.set_visible(shown && self.route_popup.is_some());
-        if gui != GUI_GALAXY_MAP {
-            self.giants = None;
-        }
-        self.giants_pane.set_visible(shown && self.giants.as_ref().is_some_and(|g| !g.rings.is_empty() || !g.holes.is_empty()));
-        self.marks_pane.set_visible(shown && gui == GUI_FSS && self.prediction().is_some_and(|p| !p.marks.is_empty() || !p.tips.is_empty()));
+        self.marks_pane.set_visible(shown && gui == GUI_FSS);
         self.sync_pulse();
     }
 
@@ -2457,7 +2400,6 @@ impl App {
 
     fn tick_inner(&mut self) {
         self.drain_db();
-        self.drain_fss();
         if let Some(quotes) = self.market.drain() {
             main_window::show_tritium(quotes);
         }
@@ -2497,31 +2439,30 @@ impl App {
                 UiAsk::MapConfirmed => {
                     self.ask(vec![Ask::MapConfirmed], Then::MapConfirmed, false, Some("map_confirmed"))
                 }
-                UiAsk::MapGgg => self.ask(vec![Ask::MapGgg], Then::MapGgg, false, Some("map_ggg")),
+                UiAsk::GreenGiants => self.ask(vec![Ask::GreenGiants], Then::GreenGiants, false, Some("green_giants")),
                 UiAsk::MapCarriers => self.ask(vec![Ask::MapCarriers], Then::MapCarriers, false, Some("map_carriers")),
                 UiAsk::Stats => self.ask(vec![Ask::Stats], Then::Stats, false, Some("stats")),
                 UiAsk::ExobioCodex => {
                     let ask = Ask::ExobioCodex { journal_dir: self.args.journal_dir.clone() };
                     self.ask(vec![ask], Then::ExobioCodex, false, Some("exobio_codex"))
                 }
-                UiAsk::Codex { region_id } => {
-                    let ask = Ask::Codex {
-                        region_id,
-                        sector: self.sector.clone(),
-                        pos: self.pos,
-                        journal_dir: self.args.journal_dir.clone(),
-                    };
-                    self.ask(vec![ask], Then::Codex, false, Some("codex"))
+                UiAsk::CodexKinds { catalogue } => {
+                    let ask = Ask::CodexKinds { catalogue, pos: self.pos, journal_dir: self.args.journal_dir.clone() };
+                    self.ask(vec![ask], Then::CodexKinds(catalogue), false, Some(&format!("codex_kinds {}", catalogue.category())))
+                }
+                UiAsk::CodexSites { catalogue, region } => {
+                    let ask = Ask::CodexSites { catalogue, region, journal_dir: self.args.journal_dir.clone() };
+                    self.ask(vec![ask], Then::CodexSites(catalogue, region), false, Some(&format!("codex_sites {}", catalogue.category())))
                 }
                 UiAsk::SectorNames => self.ask(vec![Ask::SectorNames], Then::SectorNames, false, Some("sector_names")),
+                UiAsk::SectorCells => self.ask(vec![Ask::SectorCells], Then::SectorCells, false, Some("sector_cells")),
                 UiAsk::SectorView { sector, column, limit, locate } => self.ask(
                     vec![Ask::SectorView { sector: sector.clone(), column, limit }],
                     Then::SectorView { sector, locate },
                     false,
                     Some("sector_view"),
                 ),
-                UiAsk::Trade => self.ask_trade(),
-                UiAsk::Engineers | UiAsk::Alien => self.show_engineers(),
+                UiAsk::Engineers => self.show_engineers(),
                 UiAsk::Carrier => self.refresh_carrier(),
                 UiAsk::CarrierRoute { destination: target } => {
                     say!("carrier destination set to {target}: the Carrier tab has the next jump");
@@ -2539,12 +2480,7 @@ impl App {
                         self.ask(vec![Ask::SetSettings { pairs }], Then::Saved, true, None);
                     }
                 }
-                UiAsk::KeepFssCaptures(on) => {
-                    crate::fss::set_keep_all(on);
-                    say!("fss: {}", if on { "keeping every capture" } else { "keeping only the latest capture" });
-                    let pairs = vec![(crate::fss::KEEP_SETTING.to_string(), on.to_string())];
-                    self.ask(vec![Ask::SetSettings { pairs }], Then::Saved, true, None);
-                }
+                UiAsk::FssWidth { permille, save } => self.set_fss_width(permille, save),
                 UiAsk::SectorBest { sector, column, kind } => self.ask(
                     vec![Ask::SectorBest { sector: sector.clone(), column }],
                     Then::Picked { sector, kind },
@@ -2589,11 +2525,6 @@ impl App {
             let _p = self.timing.phase("key_alias");
             self.assert_alias();
         }
-        if hotkeys::take_galaxy() && focus::is_foreground() {
-            let _p = self.timing.phase("key_galaxy");
-            self.capture_galaxy();
-        }
-        self.drain_galaxy();
         if let Some(pressed) = hotkeys::take()
             && focus::is_foreground() {
                 let _p = self.timing.phase("key");
@@ -2655,12 +2586,11 @@ impl App {
         self.record_revealed(rows, note);
         self.publish(&events);
         let at = self.surface_at();
-        let here = &mut self.here;
         let folded = events.iter().fold(false, |changed, e| {
-            let moved = here.fold(e);
+            let moved = self.fold_here(e);
             let sampled = journal::event_name(e) == "ScanOrganic" && matches!(e.get("ScanType").and_then(Value::as_str), Some("Log" | "Sample"));
             if let (true, Some(at)) = (moved && sampled, at) {
-                here.sampled_at(at);
+                self.here.sampled_at(at);
             }
             moved | changed
         });
@@ -2689,15 +2619,6 @@ impl App {
                 && let Some(scan) = journal::star_scan(e) {
                     outcome_asks.push(Ask::OutcomeScan { system: scan.system, body: scan.body, star_type: scan.star_type });
                 }
-            if name == "FSSDiscoveryScan" && self.fss_open {
-                self.fss.shoot(Shot { settle: fss::HONK_SETTLE, address: self.here.address, reason: fss::HONK, resolved: None });
-            }
-            if name == "Scan"
-                && self.fss_open
-                && let Some(resolved) = fss_resolved(e)
-            {
-                self.fss.shoot(Shot { settle: fss::SCAN_SETTLE, address: self.here.address, reason: "scan", resolved: Some(resolved) });
-            }
             if name == "FSSAllBodiesFound"
                 && let Some(system) = journal::all_bodies_found(e) {
                     outcome_asks.push(Ask::OutcomeComplete { system });
@@ -2714,14 +2635,12 @@ impl App {
             let _p = self.timing.phase("lights");
             if let Gated::Changed(status) = journal::read_status(&self.args.journal_dir, &mut self.status_mtime) {
                 let open = status.get("GuiFocus").and_then(Value::as_u64) == Some(GUI_FSS);
-                if open && !self.fss_open {
-                    self.fss_blind = false;
-                    if self.prediction().is_none() {
-                        self.fss.shoot(Shot { settle: fss::OPEN_SETTLE, address: self.here.address, reason: fss::OPEN, resolved: None });
-                    }
-                }
+                let opened = open && !self.fss_open;
                 self.fss_open = open;
                 self.status = Some(status);
+                if opened {
+                    self.redraw();
+                }
             }
             if let Some(clip) = self.voice.take(self.status.as_ref()) {
                 notify::speak(clip, prefs::get().sound);
@@ -2753,7 +2672,7 @@ impl App {
                 Err(e) => say!("lookup {name}: {e}"),
             }
         }
-        if self.seed_here() {
+        if self.recall_visits() | self.seed_here() {
             self.ask_system_map();
         }
         let panel = self.next_jump.clone().and_then(|(target, class)| {
@@ -2814,15 +2733,10 @@ impl App {
             bodies: self.here.body_count.map_or(known.bodies, |n| n.max(0) as usize),
             bio_bodies: bio_bodies.max(known.bio_bodies),
             bio_named: self.here.bio_named(),
-            predicted_bio: match self.prediction() {
-                Some(p) if !self.here.complete => bands::bio_candidates(&p.marks, &self.here.scanned_with_atmosphere()),
-                _ => 0,
-            },
             geo: (geo.max(0) as usize).max(known.geo),
             stations: known.stations,
             carriers: known.carriers,
         };
-        let predicted = self.prediction().map_or(&[][..], |p| p.notable.as_slice());
         let geo_new = self.system_map.bodies.iter().any(|b| b.geo_new == Some(true));
         let bio_new = exobio::unnamed_bio_new(&self.here, &self.system_map);
         let genera = exobio::revealed_genera(&self.here, &self.system_map);
@@ -2832,7 +2746,38 @@ impl App {
         let green = jump::green_giants(self.here.green_giants());
         let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
         let carriers_shut = jump::carriers_shut(&known);
-        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(predicted, known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
+        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
+    }
+
+    fn fold_here(&mut self, e: &Value) -> bool {
+        let changed = self.here.fold(e);
+        if changed && journal::POS_EVENTS.contains(&journal::event_name(e)) {
+            self.arrived_at = e.get("timestamp").and_then(Value::as_str).unwrap_or_default().to_string();
+            self.visit.clear();
+        } else if journal::is_survey(e) {
+            self.visit.push(e.clone());
+        }
+        changed
+    }
+
+    fn recall_visits(&mut self) -> bool {
+        if self.here.address != self.recalled {
+            self.recalled = self.here.address;
+            if let Some(address) = self.recalled {
+                self.visits.ask(&self.args.journal_dir, address);
+            }
+        }
+        let mut changed = false;
+        for (address, mut earlier) in self.visits.take() {
+            earlier.retain(|e| e.get("timestamp").and_then(Value::as_str).is_some_and(|at| at < self.arrived_at.as_str()));
+            if Some(address) != self.here.address || earlier.is_empty() {
+                continue;
+            }
+            self.here = self.here.recalled(&earlier, &self.visit);
+            say!("recalled {} journal event(s) from earlier visits to {}", earlier.len(), self.here.system.as_deref().unwrap_or("here"));
+            changed = true;
+        }
+        changed
     }
 
     fn seed_here(&mut self) -> bool {
@@ -2904,7 +2849,7 @@ impl App {
             self.refresh(true);
         } else {
             for e in self.reader.harvest() {
-                self.here.fold(&e);
+                self.fold_here(&e);
             }
             self.seed_here();
             self.ask_system_map();
@@ -2944,64 +2889,6 @@ impl App {
         }
         self.check_focus();
         self.redraw();
-    }
-
-    fn prediction(&self) -> Option<&Prediction> {
-        self.fss_prediction.as_ref().filter(|p| p.address == self.here.address)
-    }
-
-    fn drain_fss(&mut self) {
-        let mut changed = false;
-        for watch in self.fss.drain() {
-            if watch.reason == fss::WATCH {
-                self.fss_waiting = false;
-            }
-            if watch.address != self.here.address {
-                continue;
-            }
-            let Some(sighting) = watch.sighting else {
-                if !self.fss_blind && self.prediction().is_none() {
-                    say!("fss: no spectrum bar on screen yet");
-                    self.fss_blind = true;
-                }
-                continue;
-            };
-            let first = self.prediction().is_none() && [fss::OPEN, fss::WATCH, fss::HONK].contains(&watch.reason);
-            let honked = watch.reason == fss::HONK && self.prediction().is_some_and(|p| p.marks.is_empty());
-            if !first && !honked {
-                continue;
-            }
-            let marks = bands::marks(&sighting.slots, &sighting.icons);
-            say!(
-                "fss: predicted {} mark(s), {} unknown, from {} lit slot(s) in the {} reading",
-                marks.len(),
-                bands::unknown(&marks),
-                sighting.slots.len(),
-                watch.reason
-            );
-            self.fss_prediction =
-                Some(Prediction {
-                    address: watch.address,
-                    bar: sighting.bar,
-                    notable: bands::notable(&marks),
-                    marks,
-                    tips: sighting.tips,
-                });
-            changed = true;
-        }
-        if self.fss_open
-            && self.prediction().is_none()
-            && !self.fss_waiting
-            && self.fss_watched.is_none_or(|t| t.elapsed() >= fss::WATCH_EVERY)
-        {
-            self.fss.shoot(Shot { settle: Duration::ZERO, address: self.here.address, reason: fss::WATCH, resolved: None });
-            self.fss_waiting = true;
-            self.fss_watched = Some(Instant::now());
-        }
-        if changed {
-            self.redraw();
-            self.check_focus();
-        }
     }
 
     pub fn shutdown(&mut self) {
@@ -3112,25 +2999,4 @@ fn local_hh_mm() -> String {
     use windows::Win32::System::SystemInformation::GetLocalTime;
     let t = unsafe { GetLocalTime() };
     format!("{:02}:{:02}", t.wHour, t.wMinute)
-}
-
-fn fss_resolved(e: &Value) -> Option<Resolved> {
-    if e.get("ScanType").and_then(Value::as_str) != Some("Detailed") {
-        return None;
-    }
-    let body = e.get("BodyName").and_then(Value::as_str)?.to_string();
-    let class = match (e.get("PlanetClass").and_then(Value::as_str), e.get("StarType").and_then(Value::as_str)) {
-        (Some(planet), _) => planet.to_string(),
-        (None, Some(star)) => format!("Star {star}"),
-        (None, None) => return None,
-    };
-    Some(Resolved { body, class })
-}
-
-struct Prediction {
-    address: Option<i64>,
-    bar: ScreenBar,
-    marks: Vec<Mark>,
-    notable: Vec<Family>,
-    tips: Vec<Tip>,
 }

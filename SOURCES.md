@@ -34,7 +34,7 @@ Web services, schemas and coverage change: check terms, API limits and licence b
 - **Spansh** `api/dump` and `api/stations/search`, and **EDSM** `api-v1/system` and `api-system-v1/bodies`: live lookups for a jump target, carriers and markets.
 - **Compiled-in tables**, fetched at build time by `overlay/*.py`: EDCD's [FDevIDs](https://github.com/EDCD/FDevIDs) and [coriolis-data](https://github.com/EDCD/coriolis-data) (engineers and modules), the [Elite Dangerous Wiki](https://elite-dangerous.fandom.com/) (Guardian and Thargoid sites), and [Elite Dangerous Utilities](https://elitedangerousutilities.azurewebsites.net/) (Sirius brokers).
 - **The FSS spectrum's ranges** come from [Deep Space Network: in-depth spectral analysis](https://ed-dsn.net/en/in-depth-spectral-analysis/): each body and signal type's range on the bar, LOW to HIGH, and its icon.
-  The ranges are drawn in the page's 2018 images (`AFreq_EN_*.png`, `landables_bodies_EN.png`, `gaz_giants_EN.png`), not stated as numbers; `bands::RANGES` holds them as measured from those images on 2026-11-01, and `overlay/DESIGN.md` (*The FSS spectrum's ranges*) says how.
+  The ranges are drawn in the page's 2018 images (`AFreq_EN_*.png`, `landables_bodies_EN.png`, `gaz_giants_EN.png`), not stated as numbers; `bands::RANGES` holds them as measured from those images on 2026-11-01, but for the start of asteroid clusters (`overlay/DESIGN.md`, *The FSS range bars*).
   Checked against the commander's own resolved icons the same day: every label but one fell inside its type's range, within about 0.005.
 
 ## How the sources relate

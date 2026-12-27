@@ -8,7 +8,7 @@ use windows::Win32::UI::Controls::{
 use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, WINDOW_STYLE, WS_CHILD, WS_EX_CLIENTEDGE, WS_TABSTOP};
 use windows::core::PCWSTR;
 
-use crate::database::TradeRow;
+use crate::database::SiteRow;
 use crate::table::{light_years, thousands};
 use crate::win::clipboard;
 
@@ -17,19 +17,19 @@ use super::expected_table::{autosize_columns, colour_row, highlight_selection, i
 const COLUMNS: [(&str, bool); 5] =
     [("Type", false), ("System", false), ("Station", false), ("Distance (Ly)", true), ("Note", false)];
 
-pub struct TradeTable {
+pub struct SiteTable {
     pub list: HWND,
-    rows: Vec<TradeRow>,
+    rows: Vec<SiteRow>,
     systems: Vec<String>,
     highlight: Cell<Option<usize>>,
 }
 
-fn arrival(ls: Option<f64>) -> String {
-    ls.map_or(String::new(), |ls| format!("{} ls from the star", thousands(ls, 0)))
+fn arrival(ls: f64) -> String {
+    format!("{} ls from the star", thousands(ls, 0))
 }
 
-impl TradeTable {
-    pub fn create(parent: HWND, instance: HINSTANCE) -> Result<TradeTable, String> {
+impl SiteTable {
+    pub fn create(parent: HWND, instance: HINSTANCE) -> Result<SiteTable, String> {
         let style = LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS;
         let list = unsafe {
             CreateWindowExW(
@@ -50,7 +50,7 @@ impl TradeTable {
         .map_err(|e| e.to_string())?;
         style_list(list);
         insert_columns(list, &COLUMNS);
-        let table = TradeTable {
+        let table = SiteTable {
             list,
             rows: Vec::new(),
             systems: Vec::new(),
@@ -60,7 +60,7 @@ impl TradeTable {
         Ok(table)
     }
 
-    pub fn show_rows(&mut self, rows: Vec<TradeRow>) {
+    pub fn show_rows(&mut self, rows: Vec<SiteRow>) {
         self.rows = rows;
         self.fill();
     }
@@ -80,7 +80,7 @@ impl TradeTable {
                     r.system.clone(),
                     r.station.clone(),
                     r.dist_ly.map_or(String::new(), light_years),
-                    r.note.clone().unwrap_or_else(|| arrival(r.arrival_ls)),
+                    arrival(r.arrival_ls),
                 ]
             })
             .collect();

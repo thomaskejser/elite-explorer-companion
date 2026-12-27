@@ -22,11 +22,10 @@ pub enum Action {
     MarkWrong,
     NeutronRoute,
     AliasRouted,
-    GalaxyCapture,
     Tour,
 }
 
-pub const BINDINGS: [(&str, Action); 9] = [
+pub const BINDINGS: [(&str, Action); 8] = [
     ("page down", Action::NextTable),
     ("page up", Action::PrevTable),
     ("down", Action::NextRow),
@@ -34,7 +33,6 @@ pub const BINDINGS: [(&str, Action); 9] = [
     ("shift+backspace", Action::MarkWrong),
     ("shift+n", Action::NeutronRoute),
     ("shift+a", Action::AliasRouted),
-    ("shift+s", Action::GalaxyCapture),
     ("shift+t", Action::Tour),
 ];
 
@@ -47,7 +45,6 @@ pub fn description(action: Action) -> &'static str {
         Action::MarkWrong => "mark the selected row as not existing",
         Action::NeutronRoute => "neutron route to the selected row (again to clear)",
         Action::AliasRouted => "the selected row is the plotted route's destination, renamed",
-        Action::GalaxyCapture => "capture the galaxy map",
         Action::Tour => "tour every ticked destination within 1,000 Ly (again to clear)",
     }
 }
@@ -61,7 +58,6 @@ fn setting_key(action: Action) -> &'static str {
         Action::MarkWrong => "mark_wrong",
         Action::NeutronRoute => "neutron_route",
         Action::AliasRouted => "alias_routed",
-        Action::GalaxyCapture => "galaxy_capture",
         Action::Tour => "tour",
     }
 }
@@ -201,7 +197,6 @@ struct Slots {
     wrong: bool,
     route: bool,
     alias: bool,
-    galaxy: bool,
     tour: bool,
     pressed: Vec<Key>,
     chords: [Vec<Key>; BINDINGS.len()],
@@ -218,7 +213,6 @@ impl Slots {
             wrong: false,
             route: false,
             alias: false,
-            galaxy: false,
             tour: false,
             pressed: Vec::new(),
             chords: [const { Vec::new() }; BINDINGS.len()],
@@ -318,7 +312,6 @@ fn record(s: &mut Slots, key: Key, down: bool, held: fn(Key) -> bool) {
         Some(Action::MarkWrong) => s.wrong = true,
         Some(Action::NeutronRoute) => s.route = true,
         Some(Action::AliasRouted) => s.alias = true,
-        Some(Action::GalaxyCapture) => s.galaxy = true,
         Some(Action::Tour) => s.tour = true,
         Some(a) => s.pending = Some(a),
         None => {}
@@ -560,10 +553,6 @@ pub fn take_alias() -> bool {
     std::mem::take(&mut SLOTS.lock().unwrap().alias)
 }
 
-pub fn take_galaxy() -> bool {
-    std::mem::take(&mut SLOTS.lock().unwrap().galaxy)
-}
-
 pub fn take_tour() -> bool {
     std::mem::take(&mut SLOTS.lock().unwrap().tour)
 }
@@ -615,9 +604,6 @@ mod tests {
         press(&mut s, b'A' as u16);
         assert!(s.alias);
         release(&mut s, b'A' as u16);
-        press(&mut s, b'S' as u16);
-        assert!(s.galaxy);
-        release(&mut s, b'S' as u16);
         press(&mut s, b'T' as u16);
         assert!(s.tour);
         assert_eq!(s.pending, None);

@@ -13,7 +13,6 @@ dotnet build -c Release installer      # in overlay/: the MSI, target/dist/insta
 ```
 
 - The exe carries no galaxy data: the model mirror lives in the app-state database, which starts as a copy of the seed.
-- The `calibrate` feature, on by default, saves FSS screenshots and shows the Settings tab's Debug page with "Keep every FSS screenshot"; the release build leaves it out and writes no screenshots.
 - `.cargo/config.toml` sets `jobs = 8`, half of this 16-core machine, so a build leaves room for the game while it compiles.
 - DuckDB is pinned to the version the ETL uses (1.5.4), so both read and write the same file format.
 - `build.rs` writes the resource script (the icon, and a version resource naming the product Explorers Companion at the `Cargo.toml` version) and compiles it with the Windows SDK's `rc.exe`, so the SDK must be installed.
@@ -28,10 +27,8 @@ dotnet build -c Release installer      # in overlay/: the MSI, target/dist/insta
 |---|---|---|
 | the program | `explorers-companion.exe` | `cargo build` |
 | the seed: the app-state tables empty, the model mirror, `model.seed_info` | `elite_mapping_seed.duckdb` beside the exe | `etl/build_seed.py` |
-| the commander's state, the model mirror and the settings (key bindings, keeping FSS screenshots) | the file `--state` names, else the nearest `elite_mapping_current.duckdb` in the exe's folder or one above it, else `%LOCALAPPDATA%\explorers-companion\state.duckdb` | the overlay; the mirror by the seed install |
+| the commander's state, the model mirror and the settings (key bindings, HUD choices) | the file `--state` names, else the nearest `elite_mapping_current.duckdb` in the exe's folder or one above it, else `%LOCALAPPDATA%\explorers-companion\state.duckdb` | the overlay; the mirror by the seed install |
 | the run log | the file `--log` names, else `log\explorers-companion.log` beside that `elite_mapping_current.duckdb`, else `%LOCALAPPDATA%\explorers-companion\log\explorers-companion.log` | the overlay |
-| galaxy map captures, one per `SHIFT+S`, with `captures.csv` naming the system each was taken from | `screenshots\galaxy\` beside the exe | the overlay |
-| FSS screenshots, only with `calibrate` | `screenshots\` beside the exe: `last.png` alone, or every capture when the Settings tab keeps them | the overlay |
 
 - **Installing and updating.**
   At start, with no `--state` and no `elite_mapping_current.duckdb` above the exe, the overlay reads the seed beside the exe (else `elite_mapping_seed.duckdb` in the data directory):
@@ -49,7 +46,7 @@ dotnet build -c Release installer      # in overlay/: the MSI, target/dist/insta
 ## The installer
 
 - `installer/ExplorersCompanion.wixproj` is a WiX 5 project: `dotnet build` fetches `WixToolset.Sdk` 5.0.2 from NuGet, so a clone needs only the .NET SDK (6 or later) besides Rust and the Windows SDK.
-- It builds the exe without `calibrate` into `target/dist`, leaving the development exe in `target/release` alone, and packs it with `seed/elite_mapping_seed.duckdb` and DuckDB's `icu` and `json` extensions into an MSI of about 530 MB.
+- It builds the exe into `target/dist`, leaving the development exe in `target/release` alone, and packs it with `seed/elite_mapping_seed.duckdb` and DuckDB's `icu` and `json` extensions into an MSI of about 530 MB.
   The version is the one in `Cargo.toml`.
   `-p:Seed=<path>` takes the seed from elsewhere, such as a downloaded release asset, for a clone without the model.
 - Every build packs from scratch, because WiX does not notice a changed seed and would hand back the previous MSI.
@@ -78,7 +75,7 @@ explorers-companion.exe --sector "Eol Prou" --trace
 ```
 
 - `explorers-companion.exe --help` lists every flag; they are for development: where the files are, a forced sector, tracing and timing.
-- Everything a player chooses is on the Settings tab, saved in the `setting` table: sounds, throttle lights, navigation keys, showing the HUD when Elite is not in front, dragging, HUD size and opacity, the DSS value from which the system map lists a body, and, with `calibrate`, keeping FSS screenshots.
+- Everything a player chooses is on the Settings tab, saved in the `setting` table: sounds, throttle lights, navigation keys, showing the HUD when Elite is not in front, dragging, HUD size and opacity, the DSS value from which the system map lists a body, and the FSS bar width.
   A new choice belongs there, not in a new flag.
 - The HUD sizes itself to the game window's height, 100% at 1440 px; see `DESIGN.md`, *Size follows the game*.
 - Launched from a terminal it prints to it as well as to the log; double-clicked it opens no console.
@@ -107,20 +104,21 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `lights.rs`, `timing.rs`, `trace.rs`, `log.rs` | what the throttle LEDs mean, slow-read timing, tracing, the run log |
 | `win/overlay/` | the HUD window, drawn with GDI: `mod.rs` the window, one file per pane |
 | `win/main_window.rs` | the application window and its tabs: Log streams the run log |
-| `win/expected_table.rs` | the sortable expected-objects table: the Map tab's list of a region's top sectors |
-| `win/sector_systems.rs` | the Map tab's list of the systems tracked in one sector, click to copy |
+| `win/expected_table.rs` | the sortable expected-objects table: the Stars tab's list of a region's top sectors |
+| `win/sector_systems.rs` | the Stars tab's list of the systems tracked in one sector, click to copy |
 | `win/settings.rs` | the Settings tab's key buttons, which rebind the navigation keys, and its summary of predictions against the outcomes of visited systems; settings are saved in the `setting` table |
-| `win/trade.rs` | the Trade tab: nearest tech brokers and material traders |
+| `win/sites.rs` | the table of the Engineers tab |
 | `win/stats.rs` | the Stats tab: finds visited and finds per day, one line per kind |
 | `win/carrier_card.rs`, `market.rs` | the Carrier tab's card, with the cheapest Tritium from Spansh |
 | `publish.rs` | the Publish settings: discovered systems to EDSM on each sale, neutron stars to EDDN as they are scanned |
 | `carriers.rs` | the HUD's Nearest carrier: the nearest carrier anyone may dock at, searched live on Spansh |
 | `sirius.rs`, `sirius_brokers.py` | the nearest Sirius tech broker, from the compiled-in `assets/sirius_brokers.csv`, and the one-time pull that wrote it |
 | `engineers.rs`, `engineers.py`, `odyssey_engineers.py` | the Engineers tab: the nearest grade-5 engineer per module type and the nearest Odyssey engineer per suit or weapon modification, from the compiled-in `assets/engineers.csv` and `assets/odyssey_engineers.csv`, and the one-time pulls that wrote them |
-| `alien.rs`, `alien_sites.py` | the Guardian and Thargoid tabs: the nearest site of each kind, from the compiled-in `assets/alien_sites.csv`, and the extract from the model's Canonn codex that wrote it |
-| `win/canvas.rs` | the galaxy canvas the Map and Exobiology tabs share |
+| `win/aliens_page.rs`, `alien.rs`, `alien_sites.py` | the Aliens tab: every Guardian and Thargoid site on the galaxy map by type, from the compiled-in `assets/alien_sites.csv`, and the extract from the model's Canonn codex that wrote it |
+| `win/canvas.rs` | the galaxy canvas every map tab shares |
+| `win/codex_page.rs`, `codex_map.rs`, `win/marks.rs` | the POI, Geology and Bodies tabs and the Stars tab's `Missing from my codex`: regions shaded by codex types not logged, and marks where each was reported |
 | `win/exobio_page.rs`, `exobio_codex.rs` | the Exobiology tab: regions shaded by species not logged or variants never reported, and what to look for |
-| `win/map.rs` | the Map tab: regions shaded by expected objects, click for the region's top sectors, double-click to open the region's sector grid, click a sector for its systems, Zoom out back to the galaxy |
+| `win/map.rs` | the Stars tab: regions shaded by expected objects, click for the region's top sectors, double-click to open the region's sector grid, click a sector for its systems, Zoom out back to the galaxy |
 | `win/hotkeys.rs`, `win/clipboard.rs`, `win/focus.rs`, `win/notify.rs`, `win/vkb.rs` | a low-level keyboard hook, the clipboard, the focus gate, sounds, the VKB throttle |
-| `paths.rs` | where things live: the data directory, the journal, the seed, the log and screenshot folders |
+| `paths.rs` | where things live: the data directory, the journal, the seed, the log folder |
 | `dump.rs` | `--dump` |

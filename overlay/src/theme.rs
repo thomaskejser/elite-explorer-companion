@@ -131,7 +131,6 @@ pub const HEADER_ALPHA: f64 = 0.55;
 pub const TABLE_TEXT: Rgb = Rgb::hex(0xff8c1a);
 pub const TABLE_ROW: Rgb = Rgb::hex(0x0e0000);
 pub const TABLE_ROW_ALT: Rgb = Rgb::hex(0x22140a);
-pub const CODEX_CATEGORIES: [&str; 6] = ["Geology", "Phenomena", "Stars", "Planets", "Thargoid", "Guardian"];
 pub const TABLE_TOTAL: Rgb = Rgb::hex(0xffc266);
 pub const TABLE_TOTAL_BG: Rgb = Rgb::hex(0x3a2008);
 pub const TABLE_SELECTED: Rgb = Rgb::hex(0xff7100);
@@ -147,6 +146,16 @@ pub const MAP_BORDER: Rgb = Rgb::hex(0x120804);
 pub const MAP_SELECTED: Rgb = Rgb::hex(0xffe08a);
 pub const MAP_LABEL: Rgb = Rgb::hex(0xf2d9b8);
 pub const MAP_CONFIRMED: Rgb = Rgb::hex(0xe4e4e4);
+pub const SITE_MARKS: [Rgb; 8] = [
+    Rgb::hex(0x2f7bff),
+    Rgb::hex(0x9ff0ff),
+    Rgb::hex(0xb9a5ff),
+    Rgb::hex(0xff2fd0),
+    Rgb::hex(0xd32020),
+    Rgb::hex(0x57e04c),
+    Rgb::hex(0xfff04a),
+    Rgb::hex(0xff8a3d),
+];
 pub const MAP_GRADIENT: [Rgb; 10] = [
     Rgb::hex(0x5a0f0f),
     Rgb::hex(0x8e1a14),
@@ -403,7 +412,6 @@ pub const MINIMAP_STRETCH: [f64; 2] = [0.02, 0.99];
 pub const MINIMAP_SAMPLE_STEP: usize = 7;
 pub const POPUP_PAD: i32 = 12;
 pub const POPUP_GAP: i32 = 3;
-pub const FSS_WARN_PEN: i32 = 2;
 pub const FSS_ICON_ROCK: Rgb = Rgb::hex(0xe7e7e7);
 pub const FSS_ICON_ASTEROID: Rgb = Rgb::hex(0xffffff);
 pub const FSS_ICON_ICE: Rgb = Rgb::hex(0x00ffff);
@@ -421,22 +429,13 @@ pub const FSS_ICON_RING_R: f64 = 0.0086;
 pub const FSS_ICON_RING_W: f64 = 0.00095;
 pub const FSS_ICON_HALO_R: f64 = 0.0071;
 pub const FSS_ICON_RING_ALPHA: f64 = 0.75;
-pub const FSS_ICON_ATMOSPHERE: Rgb = Rgb::hex(0x3c78ff);
-pub const FSS_MARK_ABOVE: f64 = 0.042;
-pub const FSS_MARK_HALF: f64 = 0.016;
-pub const FSS_MARK_SIDE: f64 = 0.02;
-pub const FSS_WARN_SIDE: f64 = 0.018;
-pub const FSS_TIP_R: f64 = 0.0015;
-pub const FSS_TIP_INSET: f64 = 0.0025;
-pub const FSS_TIP_UP: Rgb = Rgb::hex(0xffffff);
-pub const FSS_TIP_DOWN: Rgb = Rgb::hex(0xff8c00);
-pub const GIANT_RING: Rgb = Rgb::hex(0xff40ff);
-pub const GIANT_RING_DIM: Rgb = Rgb::hex(0x5f7fd0);
-pub const BLACK_HOLE_RING: Rgb = Rgb::hex(0xff3a3a);
-pub const BLACK_HOLE_RING_SCALE: f64 = 2.0;
-pub const GIANT_RING_PEN: i32 = 3;
-pub const GIANT_RING_SCALE: f64 = 2.0;
-pub const GIANT_RING_PAD: i32 = 8;
+pub const FSS_RANGE_ABOVE: f64 = 0.028;
+pub const FSS_RANGE_LABEL: f64 = 0.0125;
+pub const FSS_RANGE_H: i32 = 6;
+pub const FSS_RANGE_PAD: i32 = 4;
+pub const FSS_RANGE_END: f64 = 0.0143;
+pub const FSS_RANGE_END_W: i32 = 3;
+pub const FSS_SPECTRUM: Rgb = Rgb::hex(0x1b89c2);
 pub const NOTABLE_HALO_PCT: i32 = 45;
 pub const NOTABLE_GAP: i32 = 1;
 pub const EXO_DNA: Rgb = Rgb::hex(0x9cffff);

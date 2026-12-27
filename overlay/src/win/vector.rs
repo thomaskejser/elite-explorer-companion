@@ -1,5 +1,5 @@
 use crate::jump::StarShape;
-use crate::theme::{FSS_ICON_ATMOSPHERE, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, NEUTRON_ICON_CORE, Rgb, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES};
+use crate::theme::{FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, NEUTRON_ICON_CORE, Rgb, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES};
 
 const SUB: i32 = 4;
 
@@ -180,13 +180,12 @@ fn rocks(centre: [f64; 2], reach: f64) -> Vec<Shape> {
         .collect()
 }
 
-pub fn body(centre: [f64; 2], ring_r: f64, rgb: Rgb, core: Core, atmosphere: bool) -> Vec<Icon> {
+pub fn body(centre: [f64; 2], ring_r: f64, rgb: Rgb, core: Core) -> Vec<Icon> {
     let scale = |r: f64| ring_r * r / FSS_ICON_RING_R;
     if core == Core::Asteroids {
         return vec![Icon::new(rocks(centre, scale(FSS_ICON_HALO_R)), rgb)];
     }
-    let halo_rgb = if atmosphere { FSS_ICON_ATMOSPHERE } else { rgb };
-    let halo = Icon { alpha: FSS_ICON_RING_ALPHA, ..Icon::new(vec![Shape::Ring(centre, scale(FSS_ICON_HALO_R), scale(FSS_ICON_RING_W).max(1.0))], halo_rgb) };
+    let halo = Icon { alpha: FSS_ICON_RING_ALPHA, ..Icon::new(vec![Shape::Ring(centre, scale(FSS_ICON_HALO_R), scale(FSS_ICON_RING_W).max(1.0))], rgb) };
     let disc = scale(FSS_ICON_DISC);
     let inner = match core {
         Core::Signal => {
@@ -580,13 +579,12 @@ mod tests {
             Box::new(|c, s| flag(c, s, CLOCK_TEXT, FIRST_FOOTFALL)),
             Box::new(|c, s| vec![dna(c, s, EXO_DNA)]),
             Box::new(|c, s| volcano(c, s, GEO_CONE, GEO_VOLCANO)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ROCK, Core::Disc, false)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, Core::Disc, false)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, Core::Disc, true)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_GAS, Core::Disc, false)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_EARTH, Core::Disc, false)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, Core::Signal, false)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ASTEROID, Core::Asteroids, false)),
+            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ROCK, Core::Disc)),
+            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, Core::Disc)),
+            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_GAS, Core::Disc)),
+            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_EARTH, Core::Disc)),
+            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, Core::Signal)),
+            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ASTEROID, Core::Asteroids)),
         ];
         let stars = [
             StarShape::Dwarf(0.40),

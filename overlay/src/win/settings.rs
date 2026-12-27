@@ -3,7 +3,7 @@ use std::cell::Cell;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT};
 use windows::Win32::UI::Controls::{
     CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, LVS_REPORT, LVS_SHOWSELALWAYS,
-    LVCF_TEXT, LVCOLUMNW, LVM_SETCOLUMNW, LVS_SINGLESEL, NMLVCUSTOMDRAW, WC_LISTVIEWW,
+    LVCF_TEXT, LVCOLUMNW, LVM_ENSUREVISIBLE, LVM_SETCOLUMNW, LVS_SINGLESEL, NMLVCUSTOMDRAW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_PUSHBUTTON, CreateWindowExW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD, WS_EX_CLIENTEDGE, WS_TABSTOP,
@@ -161,6 +161,17 @@ impl ReadOnlyTable {
     pub fn refuse_selection(&self, lparam: LPARAM) -> LRESULT {
         highlight_selection(self.list, &self.highlight, lparam);
         LRESULT(1)
+    }
+
+    pub fn clear_mark(&self) {
+        self.highlight.set(None);
+        redraw(self.list);
+    }
+
+    pub fn mark_row(&self, row: usize) {
+        self.highlight.set(Some(row));
+        send(self.list, LVM_ENSUREVISIBLE, row, 0);
+        redraw(self.list);
     }
 
     pub fn picked(&self, lparam: LPARAM) -> Option<usize> {

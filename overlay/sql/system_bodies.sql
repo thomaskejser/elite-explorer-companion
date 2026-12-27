@@ -7,7 +7,7 @@ logged AS (
 arrival AS (
   SELECT CAST(? AS VARCHAR) AS star
 ),
-keyed AS (
+classed AS (
   SELECT b.*,
          CASE cls WHEN 'High metal content body' THEN 'High metal content world'
                   WHEN 'Rocky ice body' THEN 'Rocky Ice world'
@@ -19,6 +19,14 @@ keyed AS (
          CASE WHEN footfalled = false AND landable IS NOT FALSE THEN {{FIRST_FOOTFALL_BONUS}} ELSE 1 END AS bonus,
          coalesce(parent_star, (SELECT star FROM arrival)) AS colour_star
   FROM b
+),
+keyed AS (
+  SELECT *,
+         CASE WHEN colour_star = 'AeBe' THEN 'ae'
+              WHEN colour_star = 'TTS' THEN 'tts'
+              WHEN colour_star[1] IN ('D', 'W') THEN lower(colour_star[1])
+              ELSE lower(split_part(colour_star, '_', 1)) END AS colour_letter
+  FROM classed
 ),
 odds AS (
   SELECT k.body, o.star, o.bodies, o.p_bio, o.signals_bio, o.codexed_bodies, o.cr_species
@@ -97,6 +105,35 @@ seen_variant AS (
   LEFT JOIN logged l ON l.codex = k.variant
   GROUP BY k.body, s.genus
 ),
+sampled AS (
+  SELECT k.body, k.body_type, k.atmo, k.temp_band, k.temp, k.colour_letter, k.variant, s.genus, s.species, d.decided_by
+  FROM (SELECT body, body_type, atmo, temp_band, temp, colour_letter, unnest(variants) AS variant FROM keyed) k
+  JOIN {{MODEL}}.exobio_species s
+    ON starts_with(k.variant || '_', regexp_replace(lower(s.species_key), '^\$|_name;$', '', 'g') || '_')
+  JOIN (SELECT species, min(decided_by) AS decided_by FROM {{MODEL}}.exobio_variant GROUP BY species) d USING (species)
+  WHERE d.decided_by IN ('star', 'none')
+),
+alike AS (
+  SELECT k.body, s.genus, s.species, k.colour_letter,
+         CASE WHEN s.decided_by = 'none' OR s.colour_letter = k.colour_letter THEN s.variant END AS variant
+  FROM keyed k
+  JOIN named_genus n USING (body)
+  JOIN sampled s ON s.genus = n.genus AND s.body <> k.body
+                AND s.body_type = k.body_type AND s.atmo = k.atmo AND s.temp_band = k.temp_band
+  QUALIFY row_number() OVER (PARTITION BY k.body, s.genus ORDER BY abs(s.temp - k.temp), s.body) = 1
+),
+star_variant AS (
+  SELECT species, letter, variant
+  FROM (SELECT species, unnest(string_split(stars, ',')) AS letter, variant, bodies
+        FROM {{MODEL}}.exobio_variant
+        WHERE decided_by = 'star')
+  QUALIFY row_number() OVER (PARTITION BY species, letter ORDER BY bodies DESC, variant) = 1
+),
+alike_new AS (
+  SELECT a.body, a.genus, coalesce(a.variant, v.variant) NOT IN (SELECT codex FROM logged) AS new
+  FROM alike a
+  LEFT JOIN star_variant v ON v.species = a.species AND v.letter = a.colour_letter
+),
 done_genus AS (
   SELECT k.body, n.genus
   FROM (SELECT body, unnest(logged_genera) AS name FROM keyed) k
@@ -127,12 +164,13 @@ remaining AS (
 genera AS (
   SELECT body,
          string_agg(genus || '|' || coalesce(CAST(round(chance, 3) AS VARCHAR), '') || '|' || coalesce(CAST(CAST(cr AS BIGINT) AS VARCHAR), '')
-                    || '|' || CASE WHEN coalesce(sv.new, vn.p_new >= {{VARIANT_NEW_SHARE}}, genus NOT IN (SELECT genus FROM codexed_genus)) THEN 'new' ELSE '' END,
+                    || '|' || CASE WHEN coalesce(sv.new, al.new, vn.p_new >= {{VARIANT_NEW_SHARE}}, genus NOT IN (SELECT genus FROM codexed_genus)) THEN 'new' ELSE '' END,
                     ';' ORDER BY chance DESC NULLS FIRST, cr DESC, genus) AS genera,
          sum(cr) FILTER (WHERE chance IS NULL) AS confirmed_cr,
          count(*) AS shown
   FROM remaining
   LEFT JOIN seen_variant sv USING (body, genus)
+  LEFT JOIN alike_new al USING (body, genus)
   LEFT JOIN variant_new vn USING (body, genus)
   GROUP BY body
 ),

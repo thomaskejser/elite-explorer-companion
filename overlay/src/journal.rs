@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -527,6 +527,42 @@ pub fn read_codex(dir: &Path) -> Vec<CodexLogged> {
     logged
 }
 
+const ADDRESS_KEY: &str = "\"SystemAddress\":";
+
+fn address_of(line: &str) -> Option<i64> {
+    let digits = line.split_once(ADDRESS_KEY)?.1.trim_start();
+    digits[..digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len())].parse().ok()
+}
+
+pub fn is_survey(e: &Value) -> bool {
+    let name = event_name(e);
+    name != "FSSSignalDiscovered" && (OUTCOME_EVENTS.contains(&name) || EXOBIO_EVENTS.contains(&name))
+}
+
+type AddressFiles = HashMap<PathBuf, (SystemTime, HashSet<i64>)>;
+
+pub fn read_survey(dir: &Path, address: i64) -> Vec<Value> {
+    static FILES: LazyLock<Mutex<AddressFiles>> = LazyLock::new(Mutex::default);
+    let mut cache = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    let newest = latest_journal(dir);
+    let mut files = journals(dir);
+    files.sort();
+    let mut found = Vec::new();
+    for (path, t) in files {
+        let cached = cache.get(&path).filter(|(at, _)| *at == t && Some(&path) != newest.as_ref());
+        if cached.is_some_and(|(_, held)| !held.contains(&address)) {
+            continue;
+        }
+        let text = read_lossy(&path).unwrap_or_default();
+        if cached.is_none() {
+            cache.insert(path, (t, text.lines().filter_map(address_of).collect()));
+        }
+        found.extend(text.lines().filter(|l| address_of(l) == Some(address)).filter_map(interesting).filter(is_survey));
+    }
+    found.sort_by(|a, b| str_field(a, "timestamp").cmp(&str_field(b, "timestamp")));
+    found
+}
+
 #[derive(Clone, Debug)]
 pub struct Hop {
     pub system: String,
@@ -698,6 +734,33 @@ mod tests {
         assert!(cancelled.pending.is_none() && cancelled.arrived_at.is_none());
         assert_eq!(cancelled.system.as_deref(), Some("Synuefe XO-P c22-17"));
         assert_eq!(carrier_phase(&cancelled, at("2026-10-24T11:33:00Z")), "ready to jump");
+    }
+
+    #[test]
+    fn reads_what_earlier_visits_found_in_one_system_in_order() {
+        let dir = std::env::temp_dir().join(format!("ed-survey-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("Journal.2026-12-25T100000.01.log"),
+            [
+                r#"{ "timestamp":"2026-12-25T10:00:00Z", "event":"Scan", "BodyName":"X", "BodyID":0, "SystemAddress":7, "StarType":"N" }"#,
+                r#"{ "timestamp":"2026-12-25T10:01:00Z", "event":"Scan", "BodyName":"Y", "BodyID":0, "SystemAddress":77, "StarType":"N" }"#,
+                r#"{ "timestamp":"2026-12-25T10:02:00Z", "event":"FSSSignalDiscovered", "SystemAddress":7, "SignalName":"Gone by now" }"#,
+            ]
+            .join("\n"),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("Journal.2026-12-26T100000.01.log"),
+            r#"{ "timestamp":"2026-12-26T10:00:00Z", "event":"FSSAllBodiesFound", "SystemName":"X", "SystemAddress":7, "Count":1 }"#,
+        )
+        .unwrap();
+        let named = |address| read_survey(&dir, address).iter().map(|e| event_name(e).to_string()).collect::<Vec<_>>();
+        let (first, again, other) = (named(7), named(7), named(8));
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(first, ["Scan", "FSSAllBodiesFound"]);
+        assert_eq!(again, first);
+        assert!(other.is_empty());
     }
 
     #[test]

@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS codex_sighting (
 );
 
 COMMENT ON TABLE codex_sighting IS
-'Where each CODEX ENTRY has been reported, grain (codex, region_id, sector_id): one row per entry, galactic region and sector in which EDSM holds at least one report of it, carrying how many systems there reported it and one of them to fly to. Built by etl/codex_sighting/refresh.py from staging.edsm_codex_entry, the only feed that covers stars and planets as well as biology, geology and phenomena; mirrored into the app-state file for the overlay''s Codex tab, which sets it against the commander''s own CodexEntry journal events.
+'Where each CODEX ENTRY has been reported, grain (codex, region_id, sector_id): one row per entry, galactic region and sector in which EDSM holds at least one report of it, carrying how many systems there reported it and one of them to fly to. Built by etl/codex_sighting/refresh.py from staging.edsm_codex_entry, the only feed that covers stars and planets as well as biology, geology and phenomena; mirrored into the app-state file for the overlay''s POI, Geology and Bodies tabs and its missing star types, which set it against the commander''s own CodexEntry journal events.
 
 *** A FLOOR, NOT THE GAME''S LIST. *** An entry absent from a region here may still exist there: nobody has reported it to EDSM. The game publishes no complete list of what each region holds.
 

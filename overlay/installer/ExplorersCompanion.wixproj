@@ -23,7 +23,7 @@
   <Target Name="BuildOverlay" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(Seed)')" Text="No seed database at $(Seed): run python etl/build_seed.py in the repo root, or pass -p:Seed=&lt;path&gt; to a downloaded one." />
     <RemoveDir Directories="$(IntermediateOutputPath)" />
-    <Exec Command="cargo build --release --no-default-features --target-dir &quot;$(DistDir)&quot;" WorkingDirectory="$(OverlayDir)" />
+    <Exec Command="cargo build --release --target-dir &quot;$(DistDir)&quot;" WorkingDirectory="$(OverlayDir)" />
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)fetch-extensions.ps1&quot; -Version $(DuckDb) -Destination &quot;$(Extensions)&quot;" />
   </Target>
 </Project>

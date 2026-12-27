@@ -1,25 +1,32 @@
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, RECT, SIZE};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DRAW_TEXT_FORMAT, DT_CENTER,
-    DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, GdiFlush,
-    GetTextExtentPoint32W, HDC, HFONT, HGDIOBJ, InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, GdiFlush, GetDC,
+    GetTextExtentPoint32W, HDC, HFONT, HGDIOBJ, InvalidateRect, PAINTSTRUCT, ReleaseDC, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CS_DBLCLKS, CreateWindowExW, GetClientRect, IDC_ARROW, LoadCursorW, RegisterClassExW, WINDOW_EX_STYLE, WNDCLASSEXW, WNDPROC, WS_CHILD,
+    CS_DBLCLKS, CreateWindowExW, GetClientRect, IDC_ARROW, IsWindowVisible, LoadCursorW, RegisterClassExW, WINDOW_EX_STYLE, WNDCLASSEXW, WNDPROC, WS_CHILD,
     WS_CLIPSIBLINGS,
 };
 use windows::core::PCWSTR;
 
-use crate::database::{DENSITY_GRID, MAP_GRID, MapGrid};
+use crate::database::{DENSITY_GRID, MAP_GRID, MapGrid, REGION_CELL_LY};
 use crate::theme::{
-    HEADER_LINE, MAP_BORDER, MAP_FADE, MAP_GRADIENT, MAP_LABEL, MAP_SECTOR_EDGE, MAP_SELECTED, MAP_SPACE, MAP_STARS, Rgb, TABLE_ROW, TABLE_TEXT,
+    HEADER_LINE, JUMP_CARRIER, MAP_BORDER, MAP_FADE, MAP_GRADIENT, MAP_LABEL, MAP_SECTOR_EDGE, MAP_SELECTED, MAP_SPACE, MAP_STARS, MINIMAP_SHIP, MINIMAP_SHIP_R, Rgb, TABLE_ROW, TABLE_TEXT,
 };
 
+use crate::names::SECTOR_LY;
+
 use super::expected_table::{colorref, fill};
+use super::overlay::{carrier_icon, dot, pulse_radius};
 
 pub const REGIONS: usize = 256;
 const MARGIN_CELLS: usize = 24;
@@ -50,6 +57,13 @@ pub struct Cache {
     pub border: Vec<bool>,
 }
 
+struct Patch {
+    area: RECT,
+    centre: POINT,
+    pixels: Vec<u32>,
+    radius: i32,
+}
+
 pub struct Canvas {
     pub hwnd: HWND,
     pub grid: Option<Rc<MapGrid>>,
@@ -62,6 +76,9 @@ pub struct Canvas {
     centred: bool,
     cache: Option<Cache>,
     tracking: bool,
+    carriers: Vec<(f64, f64)>,
+    ship: Option<(f64, f64)>,
+    patch: RefCell<Option<Patch>>,
 }
 
 pub fn lerp(a: Rgb, b: Rgb, t: f64) -> Rgb {
@@ -182,6 +199,65 @@ fn widened((x0, z0, x1, z1): Bounds) -> Bounds {
     )
 }
 
+pub fn cells(p: &[f64; 3]) -> (f64, f64) {
+    ((p[0] + 49985.0) / REGION_CELL_LY, (p[2] + 24105.0) / REGION_CELL_LY)
+}
+
+pub fn column_span() -> f64 {
+    SECTOR_LY / REGION_CELL_LY
+}
+
+pub fn column_bounds((cx0, cz0): (i64, i64), (cx1, cz1): (i64, i64), margin: f64) -> Bounds {
+    let span = column_span();
+    let last = (MAP_GRID - 1) as f64;
+    let lo = |c: i64| ((c as f64 - margin) * span).floor().clamp(0.0, last) as usize;
+    let hi = |c: i64| ((c as f64 + 1.0 + margin) * span).ceil().clamp(0.0, last) as usize;
+    (lo(cx0), lo(cz0), hi(cx1), hi(cz1))
+}
+
+fn bitmap(w: i32, h: i32) -> BITMAPINFO {
+    BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn patch_area(map: RECT, at: POINT, reach: i32) -> Option<RECT> {
+    let inside = (map.left..map.right).contains(&at.x) && (map.top..map.bottom).contains(&at.y);
+    inside.then(|| RECT {
+        left: (at.x - reach).max(map.left),
+        top: (at.y - reach).max(map.top),
+        right: (at.x + reach + 1).min(map.right),
+        bottom: (at.y + reach + 1).min(map.bottom),
+    })
+}
+
+fn stamp(dc: HDC, patch: &Patch) {
+    let a = patch.area;
+    let (w, h) = (a.right - a.left, a.bottom - a.top);
+    unsafe {
+        let mem = CreateCompatibleDC(Some(dc));
+        let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+        if let Ok(bmp) = CreateDIBSection(Some(mem), &bitmap(w, h), DIB_RGB_COLORS, &mut bits, None, 0) {
+            let old = SelectObject(mem, HGDIOBJ(bmp.0));
+            std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize).copy_from_slice(&patch.pixels);
+            dot(mem, POINT { x: patch.centre.x - a.left, y: patch.centre.y - a.top }, patch.radius, MINIMAP_SHIP);
+            let _ = BitBlt(dc, a.left, a.top, w, h, Some(mem), 0, 0, SRCCOPY);
+            SelectObject(mem, old);
+            let _ = DeleteObject(HGDIOBJ(bmp.0));
+        }
+        let _ = DeleteDC(mem);
+    }
+}
+
 impl Canvas {
     pub fn create(parent: HWND, instance: HINSTANCE, class_name: PCWSTR, proc: WNDPROC) -> Result<Canvas, String> {
         let hwnd = unsafe {
@@ -224,6 +300,9 @@ impl Canvas {
             centred: false,
             cache: None,
             tracking: false,
+            carriers: Vec::new(),
+            ship: None,
+            patch: RefCell::new(None),
         })
     }
 
@@ -339,6 +418,13 @@ impl Canvas {
         Some((u, v))
     }
 
+    pub fn column_rect(&self, r: RECT, (cx, cz): (i64, i64)) -> RECT {
+        let span = column_span();
+        let (left, top) = self.to_px(r, cx as f64 * span, (cz + 1) as f64 * span);
+        let (right, bottom) = self.to_px(r, (cx + 1) as f64 * span, cz as f64 * span);
+        RECT { left: left.round() as i32, top: top.round() as i32, right: right.round() as i32, bottom: bottom.round() as i32 }
+    }
+
     pub fn region_at(&self, px: i32, py: i32) -> Option<u8> {
         let grid = self.grid.as_ref()?;
         let (u, v) = self.grid_at(self.map_rect(), px, py)?;
@@ -411,18 +497,7 @@ impl Canvas {
             let mut ps = PAINTSTRUCT::default();
             let hdc = BeginPaint(self.hwnd, &mut ps);
             let mem = CreateCompatibleDC(Some(hdc));
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: w,
-                    biHeight: -h,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
+            let info = bitmap(w, h);
             let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
             if let Ok(bmp) = CreateDIBSection(Some(mem), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
                 let old = SelectObject(mem, HGDIOBJ(bmp.0));
@@ -440,12 +515,57 @@ impl Canvas {
                 }
                 let _ = GdiFlush();
                 over(pixels, w, h);
+                let patch = self.ship_patch(pixels, w);
+                if let Some(patch) = &patch {
+                    stamp(mem, patch);
+                }
+                self.patch.replace(patch);
                 let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
                 SelectObject(mem, old);
                 let _ = DeleteObject(HGDIOBJ(bmp.0));
             }
             let _ = DeleteDC(mem);
             let _ = EndPaint(self.hwnd, &ps);
+        }
+    }
+
+    fn ship_patch(&self, pixels: &[u32], w: i32) -> Option<Patch> {
+        self.grid.as_ref()?;
+        let (u, v) = self.ship?;
+        let r = self.map_rect();
+        let (x, y) = self.to_px(r, u, v);
+        let centre = POINT { x: x.round() as i32, y: y.round() as i32 };
+        let area = patch_area(r, centre, self.ship_px(MINIMAP_SHIP_R.1))?;
+        let pixels = (area.top..area.bottom).flat_map(|y| pixels[(y * w + area.left) as usize..(y * w + area.right) as usize].iter().copied()).collect();
+        Some(Patch { area, centre, pixels, radius: self.ship_radius() })
+    }
+
+    fn ship_px(&self, r: i32) -> i32 {
+        r * unsafe { GetDpiForWindow(self.hwnd) }.max(96) as i32 / 96
+    }
+
+    fn ship_radius(&self) -> i32 {
+        let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        self.ship_px(pulse_radius(ms))
+    }
+
+    pub fn show_ship(&mut self, pos: [f64; 3]) {
+        self.ship = Some(cells(&pos));
+        self.invalidate();
+    }
+
+    pub fn step_pulse(&self) {
+        if !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
+            return;
+        }
+        let radius = self.ship_radius();
+        let mut patch = self.patch.borrow_mut();
+        let Some(patch) = patch.as_mut().filter(|p| p.radius != radius) else { return };
+        patch.radius = radius;
+        unsafe {
+            let dc = GetDC(Some(self.hwnd));
+            stamp(dc, patch);
+            ReleaseDC(Some(self.hwnd), dc);
         }
     }
 
@@ -463,6 +583,52 @@ impl Canvas {
             right: client.right - self.layout.pad,
             top: client.top,
             bottom: client.bottom - self.layout.pad,
+        }
+    }
+
+    pub fn show_carriers(&mut self, pts: &[[f64; 3]]) {
+        self.carriers = pts.iter().map(cells).collect();
+        self.invalidate();
+    }
+
+    pub fn draw_carriers(&self, dc: HDC, shown: impl Fn(f64, f64) -> bool) {
+        let r = self.map_rect();
+        let h = text_size(dc, self.small, "Ag").cy.max(1);
+        let cell = (h / 2).max(1);
+        let mut drawn = HashSet::new();
+        let mut icons = Vec::new();
+        for &(u, v) in self.carriers.iter().filter(|&&(u, v)| shown(u, v)) {
+            let (px, py) = self.to_px(r, u, v);
+            let (px, py) = (px.round() as i32, py.round() as i32);
+            if px - cell < r.left || px + cell >= r.right || py - cell < r.top || py + cell >= r.bottom {
+                continue;
+            }
+            if drawn.insert((px.div_euclid(cell), py.div_euclid(cell))) {
+                icons.push((px, py));
+            }
+        }
+        for &(px, py) in &icons {
+            for (dx, dy) in EDGE_STEPS {
+                carrier_icon(dc, px + dx, py + dy, h, MAP_SPACE);
+            }
+        }
+        for &(px, py) in &icons {
+            carrier_icon(dc, px, py, h, JUMP_CARRIER);
+        }
+    }
+
+    pub fn draw_note(&self, dc: HDC, line: i32, title: &str, lines: &[String]) {
+        let pad = self.layout.pad;
+        let wide = lines.iter().map(String::as_str).chain([title]).map(|l| text_width(dc, self.font, l)).max().unwrap_or(0);
+        let r = self.map_rect();
+        let height = (lines.len() as i32 + 1) * line + 2 * pad;
+        let frame = RECT { left: r.left + pad, right: r.left + 3 * pad + wide, top: r.bottom - pad - height, bottom: r.bottom - pad };
+        fill(dc, frame, TABLE_ROW);
+        outline(dc, frame, 1, HEADER_LINE);
+        for (i, text) in [title].into_iter().chain(lines.iter().map(String::as_str)).enumerate() {
+            let top = frame.top + pad + i as i32 * line;
+            let at = RECT { left: frame.left + pad, right: frame.right - pad, top, bottom: top + line };
+            draw_text(dc, self.font, at, text, if i == 0 { MAP_SELECTED } else { MAP_LABEL }, false);
         }
     }
 
@@ -541,6 +707,16 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ship_patch_stays_on_the_map_and_is_gone_off_it() {
+        let map = RECT { left: 0, top: 40, right: 500, bottom: 400 };
+        let area = |x, y| patch_area(map, POINT { x, y }, 5).map(|a| (a.left, a.top, a.right, a.bottom));
+        assert_eq!(area(100, 100), Some((95, 95, 106, 106)));
+        assert_eq!(area(2, 41), Some((0, 40, 8, 47)));
+        assert_eq!(area(500, 100), None);
+        assert_eq!(area(100, 39), None);
+    }
 
     #[test]
     fn region_bounds_hold_every_cell_of_the_region_with_a_margin() {

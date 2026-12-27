@@ -85,6 +85,11 @@ pub fn sector_cell(sector_id: i64) -> [i64; 3] {
     [sector_id % 128, (sector_id / 128) % 128, sector_id / 16384]
 }
 
+pub fn sector_at(pos: [f64; 3]) -> i64 {
+    let cell = |v: f64, origin: f64| ((v - origin) / SECTOR_LY).floor() as i64;
+    cell(pos[0], -49985.0) + 128 * cell(pos[1], -40985.0) + 16384 * cell(pos[2], -24105.0)
+}
+
 pub fn boxel_index(system: &str) -> Option<u64> {
     let trimmed = system.trim();
     let digits: String = trimmed.chars().rev().take_while(|c| c.is_ascii_digit()).collect();
@@ -97,6 +102,12 @@ pub fn boxel_index(system: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_position_falls_in_the_sector_its_cell_encodes() {
+        assert_eq!(sector_cell(sector_at([-44.0, 16.0, 40.0])), [39, 32, 18]);
+        assert_eq!(sector_cell(sector_at([-921.0, 44374.0 - 40985.0, 1030.0])), [38, 34, 19]);
+    }
 
     #[test]
     fn the_local_name_drops_the_sector() {

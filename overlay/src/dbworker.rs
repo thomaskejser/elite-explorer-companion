@@ -5,9 +5,10 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use crate::codex_map::{self, Catalogue};
 use crate::database::{
-    self, AliasOutcome, CarrierView, CodexView, Database, ExoSystemRow, MapGrid, MiniDensity, OutcomeRow, RegionExpected, RouteEnd, SectorView,
-    Settled, Stats, SystemLocal, SystemMap, TradeRow,
+    self, AliasOutcome, CarrierView, Database, ExoSystemRow, MapGrid, MiniDensity, OutcomeRow, RegionExpected, RouteEnd, SectorView,
+    Settled, Stats, SystemLocal, SystemMap,
 };
 use crate::journal::{Hop, Waypoint};
 use crate::neutron_route::ChainHop;
@@ -50,16 +51,18 @@ pub enum Ask {
     SetSettings { pairs: Vec<(String, String)> },
     MapGrid,
     MapConfirmed,
-    MapGgg,
+    GreenGiants,
     MapCarriers,
     ColonyDistances,
     GeologyEntries,
     Stats,
     ExobioCodex { journal_dir: PathBuf },
-    Codex { region_id: Option<i64>, sector: Option<String>, pos: Option<[f64; 3]>, journal_dir: PathBuf },
+    CodexKinds { catalogue: Catalogue, pos: Option<[f64; 3]>, journal_dir: PathBuf },
+    CodexSites { catalogue: Catalogue, region: u8, journal_dir: PathBuf },
     SectorNames,
+    SectorCells,
     SectorView { sector: String, column: &'static str, limit: i64 },
-    TradeTargets { pos: [f64; 3] },
+    ServiceNearest { pos: Option<[f64; 3]> },
     SystemLocal { stops: Vec<(String, Option<i64>)> },
     ExobioNearby { pos: [f64; 3], limit: i64 },
     SystemMap {
@@ -120,16 +123,18 @@ impl Ask {
             Ask::SetSettings { .. } => "setting_set",
             Ask::MapGrid => "map_grid",
             Ask::MapConfirmed => "map_confirmed",
-            Ask::MapGgg => "map_ggg",
+            Ask::GreenGiants => "green_giants",
             Ask::MapCarriers => "map_carriers",
             Ask::ColonyDistances => "colony_distances",
             Ask::GeologyEntries => "geology_entries",
             Ask::Stats => "stats",
             Ask::ExobioCodex { .. } => "exobio_codex",
-            Ask::Codex { .. } => "codex",
+            Ask::CodexKinds { .. } => "codex_kinds",
+            Ask::CodexSites { .. } => "codex_sites",
             Ask::SectorNames => "sector_names",
+            Ask::SectorCells => "sector_cells",
             Ask::SectorView { .. } => "sector_view",
-            Ask::TradeTargets { .. } => "trade_targets",
+            Ask::ServiceNearest { .. } => "service_nearest",
             Ask::SystemLocal { .. } => "system_local",
             Ask::ExobioNearby { .. } => "exobio_nearby",
             Ask::SystemMap { .. } => "system_map",
@@ -159,6 +164,7 @@ pub enum Answer {
     Summary([i64; 3]),
     Arrival(Option<String>),
     Names(Vec<String>),
+    Cells(Vec<(i64, String)>),
     Count(i64),
     NameSet(HashSet<String>),
     Settled(Vec<Settled>),
@@ -175,14 +181,15 @@ pub enum Answer {
     Map(Box<MapGrid>),
     Density(Option<Box<MiniDensity>>),
     Sector(Option<Box<SectorView>>),
-    Trade(Vec<TradeRow>),
     Local(Vec<(String, SystemLocal)>),
     ExoSystems(Vec<ExoSystemRow>),
     SystemMap(Box<SystemMap>),
     Outcomes(Vec<OutcomeRow>),
     Stats(Box<Stats>),
     ExobioCodex(Vec<crate::exobio_codex::Region>),
-    Codex(Box<CodexView>),
+    CodexKinds(Vec<codex_map::Region>),
+    CodexSites(Vec<codex_map::Site>),
+    GreenGiants(Vec<codex_map::GreenGiant>),
     Colony(HashMap<String, f64>),
     Geology(Vec<(String, String)>),
 }
@@ -331,10 +338,7 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
             let (kinds, pts) = db.map_confirmed()?;
             Answer::Points(kinds, pts)
         }
-        Ask::MapGgg => {
-            let (labels, pts) = db.map_ggg()?;
-            Answer::Points(labels, pts)
-        }
+        Ask::GreenGiants => Answer::GreenGiants(db.green_giants()?),
         Ask::MapCarriers => {
             let (callsigns, pts) = db.map_carriers()?;
             Answer::Points(callsigns, pts)
@@ -343,15 +347,14 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
         Ask::GeologyEntries => Answer::Geology(db.geology_entries()?),
         Ask::Stats => Answer::Stats(Box::new(db.stats()?)),
         Ask::ExobioCodex { journal_dir } => Answer::ExobioCodex(db.exobio_codex(&crate::journal::read_codex(journal_dir))?),
-        Ask::Codex { region_id, sector, pos, journal_dir } => {
-            let logged = crate::journal::read_codex(journal_dir);
-            Answer::Codex(Box::new(db.codex_view(*region_id, sector.as_deref(), *pos, &logged)?))
-        }
+        Ask::CodexKinds { catalogue, pos, journal_dir } => Answer::CodexKinds(db.codex_kinds(*catalogue, *pos, &crate::journal::read_codex(journal_dir))?),
+        Ask::CodexSites { catalogue, region, journal_dir } => Answer::CodexSites(db.codex_sites(*catalogue, *region, &crate::journal::read_codex(journal_dir))?),
         Ask::SectorNames => Answer::Names(db.sector_names()?),
+        Ask::SectorCells => Answer::Cells(db.sector_cells()?),
         Ask::SectorView { sector, column, limit } => {
             Answer::Sector(db.sector_view(sector, column, *limit)?.map(Box::new))
         }
-        Ask::TradeTargets { pos } => Answer::Trade(db.trade_targets(*pos)?),
+        Ask::ServiceNearest { pos } => Answer::Rows(db.service_nearest(*pos)?),
         Ask::SystemLocal { stops } => Answer::Local(stops.iter().map(|(system, id64)| Ok((system.clone(), db.system_local(system, *id64)?))).collect::<database::DbResult<_>>()?),
         Ask::ExobioNearby { pos, limit } => Answer::ExoSystems(db.exobio_nearby(*pos, *limit)?),
         Ask::SystemMap { bodies, star, id64, system, sector, pos, journal_dir, dss_min } => {

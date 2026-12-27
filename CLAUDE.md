@@ -55,18 +55,18 @@ Every rule in it exists because breaking it cost real work, and the file states 
   - `build_fresh_db.py` writes a new model file from `schema/*.sql` and copies every table across in resumable, checksum-verified batches; `--swap` puts it in place and keeps the old file.
   - `check_sql.py`, `create_current_db.py`.
   - `refine_rare_rates.py` measures estimators and applies nothing.
-  - `fss_slots.py` learns the FSS slot table the overlay compiles in (`overlay/src/slots.rs`) from saved captures; `fss_wavelets.py` and `fss_bands.py` measure the wave shape and icon positions.
-  - `galaxy_stars.py` measures every star blob in the galaxy-map captures against `log/fss/galaxy/targets.csv`, the bench for the detector the overlay will run (`GALAXY_MAP_GIANTS.md`).
   - `score_predictions.py` scores a pre-refresh snapshot of `system_predicted` against what the refresh revealed — the only out-of-sample test the model has.
   - `ingest_sources.py` and `parse_spansh.py` predate the self-contained loaders; no loader needs them.
 - `overlay/` — the overlay in Rust, `explorers-companion.exe`, shipped with the seed database it reads the model mirror from.
   `overlay/README.md` covers the build and where its state lives; `overlay/DESIGN.md` records the design decisions — read it before changing behaviour.
-  - Three windows on one UI thread: the HUD as fourteen panes (`win/overlay/`, one file per pane beside the window in `mod.rs`, topmost, never take focus: the sector table at the bottom of the left edge, the Nearest table in the top-left corner, the route being flown, left to right across half the screen at bottom centre, the current system's name, star type and the travel line's icons at top centre, replaced near a planet's surface by what is left to sample and the geological features left to scan on the body, as icons and counts, the current system's bodies worth landing on, with their biology odds, at top centre on the system map, the coordinates of the current system and the plotted route's destination at the bottom centre on the galaxy map, the sector mini map above the sector table, the `SHIFT+T` tour, the POI table, the carrier's next five stops and the unlogged biology nearby at the right edge on the galaxy map, a route popup in the lower half of the screen for two seconds after a plot, while the FSS is open, the predicted body icons drawn along the game's spectrum bar, and, after a `SHIFT+S` capture of the galaxy map, a ring around each star `stars.rs` calls a giant and each black hole it finds, the clock in the top-right corner on every screen and in the camera suite, and the jump range now and supercharged, the carrier's state, the neutron plot and the tour's next stop in the top-left corner in the cockpit) and a standard application window with tabs (`win/main_window.rs`, in the taskbar and Alt+Tab; closing it quits).
+  - Three windows on one UI thread: the HUD as thirteen panes (`win/overlay/`, one file per pane beside the window in `mod.rs`, topmost, never take focus: the sector table at the bottom of the left edge, the Nearest table in the top-left corner, the route being flown, left to right across half the screen at bottom centre, the current system's name, star type and the travel line's icons at top centre, replaced near a planet's surface by what is left to sample and the geological features left to scan on the body, as icons and counts, the current system's bodies worth landing on, with their biology odds, at top centre on the system map, the coordinates of the current system and the plotted route's destination at the bottom centre on the galaxy map, the sector mini map above the sector table, the `SHIFT+T` tour, the POI table, the carrier's next five stops and the unlogged biology nearby at the right edge on the galaxy map, a route popup in the lower half of the screen for two seconds after a plot, while the FSS is open, a bar over each object type's range on the game's spectrum, the clock in the top-right corner on every screen and in the camera suite, and the jump range now and supercharged, the carrier's state, the neutron plot and the tour's next stop in the top-left corner in the cockpit) and a standard application window with tabs (`win/main_window.rs`, in the taskbar and Alt+Tab; closing it quits).
   - **The database runs on its own thread** (`dbworker.rs`), so a query never freezes the HUD.
   - `kinds.rs` owns the vocabulary: one row per predictable object, carrying every name it goes by — the frozen key stored in `system_confirmed.kind`, the column, the one on-screen abbreviation, and the arrival classes `etl/refresh_current.py` reads from it.
   - `database.rs` and `sql/*.sql` own **all** SQL and return display-ready strings.
   - `lights.rs` owns what the three VKB throttle LEDs mean (left: fuel; middle: the arrival star of the next jump; right: cargo scoop and shields); `win/vkb.rs` drives them.
   - `table.rs` formats and places text and ranks nothing; `theme.rs` owns every colour, width and column order.
+  - **The overlay never reads the game's screen**, and no design may rely on capturing or analysing it while the game runs: it uses the files the game writes, the databases and the web lookups.
+    Screenshots are for design sessions only, to check the HUD or learn how the game behaves (`overlay/DESIGN.md`, *The overlay never reads the game's screen*).
 - `log/` — every run's output.
   Each entry point calls `common/runlog.py:start()`, which tees stdout **and** stderr into `log/<folder>-<script>.log` while still printing to the terminal, so a run is logged whether or not anyone redirected it.
   One file per script, appended, rotated at 16 MB, gitignored.
@@ -133,7 +133,7 @@ Every rule in it exists because breaking it cost real work, and the file states 
 (cd overlay && cargo build --release)
 ./explorers-companion.sh                                      # or explorers-companion.cmd; any flag passes through
 ./explorers-companion.sh --sector "Eol Prou"                  # --sector forces one, else it follows the journal; HUD choices are on the Settings tab
-(cd overlay && dotnet build -c Release installer)             # the MSI: the exe without FSS calibration, DuckDB's extensions and seed/; overlay/README.md
+(cd overlay && dotnet build -c Release installer)             # the MSI: the exe, DuckDB's extensions and seed/; overlay/README.md
 
 # A full refresh is the refresh-data skill (.claude/skills/refresh-data/SKILL.md): it
 # holds the order, the snapshot the scorer needs, and what each step must print.
@@ -141,7 +141,7 @@ Every rule in it exists because breaking it cost real work, and the file states 
 # Every table: refresh.py downloads what it needs, stages it and merges it. The order is
 # the references': each parent before its children, so every load's reference check passes.
 python etl/region/refresh.py                                  # FIRST: sector and system_known point at it
-python etl/region_map/refresh.py                              # the region grid: the Map tab draws it, sector reads its region from it
+python etl/region_map/refresh.py                              # the region grid: the Stars tab draws it, sector reads its region from it
 python etl/system_known/stage.py                              # window from the gap; --window 1day|7days|1month|full
 python etl/system_known/stage.py --window 1month --only spansh,edastro
 python etl/sector/refresh.py                                  # after the stage: adds sectors its names carry; system_known resolves sectors by name
@@ -162,7 +162,7 @@ python etl/exobio_region_variant/refresh.py                   # after exobio_var
 python etl/system_exobio/refresh.py                           # after exobio_odds: systems with unlogged biology
 python etl/system_green_giant/refresh.py                      # after any Spansh body stage: gas giants the model calls green
 python etl/system_phenomenon/refresh.py
-python etl/codex_sighting/refresh.py                          # where each codex entry was reported, for the Codex tab
+python etl/codex_sighting/refresh.py                          # where each codex entry was reported, for the POI, Geology and Bodies tabs
 python etl/carrier/refresh.py && python etl/carrier_position/refresh.py
 python etl/station_service/refresh.py                        # material traders + technology brokers
 python etl/station/refresh.py                                # UC, Vista Genomics, large-pad repair: Spansh's 4.5 GB station dump
@@ -268,11 +268,9 @@ A change is checked by:
 | `README.md` | orientation and the database split |
 | `overlay/README.md` | overlay build, binary contents, where its state lives |
 | `overlay/DESIGN.md` | overlay design decisions |
-| `overlay/FSS_SPECTRUM.md` | how the FSS spectrum is drawn, and recalibrating the overlay's slot table |
 | `MODEL.md` | the prediction model and the measurements behind each step |
 | `DEAD_ENDS.md` | negative results |
 | `lore/RAXXLA.md`, `lore/RAXXLA_LORE.md` | the Raxxla search log (n = 0, so search-space narrowing only, never a claimed find) |
 | `CLEANUP.md` | what must never be deleted, and why |
 | `RARE_DISCOVERABLES.md` | the original taxonomy of rare discoverables |
-| `GALAXY_MAP_GIANTS.md` | finding giants and supergiants on the galaxy map from a screenshot: what the data and players say, the detector, and the experiment that decides it |
 | `SOURCES.md` | every source, what it feeds, how they overlap and what each can prove |

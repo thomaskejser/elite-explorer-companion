@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS station (
 );
 
 COMMENT ON TABLE station IS
-'Every station an explorer comes back to: one row per station, settlement, megaship or fleet carrier offering Universal Cartographics, Vista Genomics, or repair and rearm on a large pad. From Spansh''s galaxy_stations dump (staging.spansh_galaxy_station) by etl/station/refresh.py. Read by the overlay''s Trade tab, through the app-state mirror.
+'Every station an explorer comes back to: one row per station, settlement, megaship or fleet carrier offering Universal Cartographics, Vista Genomics, or repair and rearm on a large pad. From Spansh''s galaxy_stations dump (staging.spansh_galaxy_station) by etl/station/refresh.py. Read by the overlay''s Nearest table, through the app-state mirror.
 
 NEVER DELETES: a station no longer in the dump, or no longer offering any of the three, keeps its row with is_listed FALSE, and every read must filter on is_listed.
 

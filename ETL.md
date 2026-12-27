@@ -199,7 +199,7 @@ A dangling id is possible; the trade is deliberate, because a correction can alw
 | `system_catalog_alias` | A row is an assertion ("these two catalogue names are one star") keyed on itself. A retracted edge is a claim withdrawn, and while it sits there `etl/system_catalog/load.py` copies a `system_id` across it and merges two stars. One bad CNS3 field once chained 159 unrelated names onto one game system. | it is read only by the catalogue loader |
 | `system_unfound` | A row claims a catalogued star cannot be found in the game. An alias that resolves it, or a commander who visits it, makes the claim false, and a hunting list offering settled places is worse than none. | it is a leaf table |
 | `route` (app state) | Key `(route, hop)`, and a hop number is an order, not an identity. If a 46-jump chain re-solves to 44, hops 45 and 46 name waypoints the route no longer passes. | no row points at a hop |
-| `region_map` | Key `(z_row, x_start)`, a run of grid cells. When the source redraws a border, the old run is wrong geometry; left in place it overlaps the runs that replaced it and corrupts the grid. | it is read by the overlay's Map tab and by the sector loader, which fills only a NULL `sector.region_id` and never revisits one |
+| `region_map` | Key `(z_row, x_start)`, a run of grid cells. When the source redraws a border, the old run is wrong geometry; left in place it overlaps the runs that replaced it and corrupts the grid. | it is read by the overlay's Stars tab and by the sector loader, which fills only a NULL `sector.region_id` and never revisits one |
 
 - A table that predicts or asserts may delete; a table that records must not.
   `system_phenomenon` is built from the same volatile codex dumps and never deletes, because a phenomenon that drops out of a dump was still observed.
@@ -439,7 +439,7 @@ Every model table follows sections 1–5, and each `refresh.py` is the complete 
 | `exobio_region_variant` | derived: each region's recorded variants, and the ones predicted there that nobody has reported | `etl/exobio_region_variant/refresh.py`, after `exobio_variant` |
 | `system_exobio` | derived, **deletes** | `etl/system_exobio/refresh.py`, after `exobio_odds` |
 | `system_phenomenon` | downloaded (Canonn + EDSM codex, GEC) | `etl/system_phenomenon/refresh.py` |
-| `codex_sighting` | downloaded (EDSM codex, Canonn's categories): where each codex entry has been reported, per region and sector, for the overlay's Codex tab | `etl/codex_sighting/refresh.py` |
+| `codex_sighting` | downloaded (EDSM codex, Canonn's categories): where each codex entry has been reported, per region and sector, for the overlay's POI, Geology and Bodies tabs and its missing star types | `etl/codex_sighting/refresh.py` |
 | `carrier` | downloaded (EDAstro roster) | `etl/carrier/refresh.py` |
 | `carrier_position` | derived | `etl/carrier_position/refresh.py` (re-run after every `carrier` load) |
 | `station` | downloaded (Spansh's `galaxy_stations` dump, ~4.5 GB): stations offering Universal Cartographics, Vista Genomics, or large-pad repair and rearm | `etl/station/refresh.py` — never deletes, flags `is_listed`; a fleet carrier's position is only as fresh as `last_reported` |
@@ -452,7 +452,7 @@ Every model table follows sections 1–5, and each `refresh.py` is the complete 
 | `system_neutron` | **not in the model**: derived into the app-state mirror | `etl/refresh_current.py`; `schema/system_neutron.sql` must survive, see below |
 | `region_known` | **not in the model**: systems on record per region, derived into the app-state mirror | `etl/refresh_current.py`; `schema/region_known.sql` must survive |
 | `sector_known` | **not in the model**: systems on record per sector, derived into the app-state mirror | `etl/refresh_current.py`; `schema/sector_known.sql` must survive |
-| `galaxy_density` | **not in the model**: known systems per cell of the Map tab's grid, derived into the app-state mirror | `etl/refresh_current.py`; `schema/galaxy_density.sql` must survive |
+| `galaxy_density` | **not in the model**: known systems per cell of the Stars tab's grid, derived into the app-state mirror | `etl/refresh_current.py`; `schema/galaxy_density.sql` must survive |
 | `body_type_census` | derived **view**, not a table | `scripts/apply_schema.py body_type_census` |
 | `system_all` | derived **view**, not a table | `scripts/apply_schema.py system_all` |
 

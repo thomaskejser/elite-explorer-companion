@@ -13,7 +13,7 @@ fn row_tint(grp: i64) -> Option<Role> {
         ROW_POI => Role::Poi,
         ROW_GGG => Role::GreenGiant,
         ROW_TOTAL => Role::Region,
-        ROW_CARRIER => Role::Carrier,
+        ROW_CARRIER | ROW_SERVICE => Role::Carrier,
         ROW_SECTOR => Role::Head,
         ROW_NEUTRON => Role::Neutron,
         ROW_SECTOR_UNNAMED => Role::Dim,

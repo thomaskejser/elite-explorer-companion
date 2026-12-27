@@ -6,56 +6,40 @@ pub(super) struct MarksBox {
     pub(super) y: i32,
     pub(super) length: f64,
     pub(super) pad: i32,
-    pub(super) row: i32,
 }
 
 impl Overlay {
-    pub(super) fn layout_marks(&self, scene: &Scene) -> Layout {
-        let Some((bar, _, _)) = scene.marks else { return Layout::sized(1, 1) };
-        let length = bar.length as f64;
-        let at = |share: f64| (share * length).round() as i32;
-        let (pad, half) = (at(FSS_MARK_SIDE), at(FSS_MARK_HALF));
-        let row = bar.top - at(FSS_MARK_ABOVE);
+    pub(super) fn layout_marks(&self) -> Layout {
+        let (at, size) = screen::game_area().unwrap_or(((0, 0), screen::screen_size()));
+        self.layout_ranges(bands::bar(at, size, prefs::get().fss_width))
+    }
+
+    fn layout_ranges(&self, bar: bands::Bar) -> Layout {
+        let pad = (FSS_RANGE_END * bar.length + self.px(FSS_RANGE_END_W) as f64 / 2.0).round() as i32;
+        let height = self.fonts.row.line_h + self.range_h() + self.px(FSS_RANGE_PAD);
+        let bottom = bar.line - FSS_RANGE_ABOVE * bar.length;
         Layout {
-            marks: Some(MarksBox { x: bar.left - pad, y: row - half, length, pad, row: half }),
-            ..Layout::sized(bar.length + 2 * pad, 2 * half)
+            marks: Some(MarksBox { x: bar.left.round() as i32 - pad, y: bottom.round() as i32 - height, length: bar.length, pad }),
+            ..Layout::sized(bar.length.round() as i32 + 2 * pad, height)
         }
     }
 
-    pub(super) fn draw_tips(&self, dc: HDC, b: &MarksBox, tips: &[Tip]) {
-        let at = |share: f64| (share * b.length).round() as i32;
-        let (r, y) = (at(FSS_TIP_R).max(1), 2 * b.row - at(FSS_TIP_INSET));
-        for t in tips {
-            dot(dc, POINT { x: b.pad + (t.at * b.length).round() as i32, y }, r, if t.up { FSS_TIP_UP } else { FSS_TIP_DOWN });
-        }
+    fn range_h(&self) -> i32 {
+        self.px(FSS_RANGE_H)
     }
 
-    pub(super) fn draw_marks(&self, dc: HDC, b: &MarksBox, marks: &[Mark]) {
-        let f = &self.fonts;
-        let at = |share: f64| (share * b.length).round() as i32;
-        let spread = 2 * at(FSS_ICON_RING_R);
-        for (i, m) in marks.iter().enumerate() {
-            let same: Vec<usize> = (0..marks.len()).filter(|&j| (marks[j].at - m.at).abs() < 1e-9).collect();
-            let place = same.iter().position(|&j| j == i).unwrap_or(0) as i32;
-            let x = b.pad + (m.at * b.length).round() as i32 + spread * (2 * place - (same.len() as i32 - 1)) / 2;
-            match &m.class {
-                Some(class) => {
-                    let c = [x as f64 + 0.5, b.row as f64 + 0.5];
-                    let family = bands::family(class);
-                    let mut icons = self.icons.borrow_mut();
-                    icons.extend(vector::body(c, b.length * FSS_ICON_RING_R, family_rgb(family), family_core(family), m.atmosphere));
-                }
-                None => {
-                    let warn = Role::Warn.rgb();
-                    let side = at(FSS_WARN_SIDE);
-                    let apex = POINT { x, y: b.row - side / 2 };
-                    let (left, right) = (POINT { x: x - side / 2, y: b.row + side / 2 }, POINT { x: x + side / 2, y: b.row + side / 2 });
-                    line(dc, apex, left, FSS_WARN_PEN, warn);
-                    line(dc, left, right, FSS_WARN_PEN, warn);
-                    line(dc, right, apex, FSS_WARN_PEN, warn);
-                    text(dc, f.row, x - self.text_w(f.row, "!") / 2, b.row - f.row.line_h / 2 + side / 6, "!", warn);
-                }
-            }
+    pub(super) fn draw_ranges(&self, dc: HDC, b: &MarksBox) {
+        let face = self.fonts.row;
+        let (width, height) = (b.length.round() as i32 + 2 * b.pad, face.line_h + self.range_h() + self.px(FSS_RANGE_PAD));
+        let end = self.px(FSS_RANGE_END_W);
+        for left in [0, width - end] {
+            fill(dc, RECT { left, top: 0, right: left + end, bottom: height }, FSS_SPECTRUM);
+        }
+        let at = |share: f64| b.pad + (share * b.length).round() as i32;
+        for r in &bands::RANGES {
+            let (left, right) = (at(r.lo), at(r.hi));
+            text(dc, face, (left + right - self.text_w(face, r.label)) / 2, 0, r.label, CLOCK_TEXT);
+            fill(dc, RECT { left: left + 1, top: face.line_h, right: right - 1, bottom: face.line_h + self.range_h() }, family_rgb(r.family));
         }
     }
 }

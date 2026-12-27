@@ -1,4 +1,3 @@
-pub const GGG_KEY: &str = "GGG";
 pub const GGG_TITLE: &str = "Green gas giants";
 pub const GGG_PREDICTED: &str = "~GGG";
 

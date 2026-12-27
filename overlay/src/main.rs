@@ -3,6 +3,7 @@
 mod alien;
 mod app;
 mod args;
+mod codex_map;
 mod database;
 mod dbworker;
 mod dss;
@@ -11,13 +12,8 @@ mod engineers;
 mod bands;
 mod exobio;
 mod exobio_codex;
-mod fss;
-mod galaxy;
-mod stars;
 mod ggg;
 mod sirius;
-mod slots;
-mod spectrum;
 mod journal;
 mod jump;
 mod lookup;
@@ -61,7 +57,6 @@ use windows::core::PCWSTR;
 use crate::app::App;
 use crate::args::Args;
 use crate::dbworker::DbWorker;
-use crate::fss::Fss;
 use crate::win::main_window::MainWindow;
 use crate::win::overlay::{HYPER_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Pane, Style, TICK_TIMER};
 
@@ -166,27 +161,6 @@ fn main() {
     let state = resolve_state(&args, &data, &seed);
     say!("state: {}", state.display());
 
-    if let Some(png) = &args.stars {
-        let outcome = stars::read_png(png).map(|frame| stars::detect(&frame));
-        log::stop();
-        match outcome {
-            Ok(found) => {
-                println!("x,y,disc,halo,cross,white,cores,elong,blue,inner_white,giant");
-                for s in found {
-                    println!(
-                        "{},{},{},{},{:.4},{},{},{:.4},{:.4},{:.4},{}",
-                        s.x, s.y, s.disc, s.halo, s.cross, s.white, s.cores, s.elong, s.blue, s.inner_white, s.giant
-                    );
-                }
-            }
-            Err(e) => {
-                eprintln!("{e}");
-                std::process::exit(1);
-            }
-        }
-        return;
-    }
-
     if args.dump {
         let outcome = dump::run(&args, &state);
         log::stop();
@@ -200,7 +174,7 @@ fn main() {
     load_settings(&state, &data);
     let worker = DbWorker::start(state, args.model_idle, args.slow_ms);
     let prefs = prefs::get();
-    let game_h = win::screen::game_height().unwrap_or_else(win::screen::screen_height);
+    let game_h = win::screen::game_height().unwrap_or_else(|| win::screen::screen_size().1);
     say!("hud: {game_h} px high, scale {:.2}", win::overlay::hud_scale(game_h, prefs.size));
     let pane = |pane: Pane| {
         Overlay::create(Style::of(pane, &prefs, game_h), pane, wndproc)
@@ -214,15 +188,13 @@ fn main() {
     let marks_pane = pane(Pane::Marks);
     let system_pane = pane(Pane::System);
     let coords_pane = pane(Pane::Coords);
-    let giants_pane = pane(Pane::Giants);
     let surface_pane = pane(Pane::Surface);
     let clock_pane = pane(Pane::Clock);
     let range_pane = pane(Pane::Range);
     let nearest_pane = pane(Pane::Nearest);
     let status_pane = pane(Pane::Status);
     MainWindow::open(&log_path).unwrap_or_else(|e| fail(&format!("cannot create the main window: {e}")));
-    let fss = Fss::start(fss::CALIBRATE.then(paths::screenshot_dir));
-    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, fss, game_h, [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, giants_pane, surface_pane, clock_pane, range_pane, nearest_pane, status_pane])));
+    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, game_h, [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, surface_pane, clock_pane, range_pane, nearest_pane, status_pane])));
     with_app(|a| {
         a.run_startup();
         a.ui.start_timer(TICK_TIMER, app::KEY_POLL_MS);
@@ -252,7 +224,6 @@ fn load_settings(state: &std::path::Path, data: &std::path::Path) {
     for warning in win::hotkeys::apply_bindings(&saved) {
         say!("hotkeys: {warning}");
     }
-    fss::set_keep_all(saved.get(fss::KEEP_SETTING).is_some_and(|v| v == "true"));
     publish::load_settings(&saved);
     let (chosen, mut warnings) = prefs::Prefs::from_settings(&saved);
     warnings.extend(prefs::load_places(&saved));

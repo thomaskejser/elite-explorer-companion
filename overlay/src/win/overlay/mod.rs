@@ -18,14 +18,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, Se
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, GetCursorPos, GetWindowRect, HWND_TOPMOST,
     IDC_ARROW, LoadCursorW, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetTimer, SetWindowDisplayAffinity, SetWindowPos, ShowWindow, ULW_ALPHA, UpdateLayeredWindow, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WNDCLASSEXW, WS_EX_LAYERED,
+    SWP_NOZORDER, SetTimer, SetWindowPos, ShowWindow, ULW_ALPHA, UpdateLayeredWindow, WNDCLASSEXW, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
-use crate::bands::{self, Family, Mark};
-use crate::fss::ScreenBar;
-use crate::spectrum::Tip;
+use crate::bands::{self, Family};
 use crate::win::screen;
 use crate::win::vector::{self, Icon};
 use crate::database::{MINIMAP_BLOCK_LY, MiniDensity};
@@ -52,7 +50,6 @@ mod surface;
 mod plan;
 mod popup;
 mod marks;
-mod giants;
 
 use tables::*;
 use sheets::*;
@@ -152,7 +149,6 @@ pub enum Pane {
     Marks,
     System,
     Coords,
-    Giants,
     Surface,
     Clock,
     Range,
@@ -182,10 +178,14 @@ impl Style {
             Pane::Clock | Pane::Range | Pane::Status | Pane::Surface => -BAR_FONT_RISE,
             _ => TOP_FONT_DROP,
         };
+        let font_pt = FONT_PT - drop;
         Style {
-            font_pt: FONT_PT - drop,
-            scale: hud_scale(game_h, prefs.size),
-            opacity: if matches!(pane, Pane::Marks | Pane::Giants) { 1.0 } else { prefs.opacity as f64 / 100.0 },
+            font_pt,
+            scale: match pane {
+                Pane::Marks => bands::length(game_h, prefs.fss_width) * FSS_RANGE_LABEL * 72.0 / 96.0 / font_pt as f64,
+                _ => hud_scale(game_h, prefs.size),
+            },
+            opacity: if pane == Pane::Marks { 1.0 } else { prefs.opacity as f64 / 100.0 },
             draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status),
         }
     }
@@ -217,8 +217,6 @@ pub struct Scene<'a> {
     pub surface: Option<&'a SurfaceLine>,
     pub system_list: Option<&'a BodyList>,
     pub popup: Option<&'a RoutePopup>,
-    pub marks: Option<(ScreenBar, &'a [Mark], &'a [Tip])>,
-    pub giants: Option<&'a crate::galaxy::Giants>,
     pub sectors: &'a [Row],
     pub density: Option<&'a MiniDensity>,
     pub route: MapRoute,
@@ -407,13 +405,6 @@ impl Overlay {
         }
     }
 
-    pub fn hide_from_capture(&self, hidden: bool) {
-        let affinity = if hidden { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
-        unsafe {
-            let _ = SetWindowDisplayAffinity(self.hwnd, affinity);
-        }
-    }
-
     pub fn stop_timer(&self, id: usize) {
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::KillTimer(Some(self.hwnd), id);
@@ -466,14 +457,6 @@ impl Overlay {
 
     pub fn refresh(&mut self, scene: &Scene) {
         let layout = self.layout(scene);
-        if let (Pane::Giants, Some(g)) = (self.pane, scene.giants) {
-            self.size = (layout.width, layout.height);
-            unsafe {
-                let _ = SetWindowPos(self.hwnd, None, g.origin.0, g.origin.1, layout.width, layout.height, SWP_NOZORDER | SWP_NOACTIVATE);
-            }
-            self.render(scene);
-            return;
-        }
         if let (Pane::Marks, Some(b)) = (self.pane, layout.marks) {
             self.size = (layout.width, layout.height);
             unsafe {
@@ -589,8 +572,7 @@ impl Overlay {
             Pane::Popup => self.layout_popup(scene),
             Pane::Map => self.layout_map(scene),
             Pane::Plan => self.layout_plan(scene),
-            Pane::Marks => self.layout_marks(scene),
-            Pane::Giants => Self::layout_giants(scene),
+            Pane::Marks => self.layout_marks(),
             Pane::Clock => self.layout_clock(scene),
             Pane::Range => self.layout_range(scene),
         }
@@ -697,7 +679,7 @@ impl Overlay {
     }
 
     fn draw(&self, dc: HDC, l: &Layout, scene: &Scene) {
-        if self.on_panel() {
+        if self.on_panel() || self.pane == Pane::Marks {
             fill(dc, RECT { left: 0, top: 0, right: l.width, bottom: l.height }, PANEL_BG);
         }
         if let Some(b) = &l.nearest {
@@ -724,15 +706,11 @@ impl Overlay {
         if let (Some(b), Some(p)) = (&l.popup, scene.popup) {
             self.draw_popup(dc, l.width, l.height, b, p);
         }
-        if let (Some(b), Some((_, marks, tips))) = (&l.marks, scene.marks) {
-            self.draw_marks(dc, b, marks);
-            self.draw_tips(dc, b, tips);
+        if let Some(b) = &l.marks {
+            self.draw_ranges(dc, b);
         }
         if let Some(b) = l.minimap {
             self.draw_minimap(dc, b, scene);
-        }
-        if self.pane == Pane::Giants {
-            self.draw_giants(dc, scene);
         }
         if let (Some(b), Some(list)) = (&l.system_list, scene.system_list) {
             self.draw_system_list(dc, b, list);
@@ -857,7 +835,7 @@ fn ring(dc: HDC, at: POINT, r: i32, width: i32, c: Rgb) {
     }
 }
 
-fn dot(dc: HDC, at: POINT, r: i32, c: Rgb) {
+pub(super) fn dot(dc: HDC, at: POINT, r: i32, c: Rgb) {
     unsafe {
         let brush = CreateSolidBrush(colorref(c));
         let pen = CreatePen(PS_SOLID, 1, colorref(c));

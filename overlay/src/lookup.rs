@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
@@ -110,6 +111,22 @@ impl Lookup {
 
     pub fn take(&self) -> Vec<(String, Result<SystemInfo, String>)> {
         self.0.take()
+    }
+}
+
+pub struct Visits(Worker<(PathBuf, i64), (i64, Vec<Value>)>);
+
+impl Visits {
+    pub fn start() -> Visits {
+        Visits(Worker::start("visits", |(dir, address)| (String::new(), (*address, crate::journal::read_survey(dir, *address)))))
+    }
+
+    pub fn ask(&self, dir: &Path, address: i64) {
+        let _ = self.0.tx.send((dir.to_path_buf(), address));
+    }
+
+    pub fn take(&self) -> Vec<(i64, Vec<Value>)> {
+        self.0.take().into_iter().map(|(_, found)| found).collect()
     }
 }
 

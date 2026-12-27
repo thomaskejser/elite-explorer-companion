@@ -16,9 +16,9 @@ use windows::core::{PCWSTR, w};
 use crate::database::MapGrid;
 use crate::exobio_codex::{Region, Variant, advice};
 use crate::table::thousands_i;
-use crate::theme::{HEADER_LINE, HEADER_TEXT, MAP_LABEL, MAP_SELECTED, TABLE_ROW};
+use crate::theme::{HEADER_LINE, HEADER_TEXT, MAP_LABEL, TABLE_ROW};
 
-use super::canvas::{Canvas, LEGEND_HEIGHT, MapLayout, draw_aligned, draw_text, gradient, outline, point, region_bounds, text_width, tint};
+use super::canvas::{Canvas, LEGEND_HEIGHT, MapLayout, draw_aligned, draw_text, gradient, outline, point, region_bounds, tint};
 use super::expected_table::{fill, fitted_height, hold, redraw, show_first_column_only, stretch_first_column};
 use super::main_window::{self, place, send, wide};
 use super::settings::ReadOnlyTable;
@@ -51,7 +51,7 @@ pub struct ExobioPage {
     pub check: HWND,
     pub zoom_out: HWND,
     pub table: ReadOnlyTable,
-    canvas: Canvas,
+    pub canvas: Canvas,
     regions: Vec<Region>,
     counts: Vec<(u8, usize, usize)>,
     predicted: bool,
@@ -65,7 +65,7 @@ pub struct ExobioPage {
     font: HFONT,
 }
 
-fn button(parent: HWND, instance: HINSTANCE, label: &str) -> Result<HWND, String> {
+pub(super) fn button(parent: HWND, instance: HINSTANCE, label: &str) -> Result<HWND, String> {
     let label = wide(label);
     unsafe {
         let hwnd = CreateWindowExW(
@@ -87,8 +87,28 @@ fn button(parent: HWND, instance: HINSTANCE, label: &str) -> Result<HWND, String
     }
 }
 
-fn share(value: usize, (low, high): (usize, usize)) -> f64 {
+pub(super) fn value_share(value: usize, (low, high): (usize, usize)) -> f64 {
     if high > low { (value - low) as f64 / (high - low) as f64 } else { 1.0 }
+}
+
+pub(super) fn value_range(values: &[(u8, usize)]) -> (usize, usize) {
+    let shown = || values.iter().map(|v| v.1).filter(|&n| n > 0);
+    (shown().min().unwrap_or(0), shown().max().unwrap_or(0))
+}
+
+pub(super) fn draw_check(item: &DRAWITEMSTRUCT, font: HFONT, checked: bool, label: &str) {
+    let r = item.rcItem;
+    let side = (CHECK_BOX * (r.bottom - r.top) / 26).max(CHECK_BOX);
+    let top = r.top + (r.bottom - r.top - side) / 2;
+    let square = RECT { left: r.left, right: r.left + side, top, bottom: top + side };
+    fill(item.hDC, r, TABLE_ROW);
+    outline(item.hDC, square, 1, HEADER_LINE);
+    unsafe { SetBkMode(item.hDC, TRANSPARENT) };
+    if checked {
+        draw_text(item.hDC, font, square, CHECK_MARK, HEADER_TEXT, true);
+    }
+    let text = RECT { left: square.right + side / 2, ..r };
+    draw_aligned(item.hDC, font, text, label, MAP_LABEL, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
 impl ExobioPage {
@@ -182,6 +202,10 @@ impl ExobioPage {
         self.canvas.show_grid(grid);
     }
 
+    pub fn show_carriers(&mut self, pts: &[[f64; 3]]) {
+        self.canvas.show_carriers(pts);
+    }
+
     pub fn show(&mut self, regions: Vec<Region>) {
         self.counts = regions
             .iter()
@@ -203,11 +227,6 @@ impl ExobioPage {
 
     fn values(&self) -> Vec<(u8, usize)> {
         self.counts.iter().map(|&(id, species, variants)| (id, if self.predicted { variants } else { species })).collect()
-    }
-
-    fn range(values: &[(u8, usize)]) -> (usize, usize) {
-        let shown = || values.iter().map(|v| v.1).filter(|&n| n > 0);
-        (shown().min().unwrap_or(0), shown().max().unwrap_or(0))
     }
 
     fn measure(&self) -> &'static str {
@@ -342,10 +361,10 @@ impl ExobioPage {
     fn paint(&mut self) {
         self.canvas.refresh_cache();
         let values = self.values();
-        let range = Self::range(&values);
+        let range = value_range(&values);
         let mut colours = [None; 256];
         for &(id, n) in values.iter().filter(|v| v.1 > 0) {
-            colours[id as usize] = Some(tint(gradient(share(n, range)), self.hover == Some(id), self.selected == Some(id) && !self.zoomed));
+            colours[id as usize] = Some(tint(gradient(value_share(n, range)), self.hover == Some(id), self.selected == Some(id) && !self.zoomed));
         }
         self.canvas.paint(
             |cache, pixels| {
@@ -363,6 +382,8 @@ impl ExobioPage {
             values.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
             let names = values.iter().filter_map(|&(id, _)| Some((id as usize, self.region(id)?.name.as_str())));
             self.canvas.draw_region_labels(dc, names);
+        } else {
+            self.canvas.draw_carriers(dc, |_, _| true);
         }
         let shown = if self.zoomed { self.selected } else { self.hover.or(self.selected) };
         if let Some((region, n)) = shown.and_then(|id| self.region(id).zip(values.iter().find(|v| v.0 == id).map(|v| v.1))) {
@@ -380,39 +401,12 @@ impl ExobioPage {
             self.canvas.draw_legend(dc, self.canvas.panel(client), &format!("{caption} per region"), marks, false);
         }
         if let Some(variant) = self.note.borrow().as_ref() {
-            self.draw_note(dc, variant);
-        }
-    }
-
-    fn draw_note(&self, dc: HDC, variant: &Variant) {
-        let pad = self.canvas.layout.pad;
-        let lines = advice(variant);
-        let wide = lines.iter().chain([&variant.entry]).map(|l| text_width(dc, self.canvas.font, l)).max().unwrap_or(0);
-        let r = self.canvas.map_rect();
-        let height = (lines.len() as i32 + 1) * self.line + 2 * pad;
-        let frame = RECT { left: r.left + pad, right: r.left + 3 * pad + wide, top: r.bottom - pad - height, bottom: r.bottom - pad };
-        fill(dc, frame, TABLE_ROW);
-        outline(dc, frame, 1, HEADER_LINE);
-        for (i, line) in [&variant.entry].into_iter().chain(&lines).enumerate() {
-            let top = frame.top + pad + i as i32 * self.line;
-            let at = RECT { left: frame.left + pad, right: frame.right - pad, top, bottom: top + self.line };
-            draw_text(dc, self.canvas.font, at, line, if i == 0 { MAP_SELECTED } else { MAP_LABEL }, false);
+            self.canvas.draw_note(dc, self.line, &variant.entry, &advice(variant));
         }
     }
 
     pub fn draw_check(&self, item: &DRAWITEMSTRUCT) {
-        let r = item.rcItem;
-        let side = (CHECK_BOX * (r.bottom - r.top) / 26).max(CHECK_BOX);
-        let top = r.top + (r.bottom - r.top - side) / 2;
-        let square = RECT { left: r.left, right: r.left + side, top, bottom: top + side };
-        fill(item.hDC, r, TABLE_ROW);
-        outline(item.hDC, square, 1, HEADER_LINE);
-        unsafe { SetBkMode(item.hDC, TRANSPARENT) };
-        if self.predicted {
-            draw_text(item.hDC, self.font, square, CHECK_MARK, HEADER_TEXT, true);
-        }
-        let label = RECT { left: square.right + side / 2, ..r };
-        draw_aligned(item.hDC, self.font, label, PREDICTED, MAP_LABEL, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        draw_check(item, self.font, self.predicted, PREDICTED);
     }
 }
 
@@ -440,9 +434,9 @@ mod tests {
 
     #[test]
     fn the_scale_runs_from_the_fewest_to_the_most_and_ignores_finished_regions() {
-        let range = ExobioPage::range(&[(1, 0), (2, 60), (3, 80), (4, 70)]);
+        let range = value_range(&[(1, 0), (2, 60), (3, 80), (4, 70)]);
         assert_eq!(range, (60, 80));
-        assert_eq!([60, 70, 80].map(|n| share(n, range)), [0.0, 0.5, 1.0]);
-        assert_eq!(share(5, ExobioPage::range(&[(1, 5)])), 1.0);
+        assert_eq!([60, 70, 80].map(|n| value_share(n, range)), [0.0, 0.5, 1.0]);
+        assert_eq!(value_share(5, value_range(&[(1, 5)])), 1.0);
     }
 }

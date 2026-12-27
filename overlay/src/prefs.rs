@@ -12,6 +12,7 @@ const OPACITY: &str = "hud.opacity_pct";
 const SIZE: &str = "hud.size_pct";
 const DSS_MIN: &str = "hud.dss_min_kcr";
 const ROUTE_WIDTH: &str = "hud.route_width_pct";
+const FSS_WIDTH: &str = "hud.fss_width_permille";
 const PUBLISH_EDSM: &str = "publish.edsm";
 const PUBLISH_NEUTRONS: &str = "publish.eddn_neutrons";
 const PLACE_PREFIX: &str = "hud.place.";
@@ -25,6 +26,7 @@ pub const OPACITY_CHOICES: [u32; 7] = [50, 60, 70, 80, 85, 90, 100];
 pub const SIZE_CHOICES: [u32; 9] = [70, 80, 90, 100, 110, 120, 135, 150, 175];
 pub const DSS_CHOICES: [u32; 7] = [250, 500, 1000, 2000, 3000, 5000, 10000];
 pub const ROUTE_WIDTH_CHOICES: [u32; 8] = [30, 40, 50, 60, 70, 80, 90, 100];
+pub const FSS_WIDTH_RANGE: std::ops::RangeInclusive<u32> = 400..=1000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Prefs {
@@ -37,6 +39,7 @@ pub struct Prefs {
     pub size: u32,
     pub dss_min: u32,
     pub route_width: u32,
+    pub fss_width: u32,
     pub publish_edsm: bool,
     pub publish_neutrons: bool,
     pub map_kinds: [bool; KINDS.len()],
@@ -53,6 +56,7 @@ pub const DEFAULT: Prefs = Prefs {
     size: 100,
     dss_min: 1000,
     route_width: 50,
+    fss_width: 686,
     publish_edsm: false,
     publish_neutrons: false,
     map_kinds: [true; KINDS.len()],
@@ -98,6 +102,10 @@ const fn tour_defaults() -> [bool; TOUR_CHOICES] {
         i += 1;
     }
     on
+}
+
+pub fn share_of_height(permille: u32) -> String {
+    format!("{}.{}% of the game's height", permille / 10, permille % 10)
 }
 
 static CURRENT: Mutex<Prefs> = Mutex::new(DEFAULT);
@@ -189,6 +197,12 @@ impl Prefs {
                 _ => warnings.push(format!("{name} = {v:?} is not one of {choices:?}; keeping {slot}")),
             }
         }
+        if let Some(v) = saved.get(FSS_WIDTH) {
+            match v.parse::<u32>() {
+                Ok(n) if FSS_WIDTH_RANGE.contains(&n) => p.fss_width = n,
+                _ => warnings.push(format!("{FSS_WIDTH} = {v:?} is not within {FSS_WIDTH_RANGE:?}; keeping {}", p.fss_width)),
+            }
+        }
         (p, warnings)
     }
 
@@ -196,6 +210,7 @@ impl Prefs {
         let mut p = *self;
         let mut out: Vec<(String, String)> = p.flags().into_iter().map(|(n, v)| (n, v.to_string())).collect();
         out.extend(p.levels().into_iter().map(|(n, v, _)| (n.to_string(), v.to_string())));
+        out.push((FSS_WIDTH.to_string(), self.fss_width.to_string()));
         out
     }
 }
@@ -206,15 +221,15 @@ mod tests {
 
     #[test]
     fn saved_settings_round_trip_and_bad_values_keep_the_default() {
-        let chosen = Prefs { sound: false, draggable: false, publish_edsm: true, opacity: 60, size: 135, dss_min: 5000, route_width: 70, ..DEFAULT };
+        let chosen = Prefs { sound: false, draggable: false, publish_edsm: true, opacity: 60, size: 135, dss_min: 5000, route_width: 70, fss_width: 712, ..DEFAULT };
         let saved: HashMap<String, String> = chosen.settings().into_iter().collect();
         assert_eq!(Prefs::from_settings(&saved), (chosen, Vec::new()));
 
         let bad: HashMap<String, String> =
-            [(SOUND, "loud"), (SIZE, "137")].into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            [(SOUND, "loud"), (SIZE, "137"), (FSS_WIDTH, "5000")].into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let (p, warnings) = Prefs::from_settings(&bad);
         assert_eq!(p, DEFAULT);
-        assert_eq!(warnings.len(), 2);
+        assert_eq!(warnings.len(), 3);
     }
 
     #[test]

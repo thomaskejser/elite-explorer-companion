@@ -73,10 +73,6 @@ pub fn extensions_dir() -> Option<PathBuf> {
     Some(exe_dir()?.join(EXTENSIONS_DIR)).filter(|p| p.is_dir())
 }
 
-pub fn screenshot_dir() -> PathBuf {
-    exe_dir().unwrap_or_else(data_dir).join("screenshots")
-}
-
 pub fn checkout_state() -> Option<PathBuf> {
     exe_dir()?.ancestors().map(|dir| dir.join(CHECKOUT_STATE_FILE)).find(|p| p.is_file())
 }
