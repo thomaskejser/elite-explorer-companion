@@ -30,9 +30,9 @@ Each pane shows only on the screens it serves, and all of them hide when Elite i
 - **Travel line** (bottom centre): the plotted route from left to right.
   - Your system, the next two and the destination each show their star, distance, bodies, biology, stations, carriers and discoverer.
   - Jumps that need a neutron or injection boost have their own colour.
-- **Nearest** (top right, under the clock): the nearest confirmed find of each rare kind, green gas giants, fleet carrier open to everyone, neutron star and unvisited point of interest.
+- **Nearest** (top right, under the clock): the nearest confirmed find of each rare kind, green gas giants, fleet carrier open to everyone, neutron star, and unvisited point of interest of each type (anomalies, crystals, clouds, molluscs, space trees, seed pods, Guardian and Thargoid sites, catalogued sights).
   It also lists the nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.
-  Carriers, material traders, stars and technology brokers each have a subheader, and the other rows come first.
+  Carriers, material traders, points of interest, stars and technology brokers each have a subheader, and the other rows come first.
   A confirmed find is a rare star your route plots revealed that you have not visited and nobody has scanned.
 - **Range line** (top left corner): your jump range with the fuel and cargo aboard, your supercharged range, your carrier's state, and the neutron route or tour you are following.
 - **Clock** (top right corner): systems visited this session, systems per minute and the local time.
@@ -54,8 +54,7 @@ It shows what is left on the body:
   Selecting a sector copies its best system.
 - **Mini map** (above the sector table): the same sectors from above, with your route, your carrier's route, your confirmed finds and parked fleet carriers.
 - **Destinations** (right edge): the nearest finds and station services, in the same place as in flight, your tour, and the eight most valuable systems within 250 Ly with unlogged biology.
-- **Points of interest** (left of the destinations): the ten nearest you have not visited.
-- **Carrier navigation** (under the points of interest): your carrier's next five stops, while it has a destination.
+- **Carrier navigation** (left of the destinations): your carrier's next five stops, while it has a destination.
 - **Coordinates** (bottom centre): your system, the plotted destination and the difference between them.
 
 ### On the system map

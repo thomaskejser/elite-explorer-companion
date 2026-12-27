@@ -39,7 +39,6 @@ use crate::win::{clipboard, focus, notify};
 pub const TITLE: &str = "Explorers Companion";
 const SECTOR_TITLE: &str = "Sectors";
 const NEAREST_TITLE: &str = "Nearest";
-const POI_TITLE: &str = "POI";
 const CARRIER_TITLE: &str = "Carrier";
 const TOUR_TITLE: &str = "Tour";
 const TOUR_ROWS: usize = 10;
@@ -47,10 +46,9 @@ pub const ROWS: usize = 10;
 const CARRIER_ROWS: usize = 1;
 const CARRIER_STOPS: usize = 5;
 const NEUTRON_ROWS: usize = 1;
-const POI_ROWS: usize = 1;
+const POI_ROWS: usize = 9;
 const GGG_ROWS: usize = 2;
-const SERVICE_ROWS: usize = 10;
-pub const POI_TABLE_ROWS: usize = 10;
+const SERVICE_ROWS: usize = 11;
 const CONFIRMED_KIND_ROWS: i64 = 5;
 const ROUTE_ROWS: usize = 2;
 const ROUTE_ALIAS: [(&str, &str); 1] = [("Shinrarta Dezhra", "FOUNDER")];
@@ -73,12 +71,11 @@ pub const KEY_POLL_MS: u32 = 120;
 
 const NEAR: usize = 0;
 const SECT: usize = 1;
-const POIS: usize = 2;
-const CARR: usize = 3;
-const PLAN_NEAR: usize = 4;
-const TOUR: usize = 5;
-const CYCLE: [usize; 6] = [NEAR, SECT, PLAN_NEAR, TOUR, POIS, CARR];
-const TABLE_NAMES: [&str; CYCLE.len()] = [NEAREST_TITLE, SECTOR_TITLE, POI_TITLE, CARRIER_TITLE, NEAREST_TITLE, TOUR_TITLE];
+const CARR: usize = 2;
+const PLAN_NEAR: usize = 3;
+const TOUR: usize = 4;
+const CYCLE: [usize; 5] = [NEAR, SECT, PLAN_NEAR, TOUR, CARR];
+const TABLE_NAMES: [&str; CYCLE.len()] = [NEAREST_TITLE, SECTOR_TITLE, CARRIER_TITLE, NEAREST_TITLE, TOUR_TITLE];
 
 const SETTLED_BY_CLASS: [i64; 2] = [ROW_PREDICTED, ROW_SECTOR];
 const RETIRED_BY_WRONG: [i64; 3] = [ROW_PREDICTED, ROW_SECTOR, ROW_UNFOUND];
@@ -165,7 +162,6 @@ macro_rules! scene {
         Scene {
             nearest: &$s.tables[NEAR],
             sector: &$s.tables[SECT],
-            poi: &$s.tables[POIS],
             carrier_table: &$s.tables[CARR],
             plan_nearest: &$s.tables[PLAN_NEAR],
             tour: &$s.tables[TOUR],
@@ -218,7 +214,6 @@ pub struct App {
     pub top: Overlay,
     pub map: Overlay,
     pub plan: Overlay,
-    pub poi_pane: Overlay,
     pub carrier_pane: Overlay,
     pub popup: Overlay,
     pub marks_pane: Overlay,
@@ -325,8 +320,8 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(args: Args, worker: DbWorker, game_h: i32, panes: [Overlay; 16]) -> App {
-        let [ui, top, map, plan, poi_pane, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
+    pub fn new(args: Args, worker: DbWorker, game_h: i32, panes: [Overlay; 15]) -> App {
+        let [ui, top, map, plan, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
         let tables = [
             TargetTable::new(
                 theme::nearest_columns(),
@@ -345,11 +340,10 @@ impl App {
             )
             .with_min_rows(SECTOR_ROWS + REGION_ROWS)
             .untitled(),
-            TargetTable::new(theme::poi_columns(), POI_TABLE_ROWS, POI_TITLE, true, false).with_min_rows(0).untitled(),
             TargetTable::new(theme::carrier_jump_columns(), CARRIER_STOPS + 1, CARRIER_TITLE, true, false).with_min_rows(0).untitled(),
             TargetTable::new(
                 theme::plan_nearest_columns(),
-                KINDS.iter().map(|k| k.by_mass.len().max(1)).sum::<usize>() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + GGG_ROWS + SERVICE_ROWS + nearest::GROUPS.len(),
+                KINDS.iter().map(|k| k.by_mass.len().max(1)).sum::<usize>() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + POI_ROWS + GGG_ROWS + SERVICE_ROWS + nearest::GROUPS.len(),
                 NEAREST_TITLE,
                 true,
                 true,
@@ -377,7 +371,6 @@ impl App {
             top,
             map,
             plan,
-            poi_pane,
             carrier_pane,
             popup,
             marks_pane,
@@ -492,17 +485,16 @@ impl App {
         scene!(self)
     }
 
-    fn panes(&self) -> [&Overlay; 16] {
-        [&self.ui, &self.top, &self.map, &self.plan, &self.poi_pane, &self.carrier_pane, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.surface_pane, &self.terrain_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
+    fn panes(&self) -> [&Overlay; 15] {
+        [&self.ui, &self.top, &self.map, &self.plan, &self.carrier_pane, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.surface_pane, &self.terrain_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
     }
 
-    fn panes_mut(&mut self) -> [&mut Overlay; 16] {
+    fn panes_mut(&mut self) -> [&mut Overlay; 15] {
         [
             &mut self.ui,
             &mut self.top,
             &mut self.map,
             &mut self.plan,
-            &mut self.poi_pane,
             &mut self.carrier_pane,
             &mut self.popup,
             &mut self.marks_pane,
@@ -545,7 +537,6 @@ impl App {
         self.map.fit_above(&self.ui);
         self.map.refresh(&scene);
         self.plan.refresh(&scene);
-        self.poi_pane.refresh(&scene);
         self.carrier_pane.refresh(&scene);
         self.system_pane.refresh(&scene);
         self.coords_pane.refresh(&scene);
@@ -1174,7 +1165,7 @@ impl App {
             asks.push(Ask::NeutronTargets { pos, limit: NEUTRON_ROWS as i64 });
         }
         if moved || self.poi_rows.is_none() {
-            asks.push(Ask::PoiNearest { pos, limit: POI_TABLE_ROWS as i64 });
+            asks.push(Ask::PoiNearest { pos });
         }
         if moved || self.ggg_rows.is_none() {
             asks.push(Ask::GggNearest { pos });
@@ -1452,6 +1443,7 @@ impl App {
         }
         let services = self.service_rows.clone().unwrap_or_default();
         let ggg = self.ggg_rows.clone().unwrap_or_default();
+        let pois = self.poi_rows.clone().unwrap_or_default();
         let by_letter = take_rows(&mut r, "confirmed_targets").unwrap_or_default();
         let confirmed = Self::nearest_per_kind(&by_letter);
         self.confirmed_rows = confirmed.clone();
@@ -1459,7 +1451,7 @@ impl App {
         plan_nearest.extend(self.carrier_rows.clone().unwrap_or_default());
         plan_nearest.extend(self.neutron_rows.clone().unwrap_or_default());
         plan_nearest.extend(ggg.iter().cloned());
-        plan_nearest.extend(services.iter().cloned().map(nearest::spelled_out));
+        plan_nearest.extend(services.iter().chain(&pois).cloned().map(nearest::spelled_out));
         let plan_nearest = nearest::grouped(plan_nearest);
         self.tables[PLAN_NEAR].show(plan_nearest.clone());
         self.rows[PLAN_NEAR] = plan_nearest;
@@ -1470,8 +1462,7 @@ impl App {
             (Some(route), false) => nearest.extend(route.iter().take(NEUTRON_ROWS).map(|r| self.next_hop_row(r.clone()))),
             _ => nearest.extend(self.neutron_rows.clone().unwrap_or_default()),
         }
-        let pois = self.poi_rows.clone().unwrap_or_default();
-        nearest.extend(pois.iter().take(POI_ROWS).cloned());
+        nearest.extend(pois);
         nearest.extend(ggg);
         nearest.extend(services);
         nearest.extend(self.route_rows());
@@ -1495,8 +1486,6 @@ impl App {
             _ => [0; 3],
         };
         let _p = self.timing.phase("paint");
-        self.tables[POIS].show(pois.clone());
-        self.rows[POIS] = pois;
         self.paint(confirmed, nearest, adjacent, targets, unfound, region, summary);
     }
 
@@ -2405,7 +2394,6 @@ impl App {
         self.status_pane.set_visible(bars && !planetside && self.jump.as_ref().is_some_and(|p| p.here.is_some()));
         self.map.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         self.plan.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
-        self.poi_pane.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui) && self.tables[POIS].visible);
         self.carrier_pane.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui) && self.tables[CARR].visible);
         self.system_pane.set_visible(shown && gui == GUI_SYSTEM_MAP && (self.system_list.is_some() || !self.system_sheets.is_empty()));
         self.coords_pane.set_visible(shown && gui == GUI_GALAXY_MAP && !self.coord_sheets.is_empty());

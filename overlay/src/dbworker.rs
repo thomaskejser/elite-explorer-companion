@@ -26,7 +26,7 @@ pub enum Ask {
     ConfirmedTargets { pos: Option<[f64; 3]> },
     ConfirmedKind { pos: Option<[f64; 3]>, kind: &'static str, region: Option<i64>, sector: Option<String>, limit: i64 },
     NeutronTargets { pos: Option<[f64; 3]>, limit: i64 },
-    PoiNearest { pos: Option<[f64; 3]>, limit: i64 },
+    PoiNearest { pos: Option<[f64; 3]> },
     TourTargets { keys: Vec<String>, pos: [f64; 3], radius: f64, limit: i64 },
     GggNearest { pos: Option<[f64; 3]> },
     AdjacentSectors { pos: Option<[f64; 3]> },
@@ -309,7 +309,7 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
         Ask::ConfirmedTargets { pos } => Answer::Rows(db.confirmed_targets(*pos)?),
         Ask::ConfirmedKind { pos, kind, region, sector, limit } => Answer::Rows(db.confirmed_kind(*pos, kind, *region, sector.as_deref(), *limit)?),
         Ask::NeutronTargets { pos, limit } => Answer::Rows(db.neutron_targets(*pos, *limit)?),
-        Ask::PoiNearest { pos, limit } => Answer::Rows(db.poi_nearest(*pos, *limit)?),
+        Ask::PoiNearest { pos } => Answer::Rows(db.poi_nearest(*pos)?),
         Ask::TourTargets { keys, pos, radius, limit } => Answer::Rows(db.tour_targets(keys, *pos, *radius, *limit)?),
         Ask::GggNearest { pos } => Answer::Rows(db.ggg_nearest(*pos)?),
         Ask::AdjacentSectors { pos } => {

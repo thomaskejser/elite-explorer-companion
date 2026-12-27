@@ -7,21 +7,25 @@ WITH service AS (
   WHERE is_listed AND has_universal_cartographics
     AND (NOT is_carrier OR last_reported >= now() - INTERVAL {{CARRIER_FRESH_DAYS}} DAY)
   UNION ALL
-  SELECT 3, 'VISTA', 'Vista Genomics', system, station, x, y, z
+  SELECT CASE WHEN is_carrier THEN 4 ELSE 3 END,
+         CASE WHEN is_carrier THEN 'VISTA CARR' ELSE 'VISTA' END,
+         CASE WHEN is_carrier THEN 'Vista on a carrier' ELSE 'Vista Genomics' END,
+         system, station, x, y, z
   FROM {{MODEL}}.station
-  WHERE is_listed AND has_vista_genomics AND NOT is_carrier
+  WHERE is_listed AND has_vista_genomics
+    AND (NOT is_carrier OR last_reported >= now() - INTERVAL {{CARRIER_FRESH_DAYS}} DAY)
   UNION ALL
-  SELECT 4, 'REPAIR', 'Large pad, repair, rearm', system, station, x, y, z
+  SELECT 5, 'REPAIR', 'Large pad, repair, rearm', system, station, x, y, z
   FROM {{MODEL}}.station
   WHERE is_listed AND has_repair AND has_restock AND large_pads > 0 AND NOT is_carrier
   UNION ALL
-  SELECT CASE technology_broker WHEN 'Human' THEN 5 ELSE 6 END,
+  SELECT CASE technology_broker WHEN 'Human' THEN 6 ELSE 7 END,
          technology_broker,
          technology_broker || ' tech broker', system, station, x, y, z
   FROM {{MODEL}}.station_service
   WHERE is_listed AND technology_broker IS NOT NULL AND x IS NOT NULL
   UNION ALL
-  SELECT CASE material_trader WHEN 'Raw' THEN 8 WHEN 'Manufactured' THEN 9 ELSE 10 END,
+  SELECT CASE material_trader WHEN 'Raw' THEN 9 WHEN 'Manufactured' THEN 10 ELSE 11 END,
          material_trader,
          material_trader || ' mat. trader', system, station, x, y, z
   FROM {{MODEL}}.station_service

@@ -1488,13 +1488,11 @@ impl Database {
         Ok(rows)
     }
 
-    pub fn poi_nearest(&mut self, pos: Option<[f64; 3]>, limit: i64) -> DbResult<Vec<Row>> {
+    pub fn poi_nearest(&mut self, pos: Option<[f64; 3]>) -> DbResult<Vec<Row>> {
         if pos.is_none() {
             return Ok(Vec::new());
         }
-        let mut p = pos_params(pos);
-        p.push(Value::BigInt(limit));
-        self.rows("poi_nearest", 0, p)
+        self.rows("poi_nearest", 0, pos_params(pos))
     }
 
     pub fn tour_targets(&mut self, keys: &[String], pos: [f64; 3], radius: f64, limit: i64) -> DbResult<Vec<Row>> {
@@ -2085,8 +2083,8 @@ mod tests {
              CREATE TABLE {MODEL}.station_service (system VARCHAR, station VARCHAR, is_listed BOOLEAN, technology_broker VARCHAR, material_trader VARCHAR, x DOUBLE, y DOUBLE, z DOUBLE);
              INSERT INTO {MODEL}.station VALUES ('Near', 'A', true, false, true, true, true, true, 0, now(), 1, 0, 0),
                                                 ('Far', 'B', true, false, true, true, true, true, 2, now(), 5, 0, 0),
-                                                ('Stale', 'C-1', true, true, true, false, false, false, 1, TIMESTAMPTZ '2020-01-01 00:00:00+00', 1, 0, 0),
-                                                ('Fresh', 'C-2', true, true, true, false, false, false, 1, now(), 9, 0, 0);
+                                                ('Stale', 'C-1', true, true, true, true, false, false, 1, TIMESTAMPTZ '2020-01-01 00:00:00+00', 1, 0, 0),
+                                                ('Fresh', 'C-2', true, true, true, true, false, false, 1, now(), 9, 0, 0);
              INSERT INTO {MODEL}.station_service VALUES ('Gone', 'D', false, 'Human', 'Raw', 1, 0, 0),
                                                         ('Trader', 'E', true, NULL, 'Manufactured', 3, 0, 0),
                                                         ('Broker', 'F', true, 'Guardian', NULL, 4, 0, 0);"
@@ -2095,10 +2093,44 @@ mod tests {
         let (names, cells) = query(&con, &sql["service_nearest"][0], pos_params(Some([0.0; 3]))).unwrap();
         let rows: Vec<Row> = cells.into_iter().map(|c| Row::from_cells(&names, c).unwrap()).collect();
         let shown: Vec<String> = rows.iter().map(|r| format!("{} {} {}", r.type_label.as_deref().unwrap(), r.system.as_deref().unwrap(), r.wide_text.as_deref().unwrap())).collect();
-        assert_eq!(shown, ["UC Near A", "UC CARR Fresh C-2", "VISTA Near A", "REPAIR Far B", "Guardian Broker F", "Manufactured Trader E"]);
+        assert_eq!(shown, ["UC Near A", "UC CARR Fresh C-2", "VISTA Near A", "VISTA CARR Fresh C-2", "REPAIR Far B", "Guardian Broker F", "Manufactured Trader E"]);
         let headed: Vec<String> = crate::nearest::grouped(rows.clone()).into_iter().filter_map(|r| r.type_label).collect();
-        assert_eq!(headed, ["UC", "VISTA", "REPAIR", "Carriers", "UC CARR", "Material Trader", "Manufactured", "Tech Brokers", "Guardian"]);
+        assert_eq!(headed, ["UC", "VISTA", "REPAIR", "Carriers", "UC CARR", "VISTA CARR", "Material Trader", "Manufactured", "Tech Brokers", "Guardian"]);
         assert!(rows.iter().all(|r| r.grp() == ROW_SERVICE && r.type_label.as_ref().unwrap().len() <= crate::theme::NEAREST_TYPE_W));
+    }
+
+    #[test]
+    fn poi_nearest_offers_the_closest_unvisited_place_of_each_type() {
+        let sql = rendered_sql();
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(&format!(
+            "ATTACH ':memory:' AS cur; CREATE SCHEMA cur.model;
+             CREATE TABLE system_visited (system VARCHAR);
+             CREATE TABLE poi_visited (system VARCHAR);
+             CREATE TABLE {MODEL}.poi (poi_id INTEGER, poi VARCHAR, poi_class VARCHAR, poi_family VARCHAR);
+             CREATE TABLE {MODEL}.system_poi (poi_id INTEGER, system VARCHAR, x DOUBLE, y DOUBLE, z DOUBLE);
+             INSERT INTO {MODEL}.poi VALUES (1, 'K08-Type Anomaly', 'anomaly', 'anomaly'), (2, 'Q01-Type Anomaly', 'anomaly', 'anomaly'),
+                                            (3, 'Nebulae', 'gec', NULL), (4, 'Coral Tree', 'thargoid', 'plant'), (5, 'Stolon Tree', 'nsp', 'plant'),
+                                            (6, 'Green Gas Giants', 'ggg', NULL), (7, 'Guardian Beacon', 'guardian', NULL),
+                                            (8, 'Stolon Pod', 'nsp', 'seed_pod'), (9, 'Albens Bell Mollusc', 'nsp', 'mollusc'),
+                                            (10, 'Viride Lagrange Cloud', 'nsp', 'lagrange_cloud'), (11, 'Rubeum Ice Crystals', 'nsp', 'mineral_formation');
+             INSERT INTO {MODEL}.system_poi VALUES (1, 'Far', 9, 0, 0), (2, 'Near', 2, 0, 0), (5, 'Near', 2, 0, 0), (1, 'Been', 1, 0, 0), (3, 'Seen', 1, 0, 0), (3, 'Sight', 3, 0, 0),
+                                                   (4, 'Reef', 4, 0, 0), (6, 'Green', 1, 0, 0), (7, 'Ruin', 5, 0, 0), (8, 'Pods', 6, 0, 0), (9, 'Shell', 7, 0, 0), (10, 'Mist', 8, 0, 0), (11, 'Ice', 10, 0, 0);
+             INSERT INTO system_visited VALUES ('Been');
+             INSERT INTO poi_visited VALUES ('Seen');"
+        ))
+        .unwrap();
+        let (names, cells) = query(&con, &sql["poi_nearest"][0], pos_params(Some([0.0; 3]))).unwrap();
+        let rows: Vec<Row> = cells.into_iter().map(|c| Row::from_cells(&names, c).unwrap()).collect();
+        let shown: Vec<String> = rows.iter().map(|r| format!("{}: {} at {}", r.type_label.as_deref().unwrap(), r.detail.as_deref().unwrap(), r.system.as_deref().unwrap())).collect();
+        assert_eq!(
+            shown,
+            [
+                "Anomaly: Q01-Type Anomaly at Near", "Space tree: Stolon Tree at Near", "Sight: Nebulae at Sight", "Thargoid: Coral Tree at Reef", "Guardian: Guardian Beacon at Ruin",
+                "Seed pod: Stolon Pod at Pods", "Mollusc: Albens Bell Mollusc at Shell", "Cloud: Viride Lagrange Cloud at Mist", "Crystals: Rubeum Ice Crystals at Ice"
+            ]
+        );
+        assert!(rows.iter().all(|r| r.grp() == ROW_POI && r.type_label.as_ref().unwrap().len() <= crate::theme::NEAREST_TYPE_W));
     }
 
     #[test]

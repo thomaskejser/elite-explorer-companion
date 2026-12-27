@@ -1,6 +1,6 @@
 use crate::row::*;
 
-pub const GROUPS: [&str; 4] = ["Carriers", "Material Trader", "Stars", "Tech Brokers"];
+pub const GROUPS: [&str; 5] = ["Carriers", "Material Trader", "Points of Interest", "Stars", "Tech Brokers"];
 
 fn group(row: &Row) -> Option<&'static str> {
     let detail = row.detail.as_deref().unwrap_or_default();
@@ -8,15 +8,16 @@ fn group(row: &Row) -> Option<&'static str> {
         ROW_CARRIER => Some(GROUPS[0]),
         ROW_SERVICE if detail.ends_with("on a carrier") => Some(GROUPS[0]),
         ROW_SERVICE if detail.ends_with("mat. trader") => Some(GROUPS[1]),
-        ROW_CONFIRMED | ROW_NEUTRON => Some(GROUPS[2]),
-        ROW_SERVICE if detail.ends_with("tech broker") => Some(GROUPS[3]),
+        ROW_POI => Some(GROUPS[2]),
+        ROW_CONFIRMED | ROW_NEUTRON => Some(GROUPS[3]),
+        ROW_SERVICE if detail.ends_with("tech broker") => Some(GROUPS[4]),
         _ => None,
     }
 }
 
 pub fn spelled_out(row: Row) -> Row {
     match group(&row) {
-        Some(name) if name == GROUPS[1] || name == GROUPS[3] => row,
+        Some(name) if name == GROUPS[1] || name == GROUPS[4] => row,
         _ => Row { type_label: row.detail.clone(), ..row },
     }
 }
@@ -57,6 +58,8 @@ mod tests {
             sirius,
             row(ROW_SERVICE, "UC CARR", "UC on a carrier"),
             row(ROW_SERVICE, "UC", "Universal Cartographics"),
+            row(ROW_POI, "Anomaly", "K08-Type Anomaly"),
+            row(ROW_SERVICE, "VISTA CARR", "Vista on a carrier"),
             row(ROW_SERVICE, "Raw", "Raw mat. trader"),
             row(ROW_CARRIER, "CARRIER", "ABC-123"),
             row(ROW_CONFIRMED, "BLK HOLE", ""),
@@ -66,7 +69,7 @@ mod tests {
         ]);
         assert_eq!(
             labels(&rows),
-            ["UC", "GGG", "COLONIA", "Carriers", "UC CARR", "CARRIER", "Material Trader", "Raw", "Stars", "NEUTRON", "BLK HOLE", "Tech Brokers", "Sirius", "Human"]
+            ["UC", "GGG", "COLONIA", "Carriers", "UC CARR", "VISTA CARR", "CARRIER", "Material Trader", "Raw", "Points of Interest", "Anomaly", "Stars", "NEUTRON", "BLK HOLE", "Tech Brokers", "Sirius", "Human"]
         );
         assert!(rows.iter().all(|r| r.selectable() != GROUPS.contains(&r.type_label.as_deref().unwrap())));
     }
@@ -77,6 +80,7 @@ mod tests {
         assert_eq!(label(row(ROW_SERVICE, "VISTA", "Vista Genomics")), "Vista Genomics");
         assert_eq!(label(row(ROW_SERVICE, "UC CARR", "UC on a carrier")), "UC on a carrier");
         assert_eq!(label(row(ROW_SERVICE, "Raw", "Raw mat. trader")), "Raw");
+        assert_eq!(label(row(ROW_POI, "Anomaly", "K08-Type Anomaly")), "K08-Type Anomaly");
         assert_eq!(label(row(ROW_SERVICE, "Guardian", "Guardian tech broker")), "Guardian");
     }
 

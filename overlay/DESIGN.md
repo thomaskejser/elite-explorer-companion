@@ -1,6 +1,6 @@
 # Explorers Companion — sector-ranked rare-object HUD
 
-`explorers-companion.exe`: a HUD of sixteen panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
+`explorers-companion.exe`: a HUD of fifteen panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
 `README.md` covers the build, where the state lives and the flags; this file is why it behaves as it does.
 
 ```
@@ -223,9 +223,9 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
 - Verified against the database: settle the pick and re-query, and the new pick is the cached next one; settle two, and it is the cached third.
   The extra nine cost ~3 ms, because the window function already ranked the whole partition.
 
-## Sixteen HUD panes
+## Fifteen HUD panes
 
-The HUD is sixteen layered windows of the one `Overlay` type, told apart by `win::overlay::Pane`, all repainted from the one `Scene` on every redraw.
+The HUD is fifteen layered windows of the one `Overlay` type, told apart by `win::overlay::Pane`, all repainted from the one `Scene` on every redraw.
 
 ### Size follows the game
 
@@ -273,10 +273,7 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
   - The galaxy-map Nearest table (`theme::plan_nearest_columns()`): the stars and the carrier of the top pane's Nearest, as `NEAREST`, `SYSTEM` and `Ly` (see *Nearest on the galaxy map*).
   - The tables' first columns are both `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `Ly`.
   - The nearby-biology sheet under them is stretched to their width: its `SYSTEM` column takes the difference (`MIN_FLEX_CHARS`, 8, at least), and a name too long for it ends with `…`.
-- **POI** (`Pane::Poi`, left of the Plan pane, its top level with it): the `POI_TABLE_ROWS` (10) nearest points of interest not yet visited (`sql/poi_nearest.sql`), as `POI` (what is there: `K08-Type Anomaly`, `Flavum Bullet Mollusc`), `SYSTEM` and `Ly`, in the top pane's font, on the dark panel.
-  - The same query feeds Nearest's `POI` row, its first row, so the two cannot disagree.
-  - It keeps its top-right corner when it resizes, and is dragged on its own.
-- **Carrier** (`Pane::Carrier`, under the POI pane's full height): the carrier's navigation, the first `CARRIER_STOPS` (5) stops of the carrier route drawn on the map (`Database::carrier_path()`, `App::set_carrier_jump()`), as `CARRIER` (`Next`, then `Jump 2`…`Jump 5`), `SYSTEM`, and `Ly`, the length of that jump, in the top pane's font, on the dark panel.
+- **Carrier** (`Pane::Carrier`, left of the Plan pane, its top level with it): the carrier's navigation, the first `CARRIER_STOPS` (5) stops of the carrier route drawn on the map (`Database::carrier_path()`, `App::set_carrier_jump()`), as `CARRIER` (`Next`, then `Jump 2`…`Jump 5`), `SYSTEM`, and `Ly`, the length of that jump, in the top pane's font, on the dark panel.
   - Its first row is the carrier's next jump, which nothing else on the HUD shows.
   - A route longer than that adds its last stop as a sixth row, `Jump N` where N is the number of jumps to get there; it is the destination unless the route stops short of it.
   - It shows only while a carrier destination is set and a known system within range gets closer to it, and moves with every carrier event.
@@ -293,7 +290,7 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
 - **Marks** (`Pane::Marks`, just above the game's spectrum, shown while the FSS is open): a bar over the range of each type of object (see *The FSS range bars*); it cannot be dragged, and the Settings tab's slider places it.
 - The marks pane is drawn fully opaque, whatever the HUD opacity, so its colours match the game's icons.
 - Each pane is shown or hidden by the game screen, read from `Status.json`'s `GuiFocus` (`GUI_SHOWS_PLANNING` / `GUI_HIDES_TOP` / `GUI_SYSTEM_MAP` in `src/app.rs`), and all hide when Elite loses focus.
-  The left, map, plan, POI and carrier panes are for choosing where to go, so they appear only on the galaxy map, whether opened from the ship or from carrier management.
+  The left, map, plan and carrier panes are for choosing where to go, so they appear only on the galaxy map, whether opened from the ship or from carrier management.
   The system pane shows on the system map, for choosing which body to fly to, and the coords pane on the galaxy map, for where the destination is; each only while it has a row:
 
   The clock pane shows on every screen, so the table leaves it out.
@@ -683,18 +680,18 @@ Up to three rows under the predictions from `system_unfound`: real catalogued st
 
 ## Nearest
 
-Places that are not a gamble, in one table at the top right of the screen: the nearest confirmed find of each kind (see *Confirmed*), one carrier, one neutron, one point of interest, the nearest green gas giants, the nearest of each station service and the live route chains.
+Places that are not a gamble, in one table at the top right of the screen: the nearest confirmed find of each kind (see *Confirmed*), one carrier, one neutron, the nearest point of interest of each type, the nearest green gas giants, the nearest of each station service and the live route chains.
 The rows stand in groups (`nearest::grouped()`), and within a group they are ordered by `Ly`, the closest at the top, so a row moves as the ship flies; a route chain sorts by the distance to its far end.
 
-- First, right under the column headings and with no subheader, the rows of no group: `UC`, `VISTA`, `REPAIR`, `POI`, `GGG`, `~GGG` and the route chains.
-- Then `Carriers` (`CARRIER`, `UC CARR`), `Material Trader` (`Raw`, `Manufactured`, `Encoded`), `Stars` (the confirmed finds and `NEUTRON`) and `Tech Brokers` (`Human`, `Guardian`, `Sirius`), each under a subheader in the headings' colour with a line below it.
+- First, right under the column headings and with no subheader, the rows of no group: `UC`, `VISTA`, `REPAIR`, `GGG`, `~GGG` and the route chains.
+- Then `Carriers` (`CARRIER`, `UC CARR`, `VISTA CARR`), `Material Trader` (`Raw`, `Manufactured`, `Encoded`), `Points of Interest` (one row per type, see *Points of interest*), `Stars` (the confirmed finds and `NEUTRON`) and `Tech Brokers` (`Human`, `Guardian`, `Sirius`), each under a subheader in the headings' colour with a line below it.
 - A subheader (`ROW_HEADER`) is not selectable, so the arrow keys skip it, and a group with no rows has none.
 
 `theme::nearest_columns()` = `NEAREST 12 | SYSTEM 26 | Ly 6`; the first column is headed with the table's name:
 
 | column | |
 | --- | --- |
-| `NEAREST` | The row's type: a confirmed kind (`BLK HOLE`, `WOLF-RAY`, …), `NEUTRON`, `CARRIER`, `POI`, `GGG`, `~GGG`, a service (`UC`, `Raw`, …) or a route's far end (`COLONIA`, `FOUNDER`). |
+| `NEAREST` | The row's type: a confirmed kind (`BLK HOLE`, `WOLF-RAY`, …), `NEUTRON`, `CARRIER`, a type of point of interest (`Anomaly`, `Mollusc`, …), `GGG`, `~GGG`, a service (`UC`, `Raw`, …) or a route's far end (`COLONIA`, `FOUNDER`). |
 | `SYSTEM` | The system the row names, and the cell the cursor copies; the next hop on the row a `SHIFT+N` route was plotted to. |
 | `Ly` | Light years from the ship to the row's `SYSTEM`; for a route chain, to the route's far end, which is further than its `SYSTEM`. |
 
@@ -710,7 +707,7 @@ The rows stand in groups (`nearest::grouped()`), and within a group they are ord
 
 The plan pane's first table is the top pane's Nearest cut down to what a destination is chosen for on the galaxy map.
 
-- It holds the confirmed finds, the carrier, the nearest neutron, the two green gas giant rows and the services, from the same rows as the top pane's Nearest; the `POI` row and the route chains are left out, the POI pane listing the points and the route rows being for flight.
+- It holds the confirmed finds, the carrier, the nearest neutron, the two green gas giant rows, the points of interest and the services, from the same rows as the top pane's Nearest; the route chains are left out, being for flight.
 - Its rows stand in the same groups under the same subheaders.
 - Each row names the find itself, not a chain's next hop: on the galaxy map the find is what gets plotted.
 - Supergiants get one row per spectral letter (`~SUPERGNT B`, `~SUPERGNT F`, …), the nearest of each, where the top pane keeps only the nearest supergiant.
@@ -737,6 +734,7 @@ The nearest station for each service worth a detour, one row each, from `sql/ser
 | `UC` | Universal Cartographics | `station`, carriers left out |
 | `UC CARR` | UC on a carrier | `station`, a fleet carrier reported in the last 7 days (`CARRIER_FRESH_DAYS`); an older report is not a position |
 | `VISTA` | Vista Genomics | `station`, carriers left out |
+| `VISTA CARR` | Vista on a carrier | `station`, a fleet carrier as for `UC CARR` |
 | `REPAIR` | Large pad, repair, rearm | `station`, carriers left out |
 | `Human`, `Guardian` | the same, under `Tech Brokers` | `station_service` |
 | `Sirius` | the same, under `Tech Brokers` | `assets/sirius_brokers.csv` |
@@ -759,9 +757,11 @@ The nearest station for each service worth a detour, one row each, from `sql/ser
 
 ### Points of interest
 
-- The nearest system holding any POI in the mirror's `system_poi` (`sql/poi_nearest.sql`): notable stellar phenomena, anomalies, Galactic Exploration Catalog entries, Guardian and Thargoid sites, generation ships.
+- The nearest system of each type of POI in the mirror's `system_poi` (`sql/poi_nearest.sql`), from `poi.poi_class` and, for the notable stellar phenomena, `poi.poi_family`:
+  `Anomaly`, `Crystals` (every mineral formation: crystals, calcite plates, mineral spheres), `Cloud` (Lagrange clouds), `Mollusc`, `Space tree`, `Seed pod`, `Guardian`, `Thargoid` and `Sight` (a Galactic Exploration Catalog entry).
+- A system holding several types stands for each of them; green gas giants are left to the `GGG` rows.
 - Systems already visited, or whose POI is in `poi_visited`, are left out, unlike the neutron: a POI is somewhere to see, once.
-- Typed `POI` and drawn in the POI colour (`Role::Poi`), as POI rows are in the sector table; the POI pane names what is there.
+- Drawn in the POI colour (`Role::Poi`), as POI rows are in the sector table; the galaxy map's wider table names what is there (`K08-Type Anomaly`) in place of the type.
 - Asked at start and on every move, like the neutron row, and cached between.
 
 ### Route chains
@@ -1515,7 +1515,7 @@ The tab holds a second row of tabs, one page each:
 
 - A row that does not parse, or a size, opacity or DSS threshold not among the choices, keeps its default and is logged.
 - They are not flags: one place to change them, and the state file carries them to the next start.
-- A dragged pane's place is saved when the mouse is released, as `hud.place.<pane>` = `x,y` (`prefs::set_place()`), Nearest's and the Plan pane's together as `hud.place.targets`: the point the pane keeps when it resizes, its centre's x and its top for a centred pane, its right and top for Nearest, the POI and carrier panes and the clock, its left and bottom for the sector table, its left and middle for the terrain pane.
+- A dragged pane's place is saved when the mouse is released, as `hud.place.<pane>` = `x,y` (`prefs::set_place()`), Nearest's and the Plan pane's together as `hud.place.targets`: the point the pane keeps when it resizes, its centre's x and its top for a centred pane, its right and top for Nearest, the carrier pane and the clock, its left and bottom for the sector table, its left and middle for the terrain pane.
 - A saved place off the primary screen is ignored, so a change of screen cannot strand a pane out of sight.
 
 ### Publishing
@@ -1692,7 +1692,7 @@ Pathfinding:
 - **One cursor, not a key per row**: rows reorder and drop out as they are answered, so a per-row key would mean something else by the time it is pressed.
 - **Whatever the cursor lands on is copied**, with no confirm key; the selected row's solid background band (`theme::SEL_BG`) is the only indicator.
 - Every key copies a system name, what the galaxy map's search accepts; a sector row copies the best system inside its sector and the log names it.
-- **The cursor reaches only the tables on screen.** On the galaxy map (`GuiFocus` 6, `App::set_planning()`) the keys cycle the sector table, the galaxy-map Nearest, the tour, `POI` and the carrier table; everywhere else Nearest is the only table.
+- **The cursor reaches only the tables on screen.** On the galaxy map (`GuiFocus` 6, `App::set_planning()`) the keys cycle the sector table, the galaxy-map Nearest, the tour and the carrier table; everywhere else Nearest is the only table.
   - `TABLE_NAMES` in `src/app.rs` names every table the cursor can reach and is sized by `CYCLE`, as the tables and their rows are, so a table added to the cycle without a name does not compile.
   - Opening the map puts the cursor on the sector last picked there, or the ship's own sector the first time; closing it returns the cursor to Nearest.
     Neither copies: the clipboard changes only when a key moves the cursor.
@@ -1740,7 +1740,7 @@ The only key that records a finding: the name would not plot, or you arrived and
   An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
   Neutrons and white dwarfs start unticked: route plots confirm them by the hundred, and from one deep-space position they were 580 of 653 unvisited confirmed systems within 1,000 Ly, turning a tour into tens of thousands of light years.
   A change to the ticks applies to the next tour planned, not to one being flown.
-- **On the galaxy map** the `TOUR` table stands under Nearest in the plan pane (see *Sixteen HUD panes*); the cursor reaches it, so any stop can be copied.
+- **On the galaxy map** the `TOUR` table stands under Nearest in the plan pane (see *Fifteen HUD panes*); the cursor reaches it, so any stop can be copied.
 - **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) centred on the travel line, and `<n> destinations` where the route's system names start, in `TOUR_RGB`, the find green.
   It counts what is left, not the light years: the tour is followed one stop at a time, and the table's `Ly` gives each leg.
 - **Planning it copies the first stop**; arriving at a stop drops it and copies the next.

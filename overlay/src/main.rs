@@ -185,7 +185,6 @@ fn main() {
     let top = pane(Pane::Top);
     let map = pane(Pane::Map);
     let plan = pane(Pane::Plan);
-    let poi_pane = pane(Pane::Poi);
     let carrier_pane = pane(Pane::Carrier);
     let popup = pane(Pane::Popup);
     let marks_pane = pane(Pane::Marks);
@@ -198,7 +197,7 @@ fn main() {
     let nearest_pane = pane(Pane::Nearest);
     let status_pane = pane(Pane::Status);
     MainWindow::open(&log_path).unwrap_or_else(|e| fail(&format!("cannot create the main window: {e}")));
-    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, game_h, [ui, top, map, plan, poi_pane, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane])));
+    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, game_h, [ui, top, map, plan, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane])));
     with_app(|a| {
         a.run_startup();
         a.ui.start_timer(TICK_TIMER, app::KEY_POLL_MS);

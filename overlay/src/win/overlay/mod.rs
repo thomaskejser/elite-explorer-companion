@@ -50,7 +50,6 @@ mod surface;
 mod terrain;
 mod carrier;
 mod plan;
-mod poi;
 mod popup;
 mod marks;
 
@@ -150,7 +149,6 @@ pub enum Pane {
     Popup,
     Map,
     Plan,
-    Poi,
     Carrier,
     Marks,
     System,
@@ -196,7 +194,7 @@ impl Style {
                 _ => hud_scale(game_h, prefs.size),
             },
             opacity: if pane == Pane::Marks { 1.0 } else { prefs.opacity as f64 / 100.0 },
-            draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Plan | Pane::Poi | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status),
+            draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Plan | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status),
         }
     }
 }
@@ -208,7 +206,6 @@ pub fn hud_scale(game_h: i32, size_pct: u32) -> f64 {
 pub struct Scene<'a> {
     pub nearest: &'a TargetTable,
     pub sector: &'a TargetTable,
-    pub poi: &'a TargetTable,
     pub carrier_table: &'a TargetTable,
     pub plan_nearest: &'a TargetTable,
     pub tour: &'a TargetTable,
@@ -252,7 +249,6 @@ struct Layout {
     height: i32,
     nearest: Option<TableBox>,
     sector: Option<TableBox>,
-    poi: Option<TableBox>,
     carrier_table: Option<TableBox>,
     plan_nearest: Option<TableBox>,
     tour: Option<TableBox>,
@@ -271,7 +267,6 @@ impl Layout {
             height,
             nearest: None,
             sector: None,
-            poi: None,
             carrier_table: None,
             plan_nearest: None,
             tour: None,
@@ -377,12 +372,11 @@ impl Overlay {
         let default_x = match self.pane {
             _ if centred => screen_w / 2,
             Pane::Nearest | Pane::Plan | Pane::Clock => screen_w - margin,
-            Pane::Poi | Pane::Carrier => screen_w - margin - self.column_widths(&plan_nearest_columns()).iter().sum::<i32>() - 2 * self.px(PANEL_FEATHER),
+            Pane::Carrier => screen_w - margin - self.column_widths(&plan_nearest_columns()).iter().sum::<i32>() - 2 * self.px(PANEL_FEATHER),
             _ => margin,
         };
         let default_y = match self.pane {
-            Pane::Nearest | Pane::Plan | Pane::Poi => under_clock,
-            Pane::Carrier => under_clock + Self::label_h(self.fonts.head) + crate::app::POI_TABLE_ROWS as i32 * Self::label_h(self.fonts.row) + 2 * self.px(PANEL_FEATHER),
+            Pane::Nearest | Pane::Plan | Pane::Carrier => under_clock,
             Pane::Left | Pane::Coords | Pane::Top => screen_h - margin,
             Pane::System => game_h * SYSTEM_MAP_TOP / REFERENCE_HEIGHT,
             Pane::Terrain => screen_h / 2,
@@ -392,7 +386,7 @@ impl Overlay {
             .filter(|(x, y)| (0..screen_w).contains(x) && (0..screen_h).contains(y))
             .unwrap_or((default_x, default_y));
         self.centre_x = centred.then_some(x);
-        self.right_x = matches!(self.pane, Pane::Nearest | Pane::Plan | Pane::Poi | Pane::Carrier | Pane::Clock).then_some(x);
+        self.right_x = matches!(self.pane, Pane::Nearest | Pane::Plan | Pane::Carrier | Pane::Clock).then_some(x);
         self.bottom_y = matches!(self.pane, Pane::Left | Pane::Coords | Pane::Top).then_some(y);
         self.middle_y = (self.pane == Pane::Terrain).then_some(y);
         let m = self.halo();
@@ -571,7 +565,6 @@ impl Overlay {
             Pane::Popup => self.layout_popup(scene),
             Pane::Map => self.layout_map(scene),
             Pane::Plan => self.layout_plan(scene),
-            Pane::Poi => self.layout_poi(scene),
             Pane::Carrier => self.layout_carrier(scene),
             Pane::Marks => self.layout_marks(),
             Pane::Clock => self.layout_clock(scene),
@@ -680,7 +673,7 @@ impl Overlay {
     }
 
     fn on_panel(&self) -> bool {
-        matches!(self.pane, Pane::Left | Pane::Plan | Pane::Poi | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status)
+        matches!(self.pane, Pane::Left | Pane::Plan | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status)
     }
 
     fn draw(&self, dc: HDC, l: &Layout, scene: &Scene) {
@@ -698,9 +691,6 @@ impl Overlay {
         }
         if let Some(b) = &l.plan_nearest {
             self.draw_table(dc, b, scene.plan_nearest, false);
-        }
-        if let Some(b) = &l.poi {
-            self.draw_table(dc, b, scene.poi, false);
         }
         if let Some(b) = &l.carrier_table {
             self.draw_table(dc, b, scene.carrier_table, false);
@@ -1013,7 +1003,7 @@ mod tests {
     }
 
     #[test]
-    fn the_poi_and_carrier_panes_open_beside_the_galaxy_maps_tables_without_touching() {
+    fn the_carrier_pane_opens_beside_the_galaxy_maps_tables_without_touching() {
         unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
             Overlay::default_proc(hwnd, msg, wparam, lparam)
         }
@@ -1027,11 +1017,8 @@ mod tests {
             r
         };
         let plan = rect(Pane::Plan, plan_nearest_columns(), 30);
-        let poi = rect(Pane::Poi, poi_columns(), crate::app::POI_TABLE_ROWS);
         let carrier = rect(Pane::Carrier, carrier_jump_columns(), 6);
-        assert_eq!((poi.right, poi.top), (plan.left, plan.top));
-        assert_eq!((carrier.right, carrier.top), (poi.right, poi.bottom));
-        assert_ne!(Pane::Poi.place_name(), Pane::Carrier.place_name());
+        assert_eq!((carrier.right, carrier.top), (plan.left, plan.top));
     }
 
     #[test]

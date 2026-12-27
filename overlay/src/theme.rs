@@ -287,14 +287,6 @@ pub fn nearest_columns() -> Vec<Column> {
     ]
 }
 
-pub fn poi_columns() -> Vec<Column> {
-    vec![
-        col("detail", "POI", POI_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
-        col("system", "SYSTEM", 26, Anchor::W, Role::Fg, CellKind::Text),
-        col("dist_ly", "Ly", 6, Anchor::E, Role::Dim, CellKind::Dist),
-    ]
-}
-
 pub const POI_TYPE_W: usize = 24;
 pub const MIN_FLEX_CHARS: i32 = 8;
 
