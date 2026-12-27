@@ -21,7 +21,7 @@ use crate::table::{light_years, thousands_i};
 use crate::theme::{GREEN_GAS_GIANT, MAP_LABEL, MAP_SECTOR_GRID, MAP_SELECTED, MAP_SPACE};
 use crate::win::clipboard;
 
-use super::canvas::{Canvas, LEGEND_HEIGHT, MapLayout, cells, column_bounds, column_span, draw_aligned, gradient, outline, point, region_bounds, tint};
+use super::canvas::{Canvas, CarrierMark, LEGEND_HEIGHT, MapLayout, cells, column_bounds, column_span, draw_aligned, gradient, outline, point, region_bounds, tint};
 use super::exobio_page::{PageLayout, button, draw_check, value_range, value_share};
 use super::expected_table::{fill, fitted_height, hold, redraw, stretch_first_column};
 use super::main_window::{self, place, send, wide};
@@ -252,8 +252,8 @@ impl CodexPage {
         self.place_giants();
     }
 
-    pub fn show_carriers(&mut self, pts: &[[f64; 3]]) {
-        self.canvas.show_carriers(pts);
+    pub fn show_carriers(&mut self, mark: CarrierMark, pts: &[[f64; 3]]) {
+        self.canvas.show_carriers(mark, pts);
     }
 
     pub fn show_ship(&mut self, pos: [f64; 3]) {
@@ -687,9 +687,7 @@ impl CodexPage {
 
     fn draw(&self, dc: HDC, client: RECT, values: &[(u8, usize)], range: (usize, usize)) {
         let r = self.canvas.map_rect();
-        if self.zoomed {
-            self.canvas.draw_carriers(dc, |_, _| true);
-        }
+        self.canvas.draw_carriers(dc, self.zoomed, |_, _| true);
         unsafe {
             let _ = IntersectClipRect(dc, r.left, r.top, r.right, r.bottom);
         }

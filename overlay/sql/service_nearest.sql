@@ -1,31 +1,23 @@
 WITH service AS (
-  SELECT CASE WHEN is_carrier THEN 2 ELSE 1 END AS rank,
-         CASE WHEN is_carrier THEN 'UC CARR' ELSE 'UC' END AS type_label,
-         CASE WHEN is_carrier THEN 'UC on a carrier' ELSE 'Universal Cartographics' END AS detail,
-         system, station, x, y, z
+  SELECT 1 AS rank, 'UC' AS type_label, 'Universal Cartographics' AS detail, system, station, x, y, z
   FROM {{MODEL}}.station
-  WHERE is_listed AND has_universal_cartographics
-    AND (NOT is_carrier OR last_reported >= now() - INTERVAL {{CARRIER_FRESH_DAYS}} DAY)
+  WHERE is_listed AND has_universal_cartographics AND NOT is_carrier
   UNION ALL
-  SELECT CASE WHEN is_carrier THEN 4 ELSE 3 END,
-         CASE WHEN is_carrier THEN 'VISTA CARR' ELSE 'VISTA' END,
-         CASE WHEN is_carrier THEN 'Vista on a carrier' ELSE 'Vista Genomics' END,
-         system, station, x, y, z
+  SELECT 2, 'VISTA', 'Vista Genomics', system, station, x, y, z
   FROM {{MODEL}}.station
-  WHERE is_listed AND has_vista_genomics
-    AND (NOT is_carrier OR last_reported >= now() - INTERVAL {{CARRIER_FRESH_DAYS}} DAY)
+  WHERE is_listed AND has_vista_genomics AND NOT is_carrier
   UNION ALL
-  SELECT 5, 'REPAIR', 'Large pad, repair, rearm', system, station, x, y, z
+  SELECT 3, 'REPAIR', 'Large pad, repair, rearm', system, station, x, y, z
   FROM {{MODEL}}.station
   WHERE is_listed AND has_repair AND has_restock AND large_pads > 0 AND NOT is_carrier
   UNION ALL
-  SELECT CASE technology_broker WHEN 'Human' THEN 6 ELSE 7 END,
+  SELECT CASE technology_broker WHEN 'Human' THEN 4 ELSE 5 END,
          technology_broker,
          technology_broker || ' tech broker', system, station, x, y, z
   FROM {{MODEL}}.station_service
   WHERE is_listed AND technology_broker IS NOT NULL AND x IS NOT NULL
   UNION ALL
-  SELECT CASE material_trader WHEN 'Raw' THEN 9 WHEN 'Manufactured' THEN 10 ELSE 11 END,
+  SELECT CASE material_trader WHEN 'Raw' THEN 7 WHEN 'Manufactured' THEN 8 ELSE 9 END,
          material_trader,
          material_trader || ' mat. trader', system, station, x, y, z
   FROM {{MODEL}}.station_service

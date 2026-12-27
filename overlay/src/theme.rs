@@ -335,6 +335,7 @@ pub const JUMP_TEAL: Rgb = Rgb::hex(0x008b8b);
 pub const JUMP_TEAL_DIM: Rgb = Rgb::hex(0x005353);
 pub const JUMP_TEAL_CORE: Rgb = Rgb::hex(0x7ff0f0);
 pub const JUMP_CARRIER: Rgb = Rgb::hex(0xffb347);
+pub const NEAREST_CARRIER: Rgb = Rgb::hex(0xff5fd2);
 pub const JUMP_CARRIER_SHUT: Rgb = Rgb::hex(0x8a8a8a);
 pub const CARRIER_ICON_SPAN: f64 = 160.0;
 pub const CARRIER_ICON_HULL: [(f64, f64); 8] = [
@@ -388,6 +389,7 @@ pub const SECTOR_FONT_DROP: i32 = 1;
 pub const SECTOR_ROW_TRIM: i32 = 1;
 pub const PANEL_BG: Rgb = Rgb::hex(0x03040a);
 pub const PANEL_ALPHA: f64 = 0.6;
+pub const SYSTEM_BG: Rgb = Rgb::hex(0x000000);
 pub const PANEL_FEATHER: i32 = 18;
 pub const MINIMAP_ROUTE_W: i32 = 2;
 pub const MINIMAP_STOP_R: i32 = 2;
@@ -542,7 +544,9 @@ pub const MIN_AUTO_SCALE: f64 = 0.5;
 pub const PAD_X: i32 = 6;
 pub const FOOTER_GAP: i32 = 7;
 pub const EDGE_MARGIN: i32 = 8;
-pub const SYSTEM_MAP_TOP: i32 = 150;
+pub const GAME_NAME_BOTTOM: i32 = 80;
+pub const GAME_NAME_CHAR_W: i32 = 19;
+pub const GAME_ALLEGIANCE_CHARS: i32 = 14;
 
 pub const MIN_SHOWN_PROBABILITY: f64 = 0.01;
 

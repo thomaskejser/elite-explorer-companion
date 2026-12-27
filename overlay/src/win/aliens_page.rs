@@ -19,7 +19,7 @@ use crate::table::{light_years, thousands_i};
 use crate::theme::{MAP_SECTOR_GRID, MAP_SELECTED};
 use crate::win::clipboard;
 
-use super::canvas::{Canvas, MapLayout, cells, column_bounds, column_span, outline, point, region_bounds, tint};
+use super::canvas::{Canvas, CarrierMark, MapLayout, cells, column_bounds, column_span, outline, point, region_bounds, tint};
 use super::exobio_page::{PageLayout, button};
 use super::expected_table::{fitted_height, hold, redraw, stretch_first_column};
 use super::main_window::{self, place, send};
@@ -218,8 +218,8 @@ impl AliensPage {
         self.refresh();
     }
 
-    pub fn show_carriers(&mut self, pts: &[[f64; 3]]) {
-        self.canvas.show_carriers(pts);
+    pub fn show_carriers(&mut self, mark: CarrierMark, pts: &[[f64; 3]]) {
+        self.canvas.show_carriers(mark, pts);
     }
 
     pub fn show_ship(&mut self, pos: [f64; 3]) {
@@ -483,9 +483,7 @@ impl AliensPage {
 
     fn draw(&self, dc: HDC, client: RECT) {
         let r = self.canvas.map_rect();
-        if self.zoomed {
-            self.canvas.draw_carriers(dc, |_, _| true);
-        }
+        self.canvas.draw_carriers(dc, self.zoomed, |_, _| true);
         unsafe {
             let _ = IntersectClipRect(dc, r.left, r.top, r.right, r.bottom);
         }

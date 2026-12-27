@@ -297,11 +297,18 @@ pub fn bio(local: Option<&SystemLocal>) -> Option<(String, Role)> {
     local.and_then(|l| l.exo.as_ref()).map(exobio::target_value)
 }
 
+pub fn poi_count(listed: usize, phenomena: bool) -> Option<String> {
+    match listed {
+        0 => phenomena.then(String::new),
+        n => Some(n.to_string()),
+    }
+}
+
 pub fn lookahead_counts(info: Option<&SystemInfo>, local: Option<&SystemLocal>) -> HereLine {
     let mut line = counts_line(info);
     if let Some(l) = local {
         line.green = green_giants((0, l.green));
-        line.pois = (l.pois > 0).then(|| l.pois.to_string());
+        line.pois = poi_count(l.pois, false);
     }
     line
 }

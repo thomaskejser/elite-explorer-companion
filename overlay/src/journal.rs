@@ -534,9 +534,20 @@ fn address_of(line: &str) -> Option<i64> {
     digits[..digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len())].parse().ok()
 }
 
+const PHENOMENA: &str = "$Fixed_Event_Life";
+
+pub fn is_phenomena(e: &Value) -> bool {
+    let key = match event_name(e) {
+        "FSSSignalDiscovered" => "SignalName",
+        "CodexEntry" => "NearestDestination",
+        _ => return false,
+    };
+    e.get(key).and_then(Value::as_str).is_some_and(|n| n.starts_with(PHENOMENA))
+}
+
 pub fn is_survey(e: &Value) -> bool {
     let name = event_name(e);
-    name != "FSSSignalDiscovered" && (OUTCOME_EVENTS.contains(&name) || EXOBIO_EVENTS.contains(&name))
+    (name != "FSSSignalDiscovered" || is_phenomena(e)) && (OUTCOME_EVENTS.contains(&name) || EXOBIO_EVENTS.contains(&name))
 }
 
 type AddressFiles = HashMap<PathBuf, (SystemTime, HashSet<i64>)>;

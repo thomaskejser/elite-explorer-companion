@@ -97,12 +97,12 @@ fn feather(i: usize, w: usize, h: usize, edge: usize) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn apply_alpha(pixels: &mut [u32], w: usize, h: usize, edge: usize, opacity: u8, backdrop: Option<&Backdrop>) {
+fn apply_alpha(pixels: &mut [u32], w: usize, h: usize, edge: usize, opacity: u8, ground: (Rgb, f64), backdrop: Option<&Backdrop>) {
     let key = dib_rgb(KEY);
     let band = dib_rgb(HEADER_BG);
     let band_alpha = (opacity as f64 * HEADER_ALPHA).round() as u32;
-    let panel = dib_rgb(PANEL_BG);
-    let panel_alpha = (opacity as f64 * PANEL_ALPHA).round() as u32;
+    let panel = dib_rgb(ground.0);
+    let panel_alpha = (opacity as f64 * ground.1).round() as u32;
     for (i, p) in pixels.iter_mut().enumerate() {
         let rgb = *p & 0x00ff_ffff;
         let under = backdrop.and_then(|b| b.pixels.get(i).copied());
@@ -140,6 +140,7 @@ struct Fonts {
     head: Face,
     small: Face,
     title: Face,
+    bar: Face,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -193,7 +194,7 @@ impl Style {
                 Pane::Marks => bands::length(game_h, prefs.fss_width) * FSS_RANGE_LABEL * 72.0 / 96.0 / font_pt as f64,
                 _ => hud_scale(game_h, prefs.size),
             },
-            opacity: if pane == Pane::Marks { 1.0 } else { prefs.opacity as f64 / 100.0 },
+            opacity: if matches!(pane, Pane::Marks | Pane::System) { 1.0 } else { prefs.opacity as f64 / 100.0 },
             draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Plan | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status),
         }
     }
@@ -230,6 +231,7 @@ pub struct Scene<'a> {
     pub lit: Option<[i64; 3]>,
     pub dots: &'a [(String, [f64; 3])],
     pub carriers: &'a [[f64; 3]],
+    pub nearest_carriers: &'a [[f64; 3]],
     pub carrier_path: &'a [[f64; 3]],
     pub carrier_at: Option<[f64; 3]>,
     pub ship: Option<[f64; 3]>,
@@ -366,7 +368,6 @@ impl Overlay {
     pub fn anchor(&mut self) {
         let (screen_w, screen_h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
         let margin = self.px(EDGE_MARGIN);
-        let game_h = screen::game_height().unwrap_or(screen_h);
         let centred = matches!(self.pane, Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Status);
         let under_clock = margin + self.bar_h() + 2 * self.px(PANEL_FEATHER);
         let default_x = match self.pane {
@@ -378,7 +379,6 @@ impl Overlay {
         let default_y = match self.pane {
             Pane::Nearest | Pane::Plan | Pane::Carrier => under_clock,
             Pane::Left | Pane::Coords | Pane::Top => screen_h - margin,
-            Pane::System => game_h * SYSTEM_MAP_TOP / REFERENCE_HEIGHT,
             Pane::Terrain => screen_h / 2,
             _ => margin,
         };
@@ -548,8 +548,7 @@ impl Overlay {
     }
 
     fn bar_h(&self) -> i32 {
-        let pt = self.style.font_pt.max(1);
-        (self.fonts.row.line_h * (FONT_PT + BAR_FONT_RISE) + pt - 1) / pt + 2 + 2 * BD
+        Self::label_h(self.fonts.bar)
     }
 
     fn layout(&self, scene: &Scene) -> Layout {
@@ -626,7 +625,7 @@ impl Overlay {
                 }
                 SetBkMode(mem, TRANSPARENT);
                 if m > 0 {
-                    fill(mem, RECT { left: 0, top: 0, right: w, bottom: h }, PANEL_BG);
+                    fill(mem, RECT { left: 0, top: 0, right: w, bottom: h }, self.ground().0);
                     let _ = SetViewportOrgEx(mem, m, m, None);
                 }
                 self.beams.borrow_mut().clear();
@@ -634,7 +633,7 @@ impl Overlay {
                 self.draw(mem, &layout, scene);
                 let _ = SetViewportOrgEx(mem, 0, 0, None);
                 let _ = GdiFlush();
-                apply_alpha(pixels, w as usize, h as usize, m as usize, self.opacity, backdrop.as_deref());
+                apply_alpha(pixels, w as usize, h as usize, m as usize, self.opacity, self.ground(), backdrop.as_deref());
                 for beam in self.beams.borrow().iter() {
                     beam.paint_at(pixels, w, h, self.opacity, m);
                 }
@@ -672,13 +671,17 @@ impl Overlay {
         if self.on_panel() { self.px(PANEL_FEATHER).max(0) } else { 0 }
     }
 
+    fn ground(&self) -> (Rgb, f64) {
+        if self.pane == Pane::System { (SYSTEM_BG, 1.0) } else { (PANEL_BG, PANEL_ALPHA) }
+    }
+
     fn on_panel(&self) -> bool {
         matches!(self.pane, Pane::Left | Pane::Plan | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status)
     }
 
     fn draw(&self, dc: HDC, l: &Layout, scene: &Scene) {
         if self.on_panel() || self.pane == Pane::Marks {
-            fill(dc, RECT { left: 0, top: 0, right: l.width, bottom: l.height }, PANEL_BG);
+            fill(dc, RECT { left: 0, top: 0, right: l.width, bottom: l.height }, self.ground().0);
         }
         if let Some(b) = &l.nearest {
             self.draw_table(dc, b, scene.nearest, false);
@@ -722,6 +725,7 @@ impl Overlay {
             Pane::Clock => self.draw_clock(dc, scene),
             Pane::Range => self.draw_range(dc, scene),
             Pane::Status => self.draw_status(dc, scene),
+            Pane::System => self.draw_system_name(dc, l.width, scene),
             Pane::Surface => self.draw_surface(dc, scene),
             Pane::Terrain => self.draw_terrain(dc, scene),
             _ => {}
@@ -925,7 +929,7 @@ fn place(dc: HDC, face: Face, left: i32, right: i32, y: i32, s: &str, anchor: An
 }
 
 fn delete_fonts(f: &Fonts) {
-    for face in [f.row, f.head, f.small, f.title] {
+    for face in [f.row, f.head, f.small, f.title, f.bar] {
         unsafe {
             let _ = DeleteObject(HGDIOBJ(face.font.0));
         }
@@ -963,6 +967,7 @@ fn make_fonts(hwnd: HWND, base: i32, scale: f64) -> Fonts {
     };
     Fonts {
         row: face(base, false),
+        bar: face(FONT_PT + BAR_FONT_RISE, false),
         head: face(base, true),
         small: face((base - 2).max(7), false),
         title: face((base - 1).max(8), true),

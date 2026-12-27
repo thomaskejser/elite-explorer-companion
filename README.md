@@ -30,7 +30,7 @@ Each pane shows only on the screens it serves, and all of them hide when Elite i
 - **Travel line** (bottom centre): the plotted route from left to right.
   - Your system, the next two and the destination each show their star, distance, bodies, biology, stations, carriers and discoverer.
   - Jumps that need a neutron or injection boost have their own colour.
-- **Nearest** (top right, under the clock): the nearest confirmed find of each rare kind, green gas giants, fleet carrier open to everyone, neutron star, and unvisited point of interest of each type (anomalies, crystals, clouds, molluscs, space trees, seed pods, Guardian and Thargoid sites, catalogued sights).
+- **Nearest** (top right, under the clock): the nearest confirmed find of each rare kind, green gas giants, neutron star, fleet carriers open to everyone with Universal Cartographics and with Vista Genomics, and unvisited point of interest of each type (anomalies, crystals, clouds, molluscs, space trees, seed pods, Guardian and Thargoid sites, catalogued sights).
   It also lists the nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.
   Carriers, material traders, points of interest, stars and technology brokers each have a subheader, and the other rows come first.
   A confirmed find is a rare star your route plots revealed that you have not visited and nobody has scanned.
@@ -52,14 +52,14 @@ It shows what is left on the body:
 
 - **Sector table** (bottom left): your sector and the 26 around it, with the number of undiscovered objects of each kind the model expects there, and the total for the region.
   Selecting a sector copies its best system.
-- **Mini map** (above the sector table): the same sectors from above, with your route, your carrier's route, your confirmed finds and parked fleet carriers.
+- **Mini map** (above the sector table): the same sectors from above, with your route, your carrier's route, your confirmed finds and parked fleet carriers; the carriers in the Nearest table are pink.
 - **Destinations** (right edge): the nearest finds and station services, in the same place as in flight, your tour, and the eight most valuable systems within 250 Ly with unlogged biology.
 - **Carrier navigation** (left of the destinations): your carrier's next five stops, while it has a destination.
 - **Coordinates** (bottom centre): your system, the plotted destination and the difference between them.
 
 ### On the system map
 
-A list of up to 12 bodies with something left to do:
+Under the system's name, a list of up to 12 bodies with something left to do:
 
 - each genus the body may hold, with its chance, or its value once a surface scan has named it;
 - its geological signals;
@@ -80,6 +80,7 @@ The current system, your carrier's state and the clock stay on screen, so the co
 - A chime plays when a plot reveals a rare star, and a tick when the clipboard changes.
 - During a hyperspace jump, a voice warns when the next system's arrival star is a black hole, neutron star or white dwarf.
 - A voice says when the FSS finds a gas giant that is probably green, or biology on a body, and when a surface scan names biology that is probably missing from your codex, or that probably nobody has reported to Canonn in that region; a gold star marks such a plant on the HUD.
+- A voice says when a system holds notable stellar phenomena, such as space trees, molluscs or crystals, and a pin marks them beside the system's name even if nobody has reported them.
 - On a VKB STECS throttle, the three LEDs show fuel, the arrival star of the next jump, and the cargo scoop and shields.
 
 ## The application window
@@ -157,7 +158,8 @@ The HUD scales itself to the height of the game window, and the HUD size setting
 ### What goes over the network
 
 - The program asks Spansh and EDSM about your current system and the systems on your route, and EDSM for the coordinates of your carrier's destination.
-  It also asks Spansh for the nearest open carrier and for Tritium.
+  It also asks Spansh for the nearest open carriers with Universal Cartographics or Vista Genomics, and for Tritium.
+  It reads the list of Deep Space Support Array carriers from EDAstro when it starts.
   These requests name systems or positions, never your commander.
 - It uploads nothing unless you tick a box on the Publish page:
   - EDSM: the systems you were first to discover, when you sell their data.

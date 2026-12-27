@@ -20,7 +20,7 @@ use crate::codex_map::Catalogue;
 use crate::jump;
 use crate::theme::{
     CLOCK_TEXT, DSS_DART, DSS_WORLD, EXO_DNA, FIRST_FOOTFALL, GENUS_RGB, GEO_CONE, GEO_VOLCANO, HEADER_LINE, HEADER_TEXT, JUMP_CARRIER,
-    JUMP_CARRIER_SHUT, MAP_CONFIRMED, MAP_LABEL, MAP_SPACE, MINIMAP_SHIP, MINIMAP_SHIP_R, NEUTRON_ICON_CORE, POI_PIN, ROUTE_ARROW_H, ROUTE_ARROW_HALF, ROUTE_NEXT,
+    JUMP_CARRIER_SHUT, MAP_CONFIRMED, MAP_LABEL, MAP_SPACE, MINIMAP_SHIP, MINIMAP_SHIP_R, NEAREST_CARRIER, NEUTRON_ICON_CORE, POI_PIN, ROUTE_ARROW_H, ROUTE_ARROW_HALF, ROUTE_NEXT,
     ROUTE_TICK, ROUTE_TICK_H, ROUTE_TICK_SHORT, Role, STATION, TEXT_EDGE, TOUR_RGB, genus_rgb,
 };
 
@@ -188,6 +188,7 @@ fn maps() -> Vec<Entry> {
         painted("Your position, pulsing", |dc, at, _, dpi| dot(dc, at, MINIMAP_SHIP_R.1 * dpi / 96, MINIMAP_SHIP)),
         painted("Confirmed find", |dc, at, _, _| fill(dc, RECT { left: at.x - DOT, right: at.x + DOT + 1, top: at.y - DOT, bottom: at.y + DOT + 1 }, MAP_CONFIRMED)),
         painted("Parked fleet carrier", |dc, at, size, _| carrier_icon(dc, at.x, at.y, size / 2, JUMP_CARRIER)),
+        painted("Nearest carriers in the Nearest table", |dc, at, size, _| carrier_icon(dc, at.x, at.y, size / 2, NEAREST_CARRIER)),
         icon("Search for a sector", |c, s| vector::magnifier(c, s * 0.7, MAP_LABEL)),
     ]
 }

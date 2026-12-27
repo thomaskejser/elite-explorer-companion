@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use crate::bands::{Family, Look};
 use crate::ggg;
 use crate::database::{ExoSystemRow, GenusOdds, SystemBodyRow, SystemMap};
+use crate::journal;
 use crate::jump::{WORLDS, World};
 use crate::lookup::KnownBody;
 use crate::table::light_years;
@@ -140,6 +141,8 @@ pub struct Here {
     pub body_count: Option<i64>,
     pub non_body: Option<i64>,
     pub signals: BTreeSet<String>,
+    early_signals: Option<(i64, Vec<Value>)>,
+    pub phenomena: bool,
     pub belt_clusters: BTreeSet<i64>,
     pub complete: bool,
     pub all_found: bool,
@@ -188,6 +191,11 @@ impl Here {
         Some(body)
     }
 
+    fn signal(&mut self, e: &Value) -> bool {
+        self.phenomena |= journal::is_phenomena(e);
+        text(e, "SignalName").is_some_and(|name| self.signals.insert(name.to_string()))
+    }
+
     pub fn fold(&mut self, e: &Value) -> bool {
         match text(e, "event").unwrap_or("") {
             "StartJump" if text(e, "JumpType") == Some("Hyperspace") => {
@@ -202,7 +210,11 @@ impl Here {
                     return false;
                 }
                 let star = self.pending.take().filter(|(a, _)| Some(*a) == address).map(|(_, c)| c);
+                let early = self.early_signals.take().filter(|(a, _)| Some(*a) == address).map(|(_, signals)| signals);
                 *self = Here { address, system: text(e, "StarSystem").map(String::from), star, ..Here::default() };
+                for signal in early.iter().flatten() {
+                    self.signal(signal);
+                }
                 true
             }
             "Scan" if text(e, "StarType").is_some() => {
@@ -314,13 +326,22 @@ impl Here {
                 self.non_body = non_body;
                 changed
             }
-            "FSSSignalDiscovered" if id(e, "SystemAddress") == self.address && self.address.is_some() => {
-                text(e, "SignalName").is_some_and(|name| self.signals.insert(name.to_string()))
+            "FSSSignalDiscovered" => {
+                let Some(address) = id(e, "SystemAddress") else { return false };
+                if Some(address) == self.address {
+                    return self.signal(e);
+                }
+                match &mut self.early_signals {
+                    Some((a, signals)) if *a == address => signals.push(e.clone()),
+                    early => *early = Some((address, vec![e.clone()])),
+                }
+                false
             }
             "CodexEntry" => {
                 if id(e, "SystemAddress").is_none() || id(e, "SystemAddress") != self.address {
                     return false;
                 }
+                self.phenomena |= journal::is_phenomena(e);
                 if let (Some(name), Some(body)) = (text(e, "Name").map(codex_key), self.body(e, "BodyID")) {
                     body.codex.insert(name);
                 }
@@ -453,7 +474,7 @@ impl Here {
         for e in earlier.iter().chain(visit) {
             here.fold(e);
         }
-        Here { signals: self.signals.clone(), sampling: self.sampling.clone(), pending: self.pending.clone(), ..here }
+        Here { signals: self.signals.clone(), early_signals: self.early_signals.clone(), phenomena: self.phenomena || here.phenomena, sampling: self.sampling.clone(), pending: self.pending.clone(), ..here }
     }
 
     pub fn seed(&mut self, known: &[KnownBody]) -> bool {
@@ -648,7 +669,6 @@ pub struct BodyLine {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BodyList {
-    pub title: String,
     pub total: String,
     pub lines: Vec<BodyLine>,
 }
@@ -679,7 +699,7 @@ pub fn body_list(here: &Here, map: &SystemMap) -> Option<BodyList> {
         })
         .collect();
     let total: f64 = map.bodies.iter().filter_map(|r| r.cr).sum();
-    Some(BodyList { title: format!("Targets: {}", here.system.as_deref().unwrap_or("")), total: credits(Some(total)), lines })
+    Some(BodyList { total: credits(Some(total)), lines })
 }
 
 pub fn system_sheets(map: &SystemMap) -> Vec<Sheet> {
@@ -1217,6 +1237,31 @@ mod tests {
     }
 
     #[test]
+    fn stellar_phenomena_are_known_from_a_signal_before_or_after_arrival_a_codex_entry_or_an_earlier_visit() {
+        let arrive = |address: i64| ev(&format!(r#"{{"event":"FSDJump","StarSystem":"S{address}","SystemAddress":{address}}}"#));
+        let signal = |address: i64, name: &str| ev(&format!(r#"{{"event":"FSSSignalDiscovered","SystemAddress":{address},"SignalName":"{name}"}}"#));
+        let codex = ev(r#"{"event":"CodexEntry","SystemAddress":7,"Name":"$Codex_Ent_Cry_Name;","NearestDestination":"$Fixed_Event_Life_Ring;"}"#);
+        let here = |events: &[Value]| {
+            let mut h = Here::default();
+            events.iter().for_each(|e| {
+                h.fold(e);
+            });
+            h
+        };
+        let cloud = signal(7, "$Fixed_Event_Life_Cloud;");
+        assert!(here(&[arrive(7), cloud.clone()]).phenomena);
+        assert!(here(&[arrive(7), codex]).phenomena);
+        assert!(!here(&[arrive(7), signal(7, "$ListeningPost:#index=1;")]).phenomena);
+        assert!(!here(&[cloud.clone(), arrive(8)]).phenomena);
+        let early = here(&[arrive(8), cloud.clone(), signal(7, "Beacon"), arrive(7)]);
+        assert_eq!((early.phenomena, early.signals.len()), (true, 2));
+        assert!(early.recalled(&[], &[]).phenomena);
+        assert!(!here(&[arrive(8), cloud.clone(), arrive(7), arrive(8)]).phenomena);
+        assert!(journal::is_survey(&cloud) && !journal::is_survey(&signal(7, "Beacon")));
+        assert!(here(&[arrive(7)]).recalled(&[cloud], &[]).phenomena);
+    }
+
+    #[test]
     fn the_honk_counts_bodies_in_this_system_only() {
         let mut h = Here::default();
         h.fold(&ev(r#"{"event":"FSDJump","StarSystem":"X","SystemAddress":7}"#));
@@ -1369,7 +1414,7 @@ mod tests {
         let mut here = Here::at(7, "X");
         here.fold(&ev(r#"{"event":"Scan","BodyName":"X 6","BodyID":6,"SystemAddress":7,"PlanetClass":"Water world","AtmosphereType":"ArgonRich","Rings":[{"Name":"X 6 A Ring"}]}"#));
         let list = body_list(&here, &map).unwrap();
-        assert_eq!((list.title.as_str(), list.total.as_str()), ("Targets: X", "17.5M"));
+        assert_eq!(list.total, "17.5M");
         let l = &list.lines;
         assert_eq!((l[0].family, l[0].name.as_str(), l[0].flag), (Family::Rock, "1 A", true));
         let cell = |genus: &str, text: &str, new: bool| GenusCell { genus: genus.into(), text: text.into(), new, rare: false };

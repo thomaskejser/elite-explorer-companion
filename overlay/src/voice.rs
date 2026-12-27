@@ -18,6 +18,8 @@ const UNKNOWN_EXOBIOLOGY: Clip = include_bytes!("../assets/voice/unknown_exobiol
 const RARE_EXOBIOLOGY: Clip = include_bytes!("../assets/voice/rare_exobiology.wav");
 const GREEN_GIANT: Clip = include_bytes!("../assets/voice/green_giant.wav");
 
+const STELLAR_PHENOMENA: Clip = include_bytes!("../assets/voice/stellar_phenomena.wav");
+
 fn warning(star_class: &str) -> Option<Clip> {
     match kinds::key_of_class(star_class)? {
         "BH" => Some(BLACK_HOLE),
@@ -53,6 +55,7 @@ pub struct Voice {
     greens: HashSet<(i64, i64)>,
     green_at: Option<String>,
     named: Vec<String>,
+    phenomena: Option<i64>,
 }
 
 impl Voice {
@@ -62,7 +65,15 @@ impl Voice {
             let hyperspace = event.get("JumpType").and_then(Value::as_str) == Some("Hyperspace");
             self.due = event.get("StarClass").and_then(Value::as_str).filter(|_| hyperspace).and_then(warning);
         } else if journal::POS_EVENTS.contains(&name) {
-            *self = Voice::default();
+            let phenomena = self.phenomena.filter(|a| event.get("SystemAddress").and_then(Value::as_i64) == Some(*a));
+            let now = self.now.filter(|c| phenomena.is_some() && *c == STELLAR_PHENOMENA);
+            *self = Voice { phenomena, now, ..Voice::default() };
+        } else if name == "FSSSignalDiscovered" && journal::is_phenomena(event) {
+            let address = event.get("SystemAddress").and_then(Value::as_i64);
+            if address.is_some() && address != self.phenomena {
+                self.phenomena = address;
+                self.now = Some(STELLAR_PHENOMENA);
+            }
         } else if name == "FSSBodySignals" && fss_open && has_biology(event) {
             if body_id(event).is_some_and(|b| self.confirmed.insert(b)) {
                 self.now = Some(EXOBIOLOGY);
@@ -165,7 +176,7 @@ mod tests {
 
     #[test]
     fn clips_are_16_bit_mono_pcm() {
-        for clip in [BLACK_HOLE, NEUTRON_STAR, WHITE_DWARF, EXOBIOLOGY, UNKNOWN_EXOBIOLOGY, RARE_EXOBIOLOGY, GREEN_GIANT] {
+        for clip in [BLACK_HOLE, NEUTRON_STAR, WHITE_DWARF, EXOBIOLOGY, UNKNOWN_EXOBIOLOGY, RARE_EXOBIOLOGY, GREEN_GIANT, STELLAR_PHENOMENA] {
             assert_eq!((&clip[..4], &clip[8..16]), (&b"RIFF"[..], &b"WAVEfmt "[..]));
             assert_eq!((&clip[20..24], &clip[34..36]), (&[1, 0, 1, 0][..], &[16, 0][..]));
         }
@@ -251,6 +262,31 @@ mod tests {
         assert_eq!(heard(&[green.clone(), codex("a")], true), 1);
         assert_eq!(heard(&[codex("a"), green.clone()], true), 1);
         assert_eq!(heard(&[green, giant(4, 270.0, "c")], true), 1);
+    }
+
+    #[test]
+    fn stellar_phenomena_are_announced_once_a_visit_even_when_the_signal_precedes_the_arrival() {
+        let signal = |address: i64, name: &str| json!({"event": "FSSSignalDiscovered", "SystemAddress": address, "SignalName": name});
+        let arrive = |address: i64| json!({"event": "FSDJump", "StarSystem": "X", "SystemAddress": address});
+        let (cloud, ring) = (signal(7, "$Fixed_Event_Life_Cloud;"), signal(7, "$Fixed_Event_Life_Ring;"));
+        let heard = |ticks: &[&[Value]]| {
+            let mut v = Voice::default();
+            ticks
+                .iter()
+                .filter(|tick| {
+                    tick.iter().for_each(|e| {
+                        v.fold(e, false);
+                    });
+                    v.take(None) == Some(STELLAR_PHENOMENA)
+                })
+                .count()
+        };
+        assert_eq!(heard(&[&[arrive(7)], &[cloud.clone()], &[ring.clone()], &[cloud.clone()]]), 1);
+        assert_eq!(heard(&[&[cloud.clone(), arrive(7)], &[ring]]), 1);
+        assert_eq!(heard(&[&[cloud.clone()], &[arrive(7), cloud.clone()]]), 1);
+        assert_eq!(heard(&[&[cloud.clone(), arrive(8)]]), 0);
+        assert_eq!(heard(&[&[cloud.clone(), arrive(7)], &[arrive(8)], &[cloud, arrive(7)]]), 2);
+        assert_eq!(heard(&[&[arrive(7), signal(7, "$ListeningPost:#index=1;")]]), 0);
     }
 
     #[test]

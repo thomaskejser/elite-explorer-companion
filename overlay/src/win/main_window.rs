@@ -45,7 +45,7 @@ use crate::table::{light_years, thousands_i};
 use crate::say;
 use crate::theme::{BUTTON_OFF_TEXT, FLASH_TEXT, HEADER_BG, HEADER_LINE, HEADER_TEXT, MINIMAP_SHIP_STEP_MS, TABLE_FLASH, TABLE_ROW, TABLE_TEXT};
 use crate::win::aliens_page::AliensPage;
-use crate::win::canvas::{Canvas, MapLayout};
+use crate::win::canvas::{Canvas, CarrierMark, MapLayout};
 use crate::win::carrier_card::{CarrierCard, Section};
 use crate::win::codex_page::CodexPage;
 use crate::win::exobio_page::{ExobioPage, PageLayout};
@@ -339,13 +339,13 @@ pub fn show_map_confirmed(kinds: Vec<String>, pts: Vec<[f64; 3]>) {
     with_main(|m| m.map.show_confirmed(&kinds, &pts));
 }
 
-pub fn show_map_carriers(pts: &[[f64; 3]]) {
+pub fn show_map_carriers(mark: CarrierMark, pts: &[[f64; 3]]) {
     with_main(|m| {
-        m.map.canvas.show_carriers(pts);
-        m.exobio.show_carriers(pts);
-        m.aliens.show_carriers(pts);
+        m.map.canvas.show_carriers(mark, pts);
+        m.exobio.show_carriers(mark, pts);
+        m.aliens.show_carriers(mark, pts);
         for page in &mut m.codex {
-            page.show_carriers(pts);
+            page.show_carriers(mark, pts);
         }
     });
 }

@@ -84,7 +84,9 @@ impl Overlay {
         }
         if let Some(pois) = &l.pois {
             parts.push(HerePart::Poi);
-            parts.push(HerePart::Text(pois.clone()));
+            if !pois.is_empty() {
+                parts.push(HerePart::Text(pois.clone()));
+            }
         }
         if let Some(stations) = &l.stations {
             parts.push(HerePart::Station);

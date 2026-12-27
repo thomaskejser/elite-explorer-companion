@@ -378,7 +378,7 @@ impl MapView {
 
     fn draw_carriers(&self, dc: HDC, zoom: &Zoom) {
         let span = column_span();
-        self.canvas.draw_carriers(dc, |u, v| zoom.focus.is_none() || zoom.in_focus(((u / span).floor() as i64, (v / span).floor() as i64)));
+        self.canvas.draw_carriers(dc, true, |u, v| zoom.focus.is_none() || zoom.in_focus(((u / span).floor() as i64, (v / span).floor() as i64)));
     }
 
     fn draw_search_icon(&self, pixels: &mut [u32], w: i32, h: i32) {
@@ -495,7 +495,10 @@ impl MapView {
         self.draw_confirmed(dc, r);
         match &self.zoom {
             Some(zoom) => self.draw_sectors(dc, r, zoom),
-            None => self.draw_region_labels(dc),
+            None => {
+                self.draw_region_labels(dc);
+                self.canvas.draw_carriers(dc, false, |_, _| true);
+            }
         }
         if let Some(region) = self.caption_region() {
             self.canvas.draw_caption(dc, self.caption_line, &[&region.name, &format!("{} sectors", thousands_i(region.sectors))]);

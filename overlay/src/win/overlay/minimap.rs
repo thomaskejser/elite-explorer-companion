@@ -67,7 +67,8 @@ impl Overlay {
             unsafe {
                 let _ = IntersectClipRect(dc, 0, 0, b.w, b.h);
             }
-            self.draw_minimap_parked(dc, b, d.origin, scene.carriers);
+            self.draw_minimap_carriers(dc, b, d.origin, scene.carriers, JUMP_CARRIER);
+            self.draw_minimap_carriers(dc, b, d.origin, scene.nearest_carriers, NEAREST_CARRIER);
             self.draw_minimap_carrier(dc, b, d.origin, scene.carrier_path);
             self.draw_minimap_route(dc, b, d.origin, &scene.route);
             unsafe {
@@ -129,14 +130,14 @@ impl Overlay {
         }
     }
 
-    pub(super) fn draw_minimap_parked(&self, dc: HDC, b: MiniBox, origin: [f64; 2], carriers: &[[f64; 3]]) {
+    pub(super) fn draw_minimap_carriers(&self, dc: HDC, b: MiniBox, origin: [f64; 2], carriers: &[[f64; 3]], colour: Rgb) {
         let h = self.fonts.row.line_h;
         let cell = (h / 2).max(1);
         let mut drawn = HashSet::new();
         for p in carriers {
             let at = Self::minimap_point(b, origin, [p[0], p[2]]);
             if minimap_holds(b, at) && drawn.insert((at.x.div_euclid(cell), at.y.div_euclid(cell))) {
-                carrier_icon(dc, at.x, at.y, h, JUMP_CARRIER);
+                carrier_icon(dc, at.x, at.y, h, colour);
             }
         }
     }

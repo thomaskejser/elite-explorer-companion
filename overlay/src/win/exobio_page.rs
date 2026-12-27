@@ -18,7 +18,7 @@ use crate::exobio_codex::{Region, Variant, advice};
 use crate::table::thousands_i;
 use crate::theme::{HEADER_LINE, HEADER_TEXT, MAP_LABEL, TABLE_ROW};
 
-use super::canvas::{Canvas, LEGEND_HEIGHT, MapLayout, draw_aligned, draw_text, gradient, outline, point, region_bounds, tint};
+use super::canvas::{Canvas, CarrierMark, LEGEND_HEIGHT, MapLayout, draw_aligned, draw_text, gradient, outline, point, region_bounds, tint};
 use super::expected_table::{fill, fitted_height, hold, redraw, show_first_column_only, stretch_first_column};
 use super::main_window::{self, place, send, wide};
 use super::settings::ReadOnlyTable;
@@ -202,8 +202,8 @@ impl ExobioPage {
         self.canvas.show_grid(grid);
     }
 
-    pub fn show_carriers(&mut self, pts: &[[f64; 3]]) {
-        self.canvas.show_carriers(pts);
+    pub fn show_carriers(&mut self, mark: CarrierMark, pts: &[[f64; 3]]) {
+        self.canvas.show_carriers(mark, pts);
     }
 
     pub fn show(&mut self, regions: Vec<Region>) {
@@ -382,9 +382,8 @@ impl ExobioPage {
             values.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
             let names = values.iter().filter_map(|&(id, _)| Some((id as usize, self.region(id)?.name.as_str())));
             self.canvas.draw_region_labels(dc, names);
-        } else {
-            self.canvas.draw_carriers(dc, |_, _| true);
         }
+        self.canvas.draw_carriers(dc, self.zoomed, |_, _| true);
         let shown = if self.zoomed { self.selected } else { self.hover.or(self.selected) };
         if let Some((region, n)) = shown.and_then(|id| self.region(id).zip(values.iter().find(|v| v.0 == id).map(|v| v.1))) {
             let count = if self.zoomed && !self.predicted {

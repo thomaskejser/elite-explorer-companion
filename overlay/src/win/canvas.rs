@@ -20,7 +20,7 @@ use windows::core::PCWSTR;
 
 use crate::database::{DENSITY_GRID, MAP_GRID, MapGrid, REGION_CELL_LY};
 use crate::theme::{
-    HEADER_LINE, JUMP_CARRIER, MAP_BORDER, MAP_FADE, MAP_GRADIENT, MAP_LABEL, MAP_SECTOR_EDGE, MAP_SELECTED, MAP_SPACE, MAP_STARS, MINIMAP_SHIP, MINIMAP_SHIP_R, Rgb, TABLE_ROW, TABLE_TEXT,
+    HEADER_LINE, JUMP_CARRIER, MAP_BORDER, MAP_FADE, MAP_GRADIENT, MAP_LABEL, MAP_SECTOR_EDGE, MAP_SELECTED, MAP_SPACE, MAP_STARS, MINIMAP_SHIP, MINIMAP_SHIP_R, NEAREST_CARRIER, Rgb, TABLE_ROW, TABLE_TEXT,
 };
 
 use crate::names::SECTOR_LY;
@@ -76,7 +76,7 @@ pub struct Canvas {
     centred: bool,
     cache: Option<Cache>,
     tracking: bool,
-    carriers: Vec<(f64, f64)>,
+    carriers: [Vec<(f64, f64)>; 2],
     ship: Option<(f64, f64)>,
     patch: RefCell<Option<Patch>>,
 }
@@ -199,6 +199,12 @@ fn widened((x0, z0, x1, z1): Bounds) -> Bounds {
     )
 }
 
+#[derive(Clone, Copy)]
+pub enum CarrierMark {
+    Parked,
+    Nearest,
+}
+
 pub fn cells(p: &[f64; 3]) -> (f64, f64) {
     ((p[0] + 49985.0) / REGION_CELL_LY, (p[2] + 24105.0) / REGION_CELL_LY)
 }
@@ -300,7 +306,7 @@ impl Canvas {
             centred: false,
             cache: None,
             tracking: false,
-            carriers: Vec::new(),
+            carriers: Default::default(),
             ship: None,
             patch: RefCell::new(None),
         })
@@ -586,18 +592,25 @@ impl Canvas {
         }
     }
 
-    pub fn show_carriers(&mut self, pts: &[[f64; 3]]) {
-        self.carriers = pts.iter().map(cells).collect();
+    pub fn show_carriers(&mut self, mark: CarrierMark, pts: &[[f64; 3]]) {
+        self.carriers[mark as usize] = pts.iter().map(cells).collect();
         self.invalidate();
     }
 
-    pub fn draw_carriers(&self, dc: HDC, shown: impl Fn(f64, f64) -> bool) {
+    pub fn draw_carriers(&self, dc: HDC, parked: bool, shown: impl Fn(f64, f64) -> bool) {
+        if parked {
+            self.draw_carrier_marks(dc, CarrierMark::Parked, JUMP_CARRIER, &shown);
+        }
+        self.draw_carrier_marks(dc, CarrierMark::Nearest, NEAREST_CARRIER, &shown);
+    }
+
+    fn draw_carrier_marks(&self, dc: HDC, mark: CarrierMark, colour: Rgb, shown: impl Fn(f64, f64) -> bool) {
         let r = self.map_rect();
         let h = text_size(dc, self.small, "Ag").cy.max(1);
         let cell = (h / 2).max(1);
         let mut drawn = HashSet::new();
         let mut icons = Vec::new();
-        for &(u, v) in self.carriers.iter().filter(|&&(u, v)| shown(u, v)) {
+        for &(u, v) in self.carriers[mark as usize].iter().filter(|&&(u, v)| shown(u, v)) {
             let (px, py) = self.to_px(r, u, v);
             let (px, py) = (px.round() as i32, py.round() as i32);
             if px - cell < r.left || px + cell >= r.right || py - cell < r.top || py + cell >= r.bottom {
@@ -613,7 +626,7 @@ impl Canvas {
             }
         }
         for &(px, py) in &icons {
-            carrier_icon(dc, px, py, h, JUMP_CARRIER);
+            carrier_icon(dc, px, py, h, colour);
         }
     }
 

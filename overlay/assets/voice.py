@@ -16,6 +16,7 @@ PHRASES = {
     "unknown_exobiology": "Unknown exobiology signature.",
     "rare_exobiology": "Rare exobiology signature on planet surface.",
     "green_giant": "Potential green giant signature.",
+    "stellar_phenomena": "Notable stellar phenomena detected.",
 }
 PEAK = 0.6
 SILENCE = 0.01

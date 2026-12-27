@@ -18,7 +18,6 @@ pub type DbResult<T> = Result<T, String>;
 
 const MODEL: &str = "cur.model";
 const MIN_RARE: &str = "0.01";
-const CARRIER_FRESH_DAYS: &str = "7";
 pub const CARRIER_RANGE_LY: f64 = 500.0;
 const CARRIER_PATH_HOPS: usize = 100;
 pub const CARRIER_ARRIVED_LY: f64 = 1.0;
@@ -237,7 +236,6 @@ fn fragments() -> HashMap<&'static str, String> {
     );
     f.insert("MIN_RARE", MIN_RARE.to_string());
     f.insert("CATALOG_SIGHTS", CATALOG_SIGHTS.to_string());
-    f.insert("CARRIER_FRESH_DAYS", CARRIER_FRESH_DAYS.to_string());
     f.insert("CARRIER_SAME_LY", CARRIER_SAME_LY.to_string());
     f.insert("EXOBIO_RANGE_LY", format!("{EXOBIO_RANGE_LY:.1}"));
     f.insert("EXOBIO_MIN_CODEXED", EXOBIO_MIN_CODEXED.to_string());
@@ -2083,8 +2081,7 @@ mod tests {
              CREATE TABLE {MODEL}.station_service (system VARCHAR, station VARCHAR, is_listed BOOLEAN, technology_broker VARCHAR, material_trader VARCHAR, x DOUBLE, y DOUBLE, z DOUBLE);
              INSERT INTO {MODEL}.station VALUES ('Near', 'A', true, false, true, true, true, true, 0, now(), 1, 0, 0),
                                                 ('Far', 'B', true, false, true, true, true, true, 2, now(), 5, 0, 0),
-                                                ('Stale', 'C-1', true, true, true, true, false, false, 1, TIMESTAMPTZ '2020-01-01 00:00:00+00', 1, 0, 0),
-                                                ('Fresh', 'C-2', true, true, true, true, false, false, 1, now(), 9, 0, 0);
+                                                ('Nearer', 'C-2', true, true, true, true, true, true, 1, now(), 0.5, 0, 0);
              INSERT INTO {MODEL}.station_service VALUES ('Gone', 'D', false, 'Human', 'Raw', 1, 0, 0),
                                                         ('Trader', 'E', true, NULL, 'Manufactured', 3, 0, 0),
                                                         ('Broker', 'F', true, 'Guardian', NULL, 4, 0, 0);"
@@ -2093,9 +2090,9 @@ mod tests {
         let (names, cells) = query(&con, &sql["service_nearest"][0], pos_params(Some([0.0; 3]))).unwrap();
         let rows: Vec<Row> = cells.into_iter().map(|c| Row::from_cells(&names, c).unwrap()).collect();
         let shown: Vec<String> = rows.iter().map(|r| format!("{} {} {}", r.type_label.as_deref().unwrap(), r.system.as_deref().unwrap(), r.wide_text.as_deref().unwrap())).collect();
-        assert_eq!(shown, ["UC Near A", "UC CARR Fresh C-2", "VISTA Near A", "VISTA CARR Fresh C-2", "REPAIR Far B", "Guardian Broker F", "Manufactured Trader E"]);
+        assert_eq!(shown, ["UC Near A", "VISTA Near A", "REPAIR Far B", "Guardian Broker F", "Manufactured Trader E"]);
         let headed: Vec<String> = crate::nearest::grouped(rows.clone()).into_iter().filter_map(|r| r.type_label).collect();
-        assert_eq!(headed, ["UC", "VISTA", "REPAIR", "Carriers", "UC CARR", "VISTA CARR", "Material Trader", "Manufactured", "Tech Brokers", "Guardian"]);
+        assert_eq!(headed, ["UC", "VISTA", "REPAIR", "Material Trader", "Manufactured", "Tech Brokers", "Guardian"]);
         assert!(rows.iter().all(|r| r.grp() == ROW_SERVICE && r.type_label.as_ref().unwrap().len() <= crate::theme::NEAREST_TYPE_W));
     }
 

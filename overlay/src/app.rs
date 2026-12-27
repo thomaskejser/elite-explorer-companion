@@ -11,7 +11,7 @@ use crate::exobio::{self, BodyList, Here, Sheet, Surface, SurfaceLine};
 use crate::journal::{self, Gated, Hop, JournalReader};
 use crate::kinds::{self, KINDS};
 use crate::lights::{self, Lights};
-use crate::carriers::Carriers;
+use crate::carriers::{CARRIER_ROWS, Carriers};
 use crate::market::{Market, Quotes, Tritium};
 use crate::names;
 use crate::nearest;
@@ -26,6 +26,7 @@ use crate::theme::{self, FLASH_CONFIRM, FLASH_COPIED, Role};
 use crate::timing::Phases;
 use crate::trace;
 use crate::voice::Voice;
+use crate::win::canvas::CarrierMark;
 use crate::win::hotkeys::{self, Action};
 use crate::jump::{self, HereLine, Panel, RoutePopup};
 use crate::lookup::{Locate, Lookup, SystemInfo, Visits};
@@ -43,12 +44,11 @@ const CARRIER_TITLE: &str = "Carrier";
 const TOUR_TITLE: &str = "Tour";
 const TOUR_ROWS: usize = 10;
 pub const ROWS: usize = 10;
-const CARRIER_ROWS: usize = 1;
 const CARRIER_STOPS: usize = 5;
 const NEUTRON_ROWS: usize = 1;
 const POI_ROWS: usize = 9;
 const GGG_ROWS: usize = 2;
-const SERVICE_ROWS: usize = 11;
+const SERVICE_ROWS: usize = 9;
 const CONFIRMED_KIND_ROWS: i64 = 5;
 const ROUTE_ROWS: usize = 2;
 const ROUTE_ALIAS: [(&str, &str); 1] = [("Shinrarta Dezhra", "FOUNDER")];
@@ -186,6 +186,7 @@ macro_rules! scene {
             lit: $s.tables[SECT].selected.and_then(|i| $s.rows[SECT].get(i)).and_then(|r| r.cube),
             dots: &$s.mini_confirmed,
             carriers: &$s.mini_carriers,
+            nearest_carriers: &$s.nearest_carriers,
             carrier_path: &$s.carrier_path,
             carrier_at: $s.carrier.as_ref().and_then(|c| c.pos),
             ship: $s.pos,
@@ -265,6 +266,7 @@ pub struct App {
     mini_density: Option<MiniDensity>,
     mini_confirmed: Vec<(String, [f64; 3])>,
     mini_carriers: Vec<[f64; 3]>,
+    nearest_carriers: Vec<[f64; 3]>,
     active: usize,
     cursor: usize,
     marks: HashMap<usize, String>,
@@ -421,6 +423,7 @@ impl App {
             mini_density: None,
             mini_confirmed: Vec::new(),
             mini_carriers: Vec::new(),
+            nearest_carriers: Vec::new(),
             active: 0,
             cursor: 0,
             marks: HashMap::new(),
@@ -852,8 +855,12 @@ impl App {
                 }
             }
             Then::MapCarriers => {
-                if let Some(Answer::Points(_, pts)) = r.remove("map_carriers") {
-                    main_window::show_map_carriers(&pts);
+                if let Some(Answer::Points(callsigns, pts)) = r.remove("map_carriers") {
+                    self.carriers.know_parked(callsigns);
+                    if let Some(pos) = self.pos {
+                        self.carriers.request(pos);
+                    }
+                    main_window::show_map_carriers(CarrierMark::Parked, &pts);
                     self.mini_carriers = pts;
                     self.redraw();
                 }
@@ -1417,7 +1424,7 @@ impl App {
         if let Some(pos) = self.pos
             && (moved || self.carrier_asked.is_none()) {
                 self.carrier_asked = Some(pos);
-                self.carriers.request(pos, CARRIER_ROWS);
+                self.carriers.request(pos);
             }
         let moved = moved || self.painted_pos != self.pos;
         let sector = self.sector.clone();
@@ -1448,7 +1455,7 @@ impl App {
         let confirmed = Self::nearest_per_kind(&by_letter);
         self.confirmed_rows = confirmed.clone();
         let mut plan_nearest: Vec<Row> = by_letter.into_iter().map(Self::letter_labelled).collect();
-        plan_nearest.extend(self.carrier_rows.clone().unwrap_or_default());
+        plan_nearest.extend(self.carrier_rows.iter().flatten().cloned().map(nearest::spelled_out));
         plan_nearest.extend(self.neutron_rows.clone().unwrap_or_default());
         plan_nearest.extend(ggg.iter().cloned());
         plan_nearest.extend(services.iter().chain(&pois).cloned().map(nearest::spelled_out));
@@ -1468,6 +1475,11 @@ impl App {
         nearest.extend(self.route_rows());
         let mut nearest = self.dress_nearest(nearest);
         nearest.sort_by(|a, b| a.dist_ly.unwrap_or(f64::INFINITY).total_cmp(&b.dist_ly.unwrap_or(f64::INFINITY)));
+        let carriers = nearest::carriers(&nearest);
+        if carriers != self.nearest_carriers {
+            main_window::show_map_carriers(CarrierMark::Nearest, &carriers);
+            self.nearest_carriers = carriers;
+        }
         let nearest = nearest::grouped(nearest);
         let adjacent = take_rows(&mut r, "adjacent_sectors").unwrap_or_default();
         if let Some(Answer::Density(d)) = r.remove("minimap_density") {
@@ -2429,7 +2441,7 @@ impl App {
         match self.carriers.drain() {
             Some(Ok(rows)) => {
                 if rows.is_empty() {
-                    self.note("no carrier open to all within Spansh's reports of the last week");
+                    self.note("no carrier open to all with cartographics or Vista Genomics in Spansh's recent reports");
                 }
                 self.carrier_rows = Some(rows);
                 self.solve_chains();
@@ -2763,7 +2775,7 @@ impl App {
         let bodies_new = self.here.bodies_unscanned(&known.body_ids);
         let bodies_done = self.here.complete || (self.here.body_count.is_some() && !bodies_new);
         let green = jump::green_giants(self.here.green_giants());
-        let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
+        let pois = jump::poi_count(self.system_map.pois.len(), self.here.phenomena);
         let carriers_shut = jump::carriers_shut(&known);
         HereLine { bodies_left: self.here.bodies_left(), bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(&self.system_map), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(&known.worlds, &self.here.worlds(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
     }

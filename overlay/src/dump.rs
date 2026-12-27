@@ -51,7 +51,7 @@ fn system_map_json(here: &Here, map: &SystemMap) -> Value {
         .collect();
     let list = exobio::body_list(here, map).map(|l| {
         let lines: Vec<Value> = l.lines.iter().map(|b| json!({"name": b.name, "family": format!("{:?}", b.family), "air": b.look.air.map(|a| format!("{a:?}")), "ringed": b.look.ringed, "flag": b.flag, "genera": b.genera.iter().map(|g| json!([g.genus, g.text, g.new, g.rare])).collect::<Vec<_>>(), "bio": b.bio, "geo": b.geo.as_ref().map(|g| &g.0), "pois": b.pois, "dss": b.dss, "value": b.value})).collect();
-        json!({"title": l.title, "total": l.total, "lines": lines})
+        json!({"total": l.total, "lines": lines})
     });
     let sheets: Vec<Value> = exobio::system_sheets(map)
         .iter()
@@ -101,7 +101,7 @@ pub fn run(args: &Args, state: &Path) -> Result<(), String> {
     };
     put("confirmed_targets", &db.confirmed_targets(pos)?, &theme::confirmed_columns());
     if let Some(p) = pos {
-        put("carrier_targets", &crate::carriers::nearest(p, 1)?, &theme::nearest_columns());
+        put("carrier_targets", &crate::carriers::nearest(p, &Default::default(), &crate::carriers::dssa_callsigns()?)?, &theme::nearest_columns());
     }
     put("neutron_targets", &db.neutron_targets(pos, 1)?, &theme::nearest_columns());
     put("service_nearest", &db.service_nearest(pos)?, &theme::nearest_columns());

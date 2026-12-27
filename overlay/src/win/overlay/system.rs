@@ -1,6 +1,9 @@
 use super::*;
 
+const LIST_TITLE: &str = "Targets";
+
 pub(super) struct ListBox {
+    pub(super) top: i32,
     pub(super) row_h: i32,
     pub(super) icon: i32,
     pub(super) icon_gap: i32,
@@ -24,8 +27,22 @@ impl Overlay {
         parts
     }
 
+    fn system_name<'a>(scene: &Scene<'a>) -> &'a str {
+        scene.jump.and_then(|p| p.here.as_deref()).unwrap_or_default()
+    }
+
+    fn over_game_name(&self, name: &str) -> (i32, i32) {
+        let game_h = screen::game_height().unwrap_or_else(|| screen::screen_size().1);
+        let px = |n: i32| n * game_h / REFERENCE_HEIGHT;
+        (px((name.chars().count() as i32 + GAME_ALLEGIANCE_CHARS) * GAME_NAME_CHAR_W), px(GAME_NAME_BOTTOM) - self.px(EDGE_MARGIN))
+    }
+
     pub(super) fn layout_system(&self, scene: &Scene) -> Layout {
         let f = &self.fonts;
+        let name = Self::system_name(scene);
+        let top = Self::label_h(f.bar);
+        let (least_w, least_h) = self.over_game_name(name);
+        let least_w = least_w.max(self.text_w(f.bar, name) + 2 * self.px(PAD_X));
         let gap = NOTABLE_GAP * f.row.char_w;
         let list = scene.system_list.map(|l| {
             let row_h = Self::label_h(f.row) * SYSTEM_ROW_PCT / 100;
@@ -60,9 +77,10 @@ impl Overlay {
             let value_x = dss_x + dss_w.map_or(0, |w| icon + icon_gap + w + 2 * gap);
             let value_w = widest(&mut l.lines.iter().map(|b| &b.value).chain(std::iter::once(&l.total))).unwrap_or(0);
             let title_h = Self::label_h(f.title);
-            let title_w = pad + self.text_w(f.title, &l.title) + 2 * gap + self.text_w(f.title, &l.total);
-            let width = (value_x + value_w).max(title_w) + pad;
+            let title_w = pad + self.text_w(f.title, LIST_TITLE) + 2 * gap + self.text_w(f.title, &l.total);
+            let width = ((value_x + value_w).max(title_w) + pad).max(least_w);
             ListBox {
+                top,
                 row_h,
                 icon,
                 icon_gap,
@@ -74,33 +92,38 @@ impl Overlay {
                 dss_x,
                 value_right: width - pad,
                 width,
-                height: title_h + row_h * l.lines.len() as i32,
+                height: top + title_h + row_h * l.lines.len() as i32,
             }
         });
-        let below = list.as_ref().map_or(0, |b| b.height + self.px(SHEET_GAP));
+        let below = list.as_ref().map_or(top, |b| b.height) + self.px(SHEET_GAP);
         let (sheets, sheets_w, sheets_end) = self.sheet_boxes(scene.system_sheets, below);
-        let width = list.as_ref().map_or(sheets_w, |b| b.width.max(sheets_w));
+        let width = list.as_ref().map_or(least_w, |b| b.width).max(sheets_w);
         let height = if sheets.is_empty() { below - self.px(SHEET_GAP) } else { sheets_end - self.px(SHEET_GAP) };
         Layout {
             system_list: list,
             sheets,
-            ..Layout::sized(width, height.max(1))
+            ..Layout::sized(width, height.max(least_h))
         }
+    }
+
+    pub(super) fn draw_system_name(&self, dc: HDC, width: i32, scene: &Scene) {
+        let (f, name) = (&self.fonts, Self::system_name(scene));
+        text(dc, f.bar, (width - self.text_w(f.bar, name)) / 2, 1 + BD, name, JUMP_CYAN);
     }
 
     pub(super) fn draw_system_list(&self, dc: HDC, b: &ListBox, list: &BodyList) {
         let f = &self.fonts;
         let pad = self.px(JUMP_PAD);
-        let rows_h = b.row_h * list.lines.len() as i32;
+        let rows_h = b.top + b.row_h * list.lines.len() as i32;
         fill(dc, RECT { left: 0, top: rows_h, right: b.width, bottom: rows_h + 1 }, HEADER_LINE);
-        text(dc, f.title, pad, rows_h + 1 + BD, &list.title, Role::Head.rgb());
+        text(dc, f.title, pad, rows_h + 1 + BD, LIST_TITLE, Role::Head.rgb());
         text(dc, f.title, b.value_right - self.text_w(f.title, &list.total), rows_h + 1 + BD, &list.total, Role::Head.rgb());
         let inset = (b.row_h - Self::label_h(f.row)) / 2;
         let mut icons = self.icons.borrow_mut();
         let size = b.icon as f64;
         let half = size / 2.0;
         for (i, line) in list.lines.iter().enumerate() {
-            let y = i as i32 * b.row_h;
+            let y = b.top + i as i32 * b.row_h;
             let ty = y + inset + 1 + BD;
             let mid = (y + b.row_h / 2) as f64 + 0.5;
             let at = |x: i32| [x as f64 + half, mid];

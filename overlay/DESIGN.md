@@ -188,6 +188,7 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
   They are `sql/map_carriers.sql`: every `carrier` row with `is_reliable` (moved over a year ago, docked at within the last 90 days) at its `carrier_position`, about 3,200 of them, read once at startup since the mirror changes only between runs.
   An icon whose centre falls in the same half-icon square as one already drawn is skipped, so the bubble's 2,700 draw as a few hundred and a repaint stays cheap.
   A parked carrier is where it was last reported, not a promise: it can jump at any moment and the mirror would not know until the next `carrier` load.
+- The carriers of Nearest's `Carriers` group (`nearest::carriers()`: `UC CARR`, `VISTA CARR`) are drawn over them with the same icon in pink (`NEAREST_CARRIER`, `#ff5fd2`), once where one carrier fills both rows.
 - The commander's carrier route is drawn under the ship's route, one pixel of quiet violet (`MINIMAP_CARRIER_ROUTE`) with a small dot at each stop.
   It is `Database::carrier_path()`: from the carrier's position, the pick of `sql/carrier_next.sql` repeated from each stop at the full 500 Ly until the Carrier tab's destination, at most `CARRIER_PATH_HOPS` (100), so its first leg is the carrier's next jump.
   Each pick takes ~40 ms, so the chain is worked out only when the carrier view is re-read (a carrier event or a new destination), not on every redraw.
@@ -259,8 +260,12 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
   - It is in the top bars' font (below), on the dark panel, and keeps its centre and top edge when it resizes.
 - The travel line and Nearest show on every screen but the station menus, the maps, the FSS and the DSS (`GUI_HIDES_TOP`).
 - Status shows on those screens and in the FSS, where its counts change as bodies resolve; the game draws nothing at the top centre there.
-- **System** (`Pane::System`, centred across the primary screen, its top `SYSTEM_MAP_TOP` pixels down at a 1440 px game height and scaled with it, below the system map's system name): every body in the system the commander is in worth flying to and the system's points of interest (see *The system map pane*), in the top pane's font, on the dark panel.
-  It keeps its centre when it resizes, and dragging it moves that centre.
+- **System** (`Pane::System`, centred across the primary screen, its top `EDGE_MARGIN` below the screen's top edge): the system's name, then every body in the system the commander is in worth flying to and the system's points of interest (see *The system map pane*), in the top pane's font.
+  - The name is centred on the first line in the status pane's font and colour (`JUMP_CYAN`).
+  - Its background is solid black (`SYSTEM_BG`) whatever the HUD opacity, because it covers the game's own system name, which stands at the same place.
+    It is never smaller than that name with its allegiance (`Overlay::over_game_name()`: `GAME_NAME_CHAR_W` a character, down to `GAME_NAME_BOTTOM`, at a 1440 px game height and scaled with it).
+  - It shows only when there is something to list; otherwise the game's own name stands.
+  - It keeps its centre when it resizes, and dragging it moves that centre.
 - **Terrain** (`Pane::Terrain`, at the primary screen's left edge, `EDGE_MARGIN` from it, its middle halfway down the screen): the ground to look on for each plant left on the body (see *The terrain pane*), on the dark panel, in the top bars' font.
   It keeps its left edge and its middle when it resizes, so it grows evenly up and down, and dragging it moves both.
 - **Coords** (`Pane::Coords`, centred across the primary screen, its bottom `EDGE_MARGIN` above the screen's bottom edge): the coordinates of the current system and the plotted route's destination (see *Coordinates on the galaxy map*), in the top pane's font, on the dark panel.
@@ -270,7 +275,7 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
 - **Plan** (`Pane::Plan`, against the primary screen's right edge, under the Clock bar): the galaxy-map Nearest table, then the `TOUR` table while a `SHIFT+T` tour is planned, and under that the unlogged biology nearby (see *Exobiology*), in the top pane's font, on the dark panel because the galaxy map behind it is busy.
   It keeps its top-right corner when it resizes, and dragging it moves Nearest with it.
   - `TOUR` (`theme::tour_columns()`): the next `TOUR_ROWS` (10) stops of the tour in the order flown, as `TOUR` (the kind, or for a POI what is there), `SYSTEM` and `Ly`, the leg to that stop from the one before it, the first from the ship (see *`SHIFT+T`: a tour of everything within 1,000 Ly*).
-  - The galaxy-map Nearest table (`theme::plan_nearest_columns()`): the stars and the carrier of the top pane's Nearest, as `NEAREST`, `SYSTEM` and `Ly` (see *Nearest on the galaxy map*).
+  - The galaxy-map Nearest table (`theme::plan_nearest_columns()`): the stars and the carriers of the top pane's Nearest, as `NEAREST`, `SYSTEM` and `Ly` (see *Nearest on the galaxy map*).
   - The tables' first columns are both `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `Ly`.
   - The nearby-biology sheet under them is stretched to their width: its `SYSTEM` column takes the difference (`MIN_FLEX_CHARS`, 8, at least), and a name too long for it ends with `…`.
 - **Carrier** (`Pane::Carrier`, left of the Plan pane, its top level with it): the carrier's navigation, the first `CARRIER_STOPS` (5) stops of the carrier route drawn on the map (`Database::carrier_path()`, `App::set_carrier_jump()`), as `CARRIER` (`Next`, then `Jump 2`…`Jump 5`), `SYSTEM`, and `Ly`, the length of that jump, in the top pane's font, on the dark panel.
@@ -428,7 +433,7 @@ Every body in the current system worth flying to, ranked for landing, in the sys
 - **The chances come from the model's `exobio_odds`**, mirrored into the app-state file, by the body's cell: atmosphere, body type, 20 K temperature band and arrival star.
   - The cell is the arrival star's own where it has `EXOBIO_MIN_BODIES` (200) fitted bodies for `p_bio` and `signals_bio`, and `EXOBIO_MIN_CODEXED` (20) codexed bodies for `cr_species` and `likely_species`; the every-star cell otherwise.
   - The journal and Spansh spell classes differently (`High metal content body` / `world`, `Earthlike body` / `Earth-like world`, `sulfur` / `Sulphur`, `neon rich` / `Neon-rich`); the query maps them.
-- **One line per body worth landing on or mapping, not a table**, drawn like the system line in the top pane (`Overlay::draw_system_list()`), `SYSTEM_ROW_PCT` (150%) of a text line apart, above a closing `Targets: <system>` line with the system's total value at the right:
+- **One line per body worth landing on or mapping, not a table**, drawn like the system line in the top pane (`Overlay::draw_system_list()`), `SYSTEM_ROW_PCT` (150%) of a text line apart, below the system's name and above a closing `Targets` line with the system's total value at the right:
   - the body's icon with its atmosphere and rings (`vector::planet()`, see *The game's body icons*; `Here::look_of`), its family read from the type (`exobio::family_of()`: rocky, high metal content, metal-rich, icy, rocky ice, then Earth-like, water, ammonia and gas giants);
   - the body's name without the system's, in capitals as the game writes it (`2 A`);
   - a flag (`vector::flag()`, `FIRST_FOOTFALL` on a white pole) in its own column when nobody has set foot on the landable body;
@@ -650,6 +655,9 @@ What the system the ship is in holds, in the tables' font, shown twice: under th
     - Both update as the FSS resolves signals and clusters, so a signal the FSS names moves from the asteroid count to the signal count.
     The travel line's systems ahead have no honk, so they never show either.
   - **Points of interest**: the POI pin (`vector::poi()`, a map pin in `POI_PIN`, `#c78fff`, the POI rows' violet), then the number of POIs the model holds for the system, the rows of the system pane's POI table, left out at none.
+    - The pin stands without a number where the model holds none but the game reports notable stellar phenomena (`Here::phenomena`): a `$Fixed_Event_Life_…` signal in `FSSSignalDiscovered`, or a codex entry logged at one, on this visit or an earlier one.
+    - The signal says only whether they are in open space (`Cloud`) or in a ring (`Ring`), never which, and it is sometimes missing where there are phenomena, so no pin does not mean none.
+    - The game writes about two in five of these signals just before the arrival event, so `Here` keeps signals for a system not yet reached until the ship arrives there.
   - **Stations**: the station icon (`vector::station()`, the game's Coriolis icon: a square with bowed sides, a diamond touching their middles and a bar across the centre, in outline, in `STATION`, `#9fc4e8`), then the number of stations that are not fleet carriers, from Spansh's station list, left out at none.
   - **Carriers**: the fleet-carrier icon of the carrier line (`carrier_icon()`) in `JUMP_CARRIER` (`#ffb347`), then Spansh's count of carriers in the system, left out at none.
 - Its text, beside every icon, is the clock's near-white (`CLOCK_TEXT`), on the route as on the status pane, with the dark edge every HUD text has.
@@ -680,18 +688,18 @@ Up to three rows under the predictions from `system_unfound`: real catalogued st
 
 ## Nearest
 
-Places that are not a gamble, in one table at the top right of the screen: the nearest confirmed find of each kind (see *Confirmed*), one carrier, one neutron, the nearest point of interest of each type, the nearest green gas giants, the nearest of each station service and the live route chains.
+Places that are not a gamble, in one table at the top right of the screen: the nearest confirmed find of each kind (see *Confirmed*), the nearest open carrier with cartographics and with Vista Genomics, one neutron, the nearest point of interest of each type, the nearest green gas giants, the nearest of each station service and the live route chains.
 The rows stand in groups (`nearest::grouped()`), and within a group they are ordered by `Ly`, the closest at the top, so a row moves as the ship flies; a route chain sorts by the distance to its far end.
 
 - First, right under the column headings and with no subheader, the rows of no group: `UC`, `VISTA`, `REPAIR`, `GGG`, `~GGG` and the route chains.
-- Then `Carriers` (`CARRIER`, `UC CARR`, `VISTA CARR`), `Material Trader` (`Raw`, `Manufactured`, `Encoded`), `Points of Interest` (one row per type, see *Points of interest*), `Stars` (the confirmed finds and `NEUTRON`) and `Tech Brokers` (`Human`, `Guardian`, `Sirius`), each under a subheader in the headings' colour with a line below it.
+- Then `Carriers` (`UC CARR`, `VISTA CARR`), `Material Trader` (`Raw`, `Manufactured`, `Encoded`), `Points of Interest` (one row per type, see *Points of interest*), `Stars` (the confirmed finds and `NEUTRON`) and `Tech Brokers` (`Human`, `Guardian`, `Sirius`), each under a subheader in the headings' colour with a line below it.
 - A subheader (`ROW_HEADER`) is not selectable, so the arrow keys skip it, and a group with no rows has none.
 
 `theme::nearest_columns()` = `NEAREST 12 | SYSTEM 26 | Ly 6`; the first column is headed with the table's name:
 
 | column | |
 | --- | --- |
-| `NEAREST` | The row's type: a confirmed kind (`BLK HOLE`, `WOLF-RAY`, …), `NEUTRON`, `CARRIER`, a type of point of interest (`Anomaly`, `Mollusc`, …), `GGG`, `~GGG`, a service (`UC`, `Raw`, …) or a route's far end (`COLONIA`, `FOUNDER`). |
+| `NEAREST` | The row's type: a confirmed kind (`BLK HOLE`, `WOLF-RAY`, …), `NEUTRON`, a carrier (`UC CARR`, `VISTA CARR`), a type of point of interest (`Anomaly`, `Mollusc`, …), `GGG`, `~GGG`, a service (`UC`, `Raw`, …) or a route's far end (`COLONIA`, `FOUNDER`). |
 | `SYSTEM` | The system the row names, and the cell the cursor copies; the next hop on the row a `SHIFT+N` route was plotted to. |
 | `Ly` | Light years from the ship to the row's `SYSTEM`; for a route chain, to the route's far end, which is further than its `SYSTEM`. |
 
@@ -707,7 +715,7 @@ The rows stand in groups (`nearest::grouped()`), and within a group they are ord
 
 The plan pane's first table is the top pane's Nearest cut down to what a destination is chosen for on the galaxy map.
 
-- It holds the confirmed finds, the carrier, the nearest neutron, the two green gas giant rows, the points of interest and the services, from the same rows as the top pane's Nearest; the route chains are left out, being for flight.
+- It holds the confirmed finds, the carriers, the nearest neutron, the two green gas giant rows, the points of interest and the services, from the same rows as the top pane's Nearest; the route chains are left out, being for flight.
 - Its rows stand in the same groups under the same subheaders.
 - Each row names the find itself, not a chain's next hop: on the galaxy map the find is what gets plotted.
 - Supergiants get one row per spectral letter (`~SUPERGNT B`, `~SUPERGNT F`, …), the nearest of each, where the top pane keeps only the nearest supergiant.
@@ -716,14 +724,17 @@ The plan pane's first table is the top pane's Nearest cut down to what a destina
 
 ### Carriers
 
-- One carrier row, galaxy-wide: the nearest Drake-class carrier that lets everyone dock (`carrier_docking_access` `All`) and that Spansh has a report of from the last 7 days (`carriers::FRESH_DAYS`).
-  A carrier restricted to friends or a squadron is never offered: it cannot be landed on.
-- It is a live Spansh station search (`src/carriers.rs`), on its own thread like the Tritium search, asked once at start and again each time the ship moves; a burst of jumps collapses to one request for the latest position.
-  The model's `carrier` table is not used, because it records no docking access.
+- One row for each service an explorer sells to, galaxy-wide: `UC CARR` (UC on a carrier) and `VISTA CARR` (Vista on a carrier), each the nearest Drake-class carrier with that service that lets everyone dock (`carrier_docking_access` `All`).
+  A carrier restricted to friends or a squadron, or whose access Spansh does not know, is never offered: it may not be landed on.
+- A Deep Space Support Array carrier whose access Spansh does not know counts as open, because the DSSA parks them for every explorer; one Spansh reports as restricted does not.
+  They are the callsigns marked operational in EDAstro's `DSSAdeployments.csv`, read once a run, and never told by the carrier's name, which any commander can choose.
+- It must have a report from the last 7 days (`FRESH_DAYS`), or be one the maps draw as reliably parked (`carrier.is_reliable`) or a DSSA carrier, with a report from the last 90 (`PARKED_DAYS`).
+- They are live Spansh station searches (`src/carriers.rs`), on their own thread like the Tritium search, asked at start and again each time the ship moves; a burst of jumps collapses to one request for the latest position.
+  The first search takes the nearest `CANDIDATES` (20) of the last 90 days, and only when none of those qualifies does a second ask for the nearest of the last 7; another search takes the nearest DSSA carrier, and the nearer of the two is shown.
+  The model's `station` and `carrier` tables are not used for the search, because they record no docking access.
 - A failed search keeps the last answer and says so in the log; with no answer yet there is no carrier row.
 - A recent report is not a promise: Spansh says when a carrier was last seen, not when it last jumped, so a carrier reported yesterday may have moved since.
 - Once you are in the carrier's system, `SYSTEM` shows the carrier's callsign, the thing you need there; Spansh's search does not return the carrier's own name.
-  `+UC` leads it when the carrier buys exploration data, the reason to choose one carrier over another, placed first so truncation cannot remove it.
 
 ### Services
 
@@ -732,9 +743,7 @@ The nearest station for each service worth a detour, one row each, from `sql/ser
 | row | on the galaxy map | from |
 | --- | --- | --- |
 | `UC` | Universal Cartographics | `station`, carriers left out |
-| `UC CARR` | UC on a carrier | `station`, a fleet carrier reported in the last 7 days (`CARRIER_FRESH_DAYS`); an older report is not a position |
 | `VISTA` | Vista Genomics | `station`, carriers left out |
-| `VISTA CARR` | Vista on a carrier | `station`, a fleet carrier as for `UC CARR` |
 | `REPAIR` | Large pad, repair, rearm | `station`, carriers left out |
 | `Human`, `Guardian` | the same, under `Tech Brokers` | `station_service` |
 | `Sirius` | the same, under `Tech Brokers` | `assets/sirius_brokers.csv` |
@@ -753,7 +762,7 @@ The nearest station for each service worth a detour, one row each, from `sql/ser
 - Reads the mirror's `system_neutron` (3.5M rows, derived by `etl/refresh_current.py` from `system_known` and `body`) instead of scanning 200.8M.
 - Ranked on coordinates alone and named afterwards: joining all 3.5M rows to `sector` for the name before the `ORDER BY` builds 3.5M names to keep three.
   The scan is 30 ms and the join was the other 250; the read is 32 ms.
-- A plotted `SHIFT+N` route whose destination is not on a Nearest row shows its next hop in place of this row (see *Neutron jump mode*); the carrier row is unaffected, and each is cached separately so plotting costs neither query.
+- A plotted `SHIFT+N` route whose destination is not on a Nearest row shows its next hop in place of this row (see *Neutron jump mode*); the carrier rows are unaffected, and each is cached separately so plotting costs neither query.
 
 ### Points of interest
 
@@ -936,6 +945,10 @@ All are played with `PlaySoundW` and `SND_MEMORY | SND_ASYNC | SND_NODEFAULT`.
 - **In the FSS**, "Potential green giant signature" when a gas giant's `Scan` is one `ggg::predict` calls green, at low confidence too, or the game writes a green giant's `CodexEntry` (*Green gas giants* in the system line's icons), once a body and once for a scan that brings both.
   A giant the rule cannot decide is not announced: they are about two in five giants, and nearly all of them ordinary.
 - The surface scan's lines play with the system map answer asked for after it.
+
+**"Notable stellar phenomena detected"** plays once a visit, when the game reports the signal (`journal::is_phenomena`), whether or not the model or the commander's codex knows the place.
+
+- An arrival keeps the line when the signal came just before it, and drops it for any other system.
 
 **Every spoken line is a recording.**
 
@@ -1244,8 +1257,9 @@ The galaxy's regions drawn as a map, each shaded by how many of one kind of obje
   The dots sit under the region labels and the sector grid.
 - Below the galaxy level the reliably parked fleet carriers are drawn as on the HUD mini map (see *The sector mini map*), as tall as the small font's line, over the grid and under the names (`Canvas::draw_carriers`).
   The region level draws every one on the visible map, neighbouring regions included, and the sectors level those in its nine cells.
-  The galaxy level draws none.
+  The galaxy level draws none of them.
   Each has a 1 px `MAP_SPACE` rim, because the icon's amber is lost on the gradient's oranges; every rim is drawn before any icon, so a cluster's rims do not cut into its icons.
+- Nearest's carriers are drawn over them in `NEAREST_CARRIER`, as on the HUD mini map, on every tab with a map and at every level, the galaxy included: they are at most two.
 - The ship is on every map at every level, on all the tabs that draw one: the HUD mini map's pulsing cyan dot (`MINIMAP_SHIP`, `pulse_radius()`), over everything else, and absent while the current system is off the part of the map shown.
   - `Canvas::paint` keeps the few pixels under the dot, and `SHIP_TIMER` (`MINIMAP_SHIP_STEP_MS`, 80 ms) redraws that patch alone (`Canvas::step_pulse`), because shading the whole map again for each step would cost far more.
   - Only the visible tab's map pulses, and none does while the window is minimised.
