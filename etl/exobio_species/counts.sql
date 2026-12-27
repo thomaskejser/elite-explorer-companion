@@ -7,4 +7,6 @@ SELECT
       OR t.genus          IS DISTINCT FROM s.genus
       OR t.cr_value       IS DISTINCT FROM s.cr_value
       OR t.colony_m       IS DISTINCT FROM s.colony_m
-      OR t.bodies_codexed IS DISTINCT FROM s.bodies_codexed);
+      OR t.bodies_codexed IS DISTINCT FROM s.bodies_codexed
+      OR t.terrain        IS DISTINCT FROM s.terrain
+      OR t.terrain_source IS DISTINCT FROM s.terrain_source);

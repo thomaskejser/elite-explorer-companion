@@ -9,7 +9,10 @@ CREATE TABLE transform.exobio_species (
     genus          VARCHAR NOT NULL CHECK (trim(genus) <> ''),
     cr_value       BIGINT  NOT NULL CHECK (cr_value > 0),
     colony_m       INTEGER CHECK (colony_m > 0),
-    bodies_codexed BIGINT  NOT NULL
+    bodies_codexed BIGINT  NOT NULL,
+    terrain        VARCHAR CHECK (trim(terrain) <> ''),
+    terrain_source VARCHAR CHECK (regexp_matches(terrain_source, '^(species|genus): .')),
+    CHECK ((terrain IS NULL) = (terrain_source IS NULL))
 );
 
 INSERT INTO transform.exobio_species
@@ -20,7 +23,7 @@ WITH codexed AS (
     GROUP BY 1
 )
 SELECT c.species_key, c.genus_key, c.species, c.genus, c.cr_value, c.colony_m,
-       coalesce(x.n, 0)
+       coalesce(x.n, 0), c.terrain, c.terrain_source
 FROM staging.exobio_species_curated c
 LEFT JOIN codexed x USING (species);
 
@@ -33,3 +36,5 @@ COMMENT ON COLUMN transform.exobio_species.genus IS 'English genus name.';
 COMMENT ON COLUMN transform.exobio_species.cr_value IS 'Vista Genomics base value in credits.';
 COMMENT ON COLUMN transform.exobio_species.colony_m IS 'Minimum metres between samples of the genus.';
 COMMENT ON COLUMN transform.exobio_species.bodies_codexed IS 'Distinct Canonn-reported bodies carrying the species; see main.exobio_species.bodies_codexed.';
+COMMENT ON COLUMN transform.exobio_species.terrain IS 'Where on the surface players report the species; see main.exobio_species.terrain.';
+COMMENT ON COLUMN transform.exobio_species.terrain_source IS 'The guides terrain rests on; see main.exobio_species.terrain_source.';

@@ -1,11 +1,22 @@
 WITH b AS (
-  SELECT unnest(from_json(?, '[{"body":"VARCHAR","cls":"VARCHAR","atmo":"VARCHAR","temp":"DOUBLE","ls":"DOUBLE","landable":"BOOLEAN","volcanism":"VARCHAR","known":"BOOLEAN","bio":"INTEGER","geo":"INTEGER","genera":["VARCHAR"],"logged":"INTEGER","logged_genera":["VARCHAR"],"footfalled":"BOOLEAN","parent_star":"VARCHAR","variants":["VARCHAR"],"dss":"DOUBLE","mapped":"BOOLEAN"}]'), recursive := true)
+  SELECT unnest(from_json(?, '[{"body":"VARCHAR","cls":"VARCHAR","atmo":"VARCHAR","temp":"DOUBLE","ls":"DOUBLE","landable":"BOOLEAN","volcanism":"VARCHAR","known":"BOOLEAN","bio":"INTEGER","geo":"INTEGER","genera":["VARCHAR"],"logged":"INTEGER","logged_genera":["VARCHAR"],"footfalled":"BOOLEAN","parent_star":"VARCHAR","variants":["VARCHAR"],"materials":["VARCHAR"],"dss":"DOUBLE","mapped":"BOOLEAN"}]'), recursive := true)
 ),
 logged AS (
   SELECT unnest(from_json(?, '["VARCHAR"]')) AS codex
 ),
 arrival AS (
   SELECT CAST(? AS VARCHAR) AS star
+),
+here AS (
+  SELECT x.variant, v.species, x.bodies > 0 AS reported
+  FROM {{MODEL}}.exobio_region_variant x
+  JOIN {{MODEL}}.exobio_variant v USING (variant)
+  WHERE x.region_id = CAST(? AS BIGINT)
+),
+reported AS (
+  SELECT variant FROM here WHERE reported
+  UNION
+  SELECT codex FROM logged
 ),
 classed AS (
   SELECT b.*,
@@ -98,7 +109,7 @@ variant_new AS (
   GROUP BY c.body, v.genus
 ),
 seen_variant AS (
-  SELECT k.body, s.genus, bool_or(l.codex IS NULL) AS new
+  SELECT k.body, s.genus, bool_or(l.codex IS NULL) AS new, bool_or(k.variant NOT IN (SELECT variant FROM reported)) AS rare
   FROM (SELECT body, unnest(variants) AS variant FROM keyed) k
   JOIN {{MODEL}}.exobio_species s
     ON starts_with(k.variant || '_', regexp_replace(lower(s.species_key), '^\$|_name;$', '', 'g') || '_')
@@ -130,9 +141,37 @@ star_variant AS (
   QUALIFY row_number() OVER (PARTITION BY species, letter ORDER BY bodies DESC, variant) = 1
 ),
 alike_new AS (
-  SELECT a.body, a.genus, coalesce(a.variant, v.variant) NOT IN (SELECT codex FROM logged) AS new
+  SELECT a.body, a.genus, coalesce(a.variant, v.variant) NOT IN (SELECT codex FROM logged) AS new,
+         coalesce(a.variant, v.variant) NOT IN (SELECT variant FROM reported) AS rare
   FROM alike a
   LEFT JOIN star_variant v ON v.species = a.species AND v.letter = a.colour_letter
+),
+species_share AS (
+  SELECT c.body, v.genus, e.species, e.decided_by, sum(v.share) AS share
+  FROM colour_cell c
+  JOIN keyed k USING (body)
+  JOIN {{MODEL}}.exobio_variant_odds v
+    ON lower(replace(replace(v.atmosphere, '-', ' '), 'Sulphur', 'Sulfur')) || ' atmosphere' = lower(k.atmo)
+   AND v.body_type = k.body_type AND v.temp_band = k.temp_band AND v.star = c.star
+  JOIN {{MODEL}}.exobio_variant e ON e.variant = v.variant
+  WHERE e.species IN (SELECT species FROM here WHERE reported)
+  GROUP BY ALL
+),
+coloured AS (
+  SELECT s.body, s.genus, s.share,
+         CASE s.decided_by
+              WHEN 'star' THEN (SELECT max(CAST(v.variant NOT IN (SELECT variant FROM reported) AS INTEGER))
+                                FROM star_variant v WHERE v.species = s.species AND v.letter = k.colour_letter)
+              WHEN 'none' THEN 0
+              ELSE (SELECT avg(CAST(v.variant NOT IN (SELECT variant FROM reported) AS INTEGER))
+                    FROM {{MODEL}}.exobio_variant v WHERE v.species = s.species AND list_contains(k.materials, v.material)) END AS unreported
+  FROM species_share s
+  JOIN keyed k USING (body)
+),
+variant_rare AS (
+  SELECT body, genus, sum(share * coalesce(unreported, 0)) / sum(share) AS p_rare
+  FROM coloured
+  GROUP BY body, genus
 ),
 done_genus AS (
   SELECT k.body, n.genus
@@ -164,7 +203,8 @@ remaining AS (
 genera AS (
   SELECT body,
          string_agg(genus || '|' || coalesce(CAST(round(chance, 3) AS VARCHAR), '') || '|' || coalesce(CAST(CAST(cr AS BIGINT) AS VARCHAR), '')
-                    || '|' || CASE WHEN coalesce(sv.new, al.new, vn.p_new >= {{VARIANT_NEW_SHARE}}, genus NOT IN (SELECT genus FROM codexed_genus)) THEN 'new' ELSE '' END,
+                    || '|' || CASE WHEN coalesce(sv.new, al.new, vn.p_new >= {{VARIANT_NEW_SHARE}}, genus NOT IN (SELECT genus FROM codexed_genus)) THEN 'new' ELSE '' END
+                    || '|' || CASE WHEN chance IS NULL AND coalesce(sv.rare, al.rare, vr.p_rare >= {{VARIANT_RARE_SHARE}}) THEN 'rare' ELSE '' END,
                     ';' ORDER BY chance DESC NULLS FIRST, cr DESC, genus) AS genera,
          sum(cr) FILTER (WHERE chance IS NULL) AS confirmed_cr,
          count(*) AS shown
@@ -172,6 +212,7 @@ genera AS (
   LEFT JOIN seen_variant sv USING (body, genus)
   LEFT JOIN alike_new al USING (body, genus)
   LEFT JOIN variant_new vn USING (body, genus)
+  LEFT JOIN variant_rare vr USING (body, genus)
   GROUP BY body
 ),
 geology AS (

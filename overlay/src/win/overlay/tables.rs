@@ -12,11 +12,10 @@ pub(super) struct TableBox {
 }
 
 impl Overlay {
-    pub(super) fn table_box(&self, t: &TargetTable) -> TableBox {
+    pub(super) fn column_widths(&self, columns: &[Column]) -> Vec<i32> {
         let pad = self.px(PAD_X / 2);
         let f = &self.fonts;
-        let cols: Vec<i32> = t
-            .columns
+        columns
             .iter()
             .map(|c| {
                 let data = c.width as i32 * f.row.char_w + 2 * pad + 2 * BD;
@@ -24,7 +23,12 @@ impl Overlay {
                     .max(self.label_w(f.head, c.heading, pad));
                 data.max(head)
             })
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn table_box(&self, t: &TargetTable) -> TableBox {
+        let f = &self.fonts;
+        let cols = self.column_widths(&t.columns);
         let grid_w: i32 = cols.iter().sum();
         let title_h = if t.title.is_some() { Self::label_h(f.title) } else { 0 };
         let title_w = t.title.as_deref().map_or(0, |s| self.label_w(f.title, s, 1));
@@ -65,6 +69,11 @@ impl Overlay {
         for (r, row) in t.draw_rows().into_iter().enumerate() {
             let y = head_y + b.head_h + r as i32 * b.row_h;
             let band = RECT { left: b.x, top: y, right: xs[t.columns.len()], bottom: y + b.row_h };
+            if let Some(header) = &row.header {
+                text(dc, f.row, b.x + pad + BD, y + 1 + BD, header, Role::Head.rgb());
+                fill(dc, RECT { top: band.bottom - 1, ..band }, HEADER_LINE);
+                continue;
+            }
             if row.selected {
                 fill(dc, band, SEL_BG);
             } else if row.plotted {

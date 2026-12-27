@@ -54,6 +54,7 @@ pub enum Ask {
     GreenGiants,
     MapCarriers,
     ColonyDistances,
+    TerrainHints,
     GeologyEntries,
     Stats,
     ExobioCodex { journal_dir: PathBuf },
@@ -126,6 +127,7 @@ impl Ask {
             Ask::GreenGiants => "green_giants",
             Ask::MapCarriers => "map_carriers",
             Ask::ColonyDistances => "colony_distances",
+            Ask::TerrainHints => "terrain_hints",
             Ask::GeologyEntries => "geology_entries",
             Ask::Stats => "stats",
             Ask::ExobioCodex { .. } => "exobio_codex",
@@ -191,6 +193,7 @@ pub enum Answer {
     CodexSites(Vec<codex_map::Site>),
     GreenGiants(Vec<codex_map::GreenGiant>),
     Colony(HashMap<String, f64>),
+    Terrain(HashMap<String, String>),
     Geology(Vec<(String, String)>),
 }
 
@@ -344,6 +347,7 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
             Answer::Points(callsigns, pts)
         }
         Ask::ColonyDistances => Answer::Colony(db.colony_distances()?),
+        Ask::TerrainHints => Answer::Terrain(db.terrain_hints()?),
         Ask::GeologyEntries => Answer::Geology(db.geology_entries()?),
         Ask::Stats => Answer::Stats(Box::new(db.stats()?)),
         Ask::ExobioCodex { journal_dir } => Answer::ExobioCodex(db.exobio_codex(&crate::journal::read_codex(journal_dir))?),

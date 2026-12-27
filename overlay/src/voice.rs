@@ -2,8 +2,9 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::database::SystemMap;
+use crate::database::{GenusOdds, SystemMap};
 use crate::exobio::BIO;
+use crate::ggg;
 use crate::journal::{self, flag};
 use crate::kinds;
 
@@ -14,6 +15,8 @@ const NEUTRON_STAR: Clip = include_bytes!("../assets/voice/neutron_star.wav");
 const WHITE_DWARF: Clip = include_bytes!("../assets/voice/white_dwarf.wav");
 const EXOBIOLOGY: Clip = include_bytes!("../assets/voice/exobiology.wav");
 const UNKNOWN_EXOBIOLOGY: Clip = include_bytes!("../assets/voice/unknown_exobiology.wav");
+const RARE_EXOBIOLOGY: Clip = include_bytes!("../assets/voice/rare_exobiology.wav");
+const GREEN_GIANT: Clip = include_bytes!("../assets/voice/green_giant.wav");
 
 fn warning(star_class: &str) -> Option<Clip> {
     match kinds::key_of_class(star_class)? {
@@ -33,12 +36,22 @@ fn has_biology(event: &Value) -> bool {
     event.get("Signals").and_then(Value::as_array).is_some_and(|s| s.iter().any(|s| s.get("Type").and_then(Value::as_str) == Some(BIO)))
 }
 
+fn predicted_green(event: &Value) -> bool {
+    let num = |key: &str| event.get(key).and_then(Value::as_f64);
+    match (event.get("PlanetClass").and_then(Value::as_str), num("SurfaceTemperature"), num("MassEM"), num("Radius")) {
+        (Some(class), Some(temp), Some(mass), Some(radius)) => ggg::predict(class, temp, mass, radius).is_green(),
+        _ => false,
+    }
+}
+
 #[derive(Default)]
 pub struct Voice {
     due: Option<Clip>,
     now: Option<Clip>,
     confirmed: HashSet<(i64, i64)>,
     mapped: HashSet<(i64, i64)>,
+    greens: HashSet<(i64, i64)>,
+    green_at: Option<String>,
     named: Vec<String>,
 }
 
@@ -54,6 +67,12 @@ impl Voice {
             if body_id(event).is_some_and(|b| self.confirmed.insert(b)) {
                 self.now = Some(EXOBIOLOGY);
             }
+        } else if name == "Scan" && fss_open && predicted_green(event) {
+            if body_id(event).is_some_and(|b| self.greens.insert(b)) {
+                self.green_giant(event);
+            }
+        } else if name == "CodexEntry" && fss_open && event.get("Name").and_then(Value::as_str).is_some_and(ggg::is_green_codex) {
+            self.green_giant(event);
         } else if name == "SAASignalsFound"
             && event.get("Genuses").and_then(Value::as_array).is_some_and(|g| !g.is_empty())
             && body_id(event).is_some_and(|b| self.mapped.insert(b))
@@ -65,11 +84,22 @@ impl Voice {
         false
     }
 
+    fn green_giant(&mut self, event: &Value) {
+        let at = event.get("timestamp").and_then(Value::as_str).map(String::from);
+        if at.is_none() || at != self.green_at {
+            self.now = Some(GREEN_GIANT);
+        }
+        self.green_at = at;
+    }
+
     pub fn surveyed(&mut self, map: &SystemMap, system: Option<&str>) {
         let named = std::mem::take(&mut self.named);
         let short = |body: &str| system.and_then(|s| body.strip_prefix(s)).map(str::trim_start).unwrap_or(body).to_string();
         let named: Vec<String> = named.iter().map(|b| short(b)).collect();
-        if map.bodies.iter().any(|b| named.contains(&b.body) && b.genera.iter().any(|g| g.chance.is_none() && g.new)) {
+        let found = |wanted: fn(&GenusOdds) -> bool| map.bodies.iter().any(|b| named.contains(&b.body) && b.genera.iter().any(|g| g.chance.is_none() && wanted(g)));
+        if found(|g| g.rare) {
+            self.now = Some(RARE_EXOBIOLOGY);
+        } else if found(|g| g.new) {
             self.now = Some(UNKNOWN_EXOBIOLOGY);
         }
     }
@@ -82,7 +112,7 @@ impl Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::{GenusOdds, SystemBodyRow};
+    use crate::database::SystemBodyRow;
     use serde_json::json;
 
     fn jump(class: &str) -> Value {
@@ -135,7 +165,7 @@ mod tests {
 
     #[test]
     fn clips_are_16_bit_mono_pcm() {
-        for clip in [BLACK_HOLE, NEUTRON_STAR, WHITE_DWARF, EXOBIOLOGY, UNKNOWN_EXOBIOLOGY] {
+        for clip in [BLACK_HOLE, NEUTRON_STAR, WHITE_DWARF, EXOBIOLOGY, UNKNOWN_EXOBIOLOGY, RARE_EXOBIOLOGY, GREEN_GIANT] {
             assert_eq!((&clip[..4], &clip[8..16]), (&b"RIFF"[..], &b"WAVEfmt "[..]));
             assert_eq!((&clip[20..24], &clip[34..36]), (&[1, 0, 1, 0][..], &[16, 0][..]));
         }
@@ -151,7 +181,7 @@ mod tests {
     }
 
     fn map(body: &str, chance: Option<f64>, new: bool) -> SystemMap {
-        let genera = vec![GenusOdds { genus: "Stratum".into(), chance, cr: None, new }];
+        let genera = vec![GenusOdds { genus: "Stratum".into(), chance, cr: None, new, rare: false }];
         SystemMap { bodies: vec![SystemBodyRow { body: body.into(), genera, ..SystemBodyRow::default() }], pois: vec![] }
     }
 
@@ -188,6 +218,39 @@ mod tests {
         assert_eq!(after_surface_scan(&map("1", None, false)), None);
         assert_eq!(after_surface_scan(&map("1", Some(0.9), true)), None);
         assert_eq!(after_surface_scan(&map("2", None, true)), None);
+    }
+
+    #[test]
+    fn a_rare_genus_is_announced_in_place_of_an_unknown_one() {
+        let rare = |body: &str, chance: Option<f64>| {
+            let mut m = map(body, chance, true);
+            m.bodies[0].genera[0].rare = true;
+            m
+        };
+        assert_eq!(after_surface_scan(&rare("1", None)), Some(RARE_EXOBIOLOGY));
+        assert_eq!(after_surface_scan(&rare("1", Some(0.9))), None);
+        assert_eq!(after_surface_scan(&rare("2", None)), None);
+    }
+
+    #[test]
+    fn the_fss_announces_a_green_giant_once_by_its_temperature_or_its_codex_entry() {
+        let giant = |body: i64, temp: f64, at: &str| {
+            json!({"event": "Scan", "timestamp": at, "BodyName": "X 2", "BodyID": body, "SystemAddress": 7, "PlanetClass": "Sudarsky class I gas giant",
+                "SurfaceTemperature": temp, "MassEM": 100.0, "Radius": 6.0e7})
+        };
+        let codex = |at: &str| json!({"event": "CodexEntry", "timestamp": at, "Name": "$Codex_Ent_Green_Sudarsky_Class_I_Name;", "SystemAddress": 7, "BodyID": 0});
+        let heard = |events: &[Value], fss_open: bool| {
+            let mut v = Voice::default();
+            events.iter().filter(|e| { v.fold(e, fss_open); v.take(None) == Some(GREEN_GIANT) }).count()
+        };
+        let (green, plain) = (giant(4, 270.0, "a"), giant(5, 133.0, "b"));
+        assert_eq!(heard(&[green.clone()], true), 1);
+        assert_eq!(heard(&[green.clone()], false), 0);
+        assert_eq!(heard(&[plain.clone()], true), 0);
+        assert_eq!(heard(&[plain, codex("b")], true), 1);
+        assert_eq!(heard(&[green.clone(), codex("a")], true), 1);
+        assert_eq!(heard(&[codex("a"), green.clone()], true), 1);
+        assert_eq!(heard(&[green, giant(4, 270.0, "c")], true), 1);
     }
 
     #[test]

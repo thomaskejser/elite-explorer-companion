@@ -13,6 +13,7 @@ pub const ROW_REGION: i64 = 11;
 pub const ROW_SECTOR_UNNAMED: i64 = 12;
 pub const ROW_GGG: i64 = 13;
 pub const ROW_SERVICE: i64 = 14;
+pub const ROW_HEADER: i64 = 15;
 pub const MASS_COUNTS: [&str; 4] = ["n_h", "n_g", "n_f", "n_e"];
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -170,7 +171,7 @@ impl Row {
 
     pub fn selectable(&self) -> bool {
         match self.grp() {
-            ROW_TOTAL | ROW_REGION => false,
+            ROW_TOTAL | ROW_REGION | ROW_HEADER => false,
             ROW_SECTOR_UNNAMED => self.copy_text.is_some(),
             _ => true,
         }

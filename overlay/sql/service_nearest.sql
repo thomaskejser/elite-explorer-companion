@@ -16,13 +16,13 @@ WITH service AS (
   WHERE is_listed AND has_repair AND has_restock AND large_pads > 0 AND NOT is_carrier
   UNION ALL
   SELECT CASE technology_broker WHEN 'Human' THEN 5 ELSE 6 END,
-         CASE technology_broker WHEN 'Human' THEN 'HUM TECH' ELSE 'GRD TECH' END,
+         technology_broker,
          technology_broker || ' tech broker', system, station, x, y, z
   FROM {{MODEL}}.station_service
   WHERE is_listed AND technology_broker IS NOT NULL AND x IS NOT NULL
   UNION ALL
   SELECT CASE material_trader WHEN 'Raw' THEN 8 WHEN 'Manufactured' THEN 9 ELSE 10 END,
-         CASE material_trader WHEN 'Raw' THEN 'RAW MAT' WHEN 'Manufactured' THEN 'MANU MAT' ELSE 'ENC MAT' END,
+         material_trader,
          material_trader || ' mat. trader', system, station, x, y, z
   FROM {{MODEL}}.station_service
   WHERE is_listed AND material_trader IS NOT NULL AND x IS NOT NULL

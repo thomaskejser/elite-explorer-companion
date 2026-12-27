@@ -1,6 +1,6 @@
 # Explorers Companion — sector-ranked rare-object HUD
 
-`explorers-companion.exe`: a HUD of thirteen panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
+`explorers-companion.exe`: a HUD of sixteen panes laid around the game's screen, each shown on the game screens it serves, plus a standard application window with tabs.
 `README.md` covers the build, where the state lives and the flags; this file is why it behaves as it does.
 
 ```
@@ -223,9 +223,9 @@ The map pane is the sector table's 3×3×3 block seen from above, a 3×3 grid wi
 - Verified against the database: settle the pick and re-query, and the new pick is the cached next one; settle two, and it is the cached third.
   The extra nine cost ~3 ms, because the window function already ranked the whole partition.
 
-## Thirteen HUD panes
+## Sixteen HUD panes
 
-The HUD is thirteen layered windows of the one `Overlay` type, told apart by `win::overlay::Pane`, all repainted from the one `Scene` on every redraw.
+The HUD is sixteen layered windows of the one `Overlay` type, told apart by `win::overlay::Pane`, all repainted from the one `Scene` on every redraw.
 
 ### Size follows the game
 
@@ -250,46 +250,50 @@ The HUD is drawn in the game's pixels, not Windows' DPI: its size is `win::overl
   - With a route its width never changes: the Settings tab's travel line width, 50% of the screen unless changed, so the line does not shift on every jump; each system's text fits its column, ending anything too long with `…` (`Overlay::clipped()`).
   - It sits on the same dark panel as the left pane, so it reads over a dense star field.
   - Its font is `theme::TOP_FONT_DROP` (2) points under `FONT_PT`; it keeps its centre and bottom edge when it resizes, growing upwards, and dragging it moves them.
-- **Nearest** (`Pane::Nearest`, in the primary screen's top-left corner, `EDGE_MARGIN` from the left, under the Range bar: its top a bar's height (`Overlay::bar_h`) and two panel feathers below `EDGE_MARGIN`): the Nearest table (see *Nearest*), in the top pane's font, on the dark panel.
+- **Nearest** (`Pane::Nearest`, at the primary screen's right edge, `EDGE_MARGIN` from it, under the Clock bar: its top a bar's height (`Overlay::bar_h`) and two panel feathers below `EDGE_MARGIN`): the Nearest table (see *Nearest*), in the top pane's font, on the dark panel.
   - Its height is the table's full row count, reserved before the first rows arrive, so it is drawn at its size from the start.
-  - It keeps its top-left corner when it resizes, and dragging it moves that corner.
+  - It hides near a planet's surface outside supercruise, as the travel line does: it is for choosing where to fly next.
+  - It keeps its top-right corner when it resizes, and dragging it moves that corner.
+  - The Plan pane, whose first table is the galaxy map's Nearest, stands in the same corner: the two share one saved place (`hud.place.targets`, `Pane::place_name()`), so Nearest is in the same spot in the cockpit and on the galaxy map, and dragging it moves both.
 - **Status** (`Pane::Status`, centred across the primary screen, `EDGE_MARGIN` from the top): two centred lines holding only the system the ship is in: its name and star type, and under them what it holds (see *The system line*), shown whenever that system is known, except near a planet's surface, where the surface pane takes its place.
   - It is in the top bars' font (below), on the dark panel, and keeps its centre and top edge when it resizes.
 - The travel line and Nearest show on every screen but the station menus, the maps, the FSS and the DSS (`GUI_HIDES_TOP`).
 - Status shows on those screens and in the FSS, where its counts change as bodies resolve; the game draws nothing at the top centre there.
 - **System** (`Pane::System`, centred across the primary screen, its top `SYSTEM_MAP_TOP` pixels down at a 1440 px game height and scaled with it, below the system map's system name): every body in the system the commander is in worth flying to and the system's points of interest (see *The system map pane*), in the top pane's font, on the dark panel.
   It keeps its centre when it resizes, and dragging it moves that centre.
+- **Terrain** (`Pane::Terrain`, at the primary screen's left edge, `EDGE_MARGIN` from it, its middle halfway down the screen): the ground to look on for each plant left on the body (see *The terrain pane*), on the dark panel, in the top bars' font.
+  It keeps its left edge and its middle when it resizes, so it grows evenly up and down, and dragging it moves both.
 - **Coords** (`Pane::Coords`, centred across the primary screen, its bottom `EDGE_MARGIN` above the screen's bottom edge): the coordinates of the current system and the plotted route's destination (see *Coordinates on the galaxy map*), in the top pane's font, on the dark panel.
   It keeps its centre when it resizes, and dragging it moves that centre.
 - **Popup** (`Pane::Popup`, centred across the primary screen, its middle three quarters of the way down so it clears the galaxy map's centre): the route popup (see *Route popup*), in `FONT_PT`; it cannot be dragged.
 - **Map** (`Pane::Map`, above the left pane up to the screen's top): the sector mini map (see *The sector mini map*), in the top pane's font.
-- **Plan** (`Pane::Plan`, against the primary screen's right edge, under the Clock bar): the `TOUR` table while a `SHIFT+T` tour is planned, then the galaxy-map Nearest table, under it the `POI` table, then the carrier table, and under that the unlogged biology nearby (see *Exobiology*), in the top pane's font, on the dark panel because the galaxy map behind it is busy.
-  Every target worth choosing a destination for is in this one place, on the screen where the destination is chosen.
-  It keeps its right edge when it resizes; it cannot be dragged.
+- **Plan** (`Pane::Plan`, against the primary screen's right edge, under the Clock bar): the galaxy-map Nearest table, then the `TOUR` table while a `SHIFT+T` tour is planned, and under that the unlogged biology nearby (see *Exobiology*), in the top pane's font, on the dark panel because the galaxy map behind it is busy.
+  It keeps its top-right corner when it resizes, and dragging it moves Nearest with it.
   - `TOUR` (`theme::tour_columns()`): the next `TOUR_ROWS` (10) stops of the tour in the order flown, as `TOUR` (the kind, or for a POI what is there), `SYSTEM` and `Ly`, the leg to that stop from the one before it, the first from the ship (see *`SHIFT+T`: a tour of everything within 1,000 Ly*).
   - The galaxy-map Nearest table (`theme::plan_nearest_columns()`): the stars and the carrier of the top pane's Nearest, as `NEAREST`, `SYSTEM` and `Ly` (see *Nearest on the galaxy map*).
-  - `POI`: the `POI_TABLE_ROWS` (10) nearest points of interest not yet visited (`sql/poi_nearest.sql`), as `POI` (what is there: `K08-Type Anomaly`, `Flavum Bullet Mollusc`), `SYSTEM` and `Ly`.
-    The same query feeds Nearest's `POI` row, its first row, so the two cannot disagree.
-  - The carrier table: the first `CARRIER_STOPS` (5) stops of the carrier route drawn on the map (`Database::carrier_path()`, `App::set_carrier_jump()`), as `CARRIER` (`Next`, then `Jump 2`…`Jump 5`), `SYSTEM`, and `Ly`, the length of that jump.
-    Its first row is the carrier's next jump, which nothing else on the HUD shows.
-    A route longer than that adds its last stop as a sixth row, `Jump N` where N is the number of jumps to get there; it is the destination unless the route stops short of it.
-    It has rows only while a carrier destination is set and a known system within range gets closer to it, and moves with every carrier event.
-  - The tables' first columns are all `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `Ly`.
+  - The tables' first columns are both `POI_TYPE_W` (24) wide, so they align, and every table and sheet in the pane ends `SYSTEM`, `Ly`.
   - The nearby-biology sheet under them is stretched to their width: its `SYSTEM` column takes the difference (`MIN_FLEX_CHARS`, 8, at least), and a name too long for it ends with `…`.
+- **POI** (`Pane::Poi`, left of the Plan pane, its top level with it): the `POI_TABLE_ROWS` (10) nearest points of interest not yet visited (`sql/poi_nearest.sql`), as `POI` (what is there: `K08-Type Anomaly`, `Flavum Bullet Mollusc`), `SYSTEM` and `Ly`, in the top pane's font, on the dark panel.
+  - The same query feeds Nearest's `POI` row, its first row, so the two cannot disagree.
+  - It keeps its top-right corner when it resizes, and is dragged on its own.
+- **Carrier** (`Pane::Carrier`, under the POI pane's full height): the carrier's navigation, the first `CARRIER_STOPS` (5) stops of the carrier route drawn on the map (`Database::carrier_path()`, `App::set_carrier_jump()`), as `CARRIER` (`Next`, then `Jump 2`…`Jump 5`), `SYSTEM`, and `Ly`, the length of that jump, in the top pane's font, on the dark panel.
+  - Its first row is the carrier's next jump, which nothing else on the HUD shows.
+  - A route longer than that adds its last stop as a sixth row, `Jump N` where N is the number of jumps to get there; it is the destination unless the route stops short of it.
+  - It shows only while a carrier destination is set and a known system within range gets closer to it, and moves with every carrier event.
+  - It keeps its top-right corner when it resizes, and is dragged on its own.
 - **Clock** (`Pane::Clock`, in the primary screen's top-right corner, `EDGE_MARGIN` from the right and the top): the session's pace and the clock (see *The clock*), on the dark panel, in the top bars' font (below), larger than any table's so it reads at a glance.
   It is shown on every game screen, and hides only with the rest of the HUD when Elite loses focus.
   It keeps its top-right corner when it resizes, and dragging it moves that corner.
 - **Range** (`Pane::Range`, in the primary screen's top-left corner, `EDGE_MARGIN` from the left and the top): one line, left to right, of the ship's jump range now and its neutron-supercharged range beside a neutron icon (see *The ship's jump range*), the carrier's state (see *The carrier line*), the neutron plot SHIFT+N is following, and the tour's next stop, each after its icon, `STATUS_GAP_CHARS` (3) characters apart, in the clock's font and panel (`RangeItem`).
   The range shows only in the cockpit (`GuiFocus` 0, `InMainShip`) while one can be computed; the other items show wherever Status does, the FSS included; an item with nothing to say is left out, and the pane hides when none has.
-  Nearest, which shares the cockpit with it, starts below it.
 - **The top bars share one font.**
   The one-line panes along the screen's top edge, Status, Clock and Range, are all drawn in `FONT_PT` plus `theme::BAR_FONT_RISE` (3) points (`Style::of`), so the top of the screen reads as one line of text.
   Their icons are vector drawings sized from that font's line height, so they grow with it; a new one-line pane at the top joins the rule rather than taking a table's font.
-  The panes that sit under a bar, Nearest under Range, Plan under Clock and Surface under Status, start a bar's height in this font below the top margin (`Overlay::bar_h`).
+  The panes that sit under a bar, Nearest and Plan under Clock and Surface under Status, start a bar's height in this font below the top margin (`Overlay::bar_h`).
 - **Marks** (`Pane::Marks`, just above the game's spectrum, shown while the FSS is open): a bar over the range of each type of object (see *The FSS range bars*); it cannot be dragged, and the Settings tab's slider places it.
 - The marks pane is drawn fully opaque, whatever the HUD opacity, so its colours match the game's icons.
 - Each pane is shown or hidden by the game screen, read from `Status.json`'s `GuiFocus` (`GUI_SHOWS_PLANNING` / `GUI_HIDES_TOP` / `GUI_SYSTEM_MAP` in `src/app.rs`), and all hide when Elite loses focus.
-  The left, map and plan panes are for choosing where to go, so they appear only on the galaxy map, whether opened from the ship or from carrier management.
+  The left, map, plan, POI and carrier panes are for choosing where to go, so they appear only on the galaxy map, whether opened from the ship or from carrier management.
   The system pane shows on the system map, for choosing which body to fly to, and the coords pane on the galaxy map, for where the destination is; each only while it has a row:
 
   The clock pane shows on every screen, so the table leaves it out.
@@ -456,6 +460,18 @@ Every body in the current system worth flying to, ranked for landing, in the sys
     A species whose colour the planet's materials decide also keeps the odds, because planets round one star differ in materials.
     The planet's own sample overrides it.
   - With no variant odds for the genus in the cell, the genus is new when no species of it is in the codex for this region.
+- **A variant nobody has reported in the region**: a genus a surface scan named has a small gold star on its icon (`vector::rare()`), here and on the surface pane, when the variant the body holds probably has no report there (`GenusOdds::rare`).
+  - "Reported" means a Canonn sighting in the region (`exobio_region_variant.bodies` above 0) or an entry in the commander's own codex there.
+    Canonn holds what players' tools send it, so the game's codex can already have the variant; nothing the game writes says who reported what.
+  - **The rule** (`variant_rare` in `sql/system_bodies.sql`): the cell's species of that genus, from `exobio_variant_odds` in the colour star's cell as above, less those with no report in the region, which mostly do not grow there.
+    Each species's colour is worked out rather than looked up in the cell, because a rare colour belongs to a rare star, which the cell has hardly seen: from `exobio_variant.stars` and the colour star, or from the `Materials` of the planet's `Scan`.
+    Two of a planet's materials can each give the colour of some species, and each counts for half.
+    A colour that cannot be worked out counts as reported.
+  - The genus is rare when its unreported variants hold at least `VARIANT_RARE_SHARE` (0.9) of those species' share.
+    Tested on Canonn's sightings from 2024-07-01 in systems with one star, each against only the reports before it: at 0.9 the rule marks 385 of 586,592 plants and 355 of them (92%) were the region's first report, 71% of the 503 firsts whose colour a star decides.
+    At 0.8 it is right 44% of the time and at 0.5 5%, because a region's rarer species weigh too much in a cell drawn from the whole galaxy.
+    The test leaves out the species coloured by materials, since the sightings do not hold a planet's materials, and the odds include the tested sightings.
+  - A sample settles it, and one on a similar planet of the system decides for its neighbours, as for a variant new to the codex.
 - **The genera come from `exobio_genus_odds`** (mirrored), by the body's cell, the arrival star's own rows where its `exobio_odds` cell has `EXOBIO_MIN_CODEXED` (20) codexed bodies and the every-star rows otherwise:
   - before a surface scan, the genera whose chance is at least `GENUS_MIN_CHANCE` (5%), at most `GENUS_ROWS` (4), likeliest first; the chance is the genus's share of codexed bodies when the body has biology signals, and `p_bio` times that share when its signals are unknown;
   - after one, exactly the genera it named (`SAASignalsFound`'s `Genuses`, or Spansh's), each valued at the cell's `cr_genus`, or the mean of the genus's species in `exobio_species` where the cell never saw it;
@@ -490,15 +506,19 @@ Every body in the current system worth flying to, ranked for landing, in the sys
 What is left to sample and to scan on the body the commander is at, at the top centre in place of the status pane, in the top bars' font; its logic is `exobio::surface_line()`, `biology_items()` and `geology_item()`, unit-tested.
 
 - **It shows only near a surface**: `Status.json` has `HasLatLong` and not `Supercruise`, so it appears once the glide ends and stays in the ship, the SRV and on foot; `BodyName` picks the body.
-  There the status pane and the travel line hide, so the top centre holds the body alone.
+  There the status pane, the travel line and Nearest hide, so the top centre holds the body alone.
   It hides where the travel line hides (station, maps, FSS, DSS) and when nothing on the body is left to sample or scan.
-- **Two centred lines, drawn like the status pane's**: the system's name in `JUMP_CYAN` and the body's name within it (`1 a`) in `CLOCK_TEXT`, or the body's full name alone where it does not start with the system's; under them one item per thing left, each an icon followed by its numbers, no names.
+- **Centred lines, drawn like the status pane's**: the system's name in `JUMP_CYAN` and the body's name within it (`1 a`) in `CLOCK_TEXT`, or the body's full name alone where it does not start with the system's; under them one item per thing left, each an icon followed by its numbers, no names.
 - **One item per genus the body holds and the commander has not logged**, led by the genus's icon (`vector::genus()` in its `GENUS_RGB` colour, as on the system map pane): the genera `SAASignalsFound` named, plus any genus a `ScanOrganic` met there.
   - The scans, `x/3`, on the species being sampled only: `Log` is the first sample, each `Sample` one more, and logging another species clears it, since the game drops the progress on the first.
   - The distance, on the species being sampled only: how far the commander stands from the nearest of its samples against the species's minimum (`87/150 m`), orange (`Role::Warn`) while too close and green (`Role::Confirmed`) once far enough; left out after the third sample.
     - The game logs no position with a sample, so `Here::sampled_at()` stores `Status.json`'s `Latitude` and `Longitude` when a `Log` or `Sample` is folded; samples folded from the journal on start have no position, and the distance stays out until the next one.
     - The distance is the great circle over `PlanetRadius` (`exobio::Surface::metres_to()`), ignoring altitude; the nearest sample, not the last, because the game wants each new sample clear of every earlier one.
     - The minimum is `exobio_species.colony_m` by the journal's `Species` key, read once at start (`sql/colony_distances.sql`); a species without one shows the metres alone.
+  - The way, an orange arrow beside the genus's icon while the commander is too close: the shortest path to a point clear of every sample (`exobio::Surface::way_clear()`), so between two samples it leads out sideways and never from one sample into the range of the other.
+    - Up is straight ahead: the bearing less `Status.json`'s `Heading`, so it turns with the ship, the SRV or the commander on foot.
+    - It is worked out on a flat plane round the commander, since a species's minimum is a few hundred metres, and it knows no terrain.
+    - It hides once the commander is clear, after the third sample, and where the species's minimum or a sample's position is unknown.
   - The value: the genus's value on that body from the system map's `exobio_genus_odds` row, in whole millions of credits rounded up (`4M`), left out where it has none.
   - An item being sampled is gold (`Role::Ok`).
     The rest follow the system map pane's rule: green (`exobio::geo_rgb()`) when the genus is probably missing from the commander's codex for this region (`GenusOdds::new` on the body's system map row), and white (`CLOCK_TEXT`) otherwise, including a genus the system map row does not list.
@@ -509,6 +529,16 @@ What is left to sample and to scan on the body the commander is at, at the top c
     x is the number of distinct `CodexEntry` names on this body that are geology entries (`codex_sighting` with category `Geology`, read once at start by `sql/geology_entries.sql`); a feature scanned on another body does not count.
 - The counts come from every journal on disk that names the system, so a restart of the game or the overlay keeps them; the sample in progress is the one thing read from the latest journal alone.
 - It is centred on its saved centre at the top margin, and can be dragged like the status pane.
+
+## The terrain pane
+
+Where to look for each plant left on the body the commander is at, at the left edge, halfway down the screen; its logic is `exobio::terrain_hints()`, unit-tested.
+
+- It shows where the surface pane shows, while any plant found there is left to log.
+- One line per genus, flush left: the genus's icon and the ground to look on (`plains and low ground`).
+- It lists every genus found on the body and not yet logged, also while one of them is being sampled; a genus with a sample is listed by its species, whose ground is the more exact.
+- The words are `exobio_species.terrain`, read once at start (`sql/terrain_hints.sql`): a genus takes the phrase of the species that make up most of its reported bodies, and one no guide describes (`Recepta`) says `unknown`.
+- They are players' notes, not data from the game, which writes no terrain or biome anywhere; so they are dim and say where to look, never where a plant is.
 
 ## The FSS range bars
 
@@ -566,6 +596,10 @@ What the system the ship is in holds, in the tables' font, shown twice: under th
     On arrival it shows the new system's name, star and icons as usual.
   - Only there, the line also tallies what this commander has scanned (`Here::survey`), each icon followed by its count in `CLOCK_TEXT`, after the body count: stars, one icon per star type, ringed and ringless apart, in the order the scans came (any `Scan` with a `StarType`, drawn as that type's own star icon in its colour, as on the travel line), then gas giants, metal-rich, high metal content, rocky, rocky ice and icy bodies, one icon for each atmosphere and for ringed and ringless (`vector::planet()`); Earth-like, water and ammonia worlds keep their own entries below.
     A family not scanned yet is left out.
+    A planet count is green (`exobio::geo_rgb()`) while any planet it counts may hold a plant missing from the commander's codex for this region and lacks this commander's `SAAScanComplete`, and white otherwise, so green means a surface scan is worth making.
+    "May hold" means a genus the system pane shows on the planet is green there (`GenusOdds::new`, by the rule in *The system map pane*); once mapped, the revealed genera's own icons carry the green.
+    After a honk the body count here is the bodies still to scan (`Here::bodies_left`: the honk's `BodyCount` less every star and planet this commander has scanned), so it counts down as the FSS resolves them while the tallies count up; the travel line keeps the total.
+    Before a honk, and when a honk says every body is found but no journal holds the scans, it is the total.
     Once every body is scanned (`Here::all_scanned`: `FSSAllBodiesFound`, or as many scans as the honk's `BodyCount`), the system icon and its body count leave the line and only the tallies stay.
 - **It remembers earlier visits.**
   On a return to a system the game writes only the honk, with `Progress` 1.0, and repeats no `Scan` or `FSSAllBodiesFound`.
@@ -626,7 +660,7 @@ What the system the ship is in holds, in the tables' font, shown twice: under th
 ## The carrier line
 
 The Range pane's item after the jump range, in the tables' font: the carrier icon and the carrier's state.
-Where the carrier is and where it is going are on the plan pane and the Carrier tab.
+Where the carrier is and where it is going are on the carrier pane and the Carrier tab.
 
 - The state is `journal::carrier_state`, the Carrier tab's, counting down every second: `Ready`, `Jumping in m:ss`, `Jumping now` or `Cooling down m:ss`.
 - Icon and state share one colour: green when ready (`CARRIER_READY`, `journal::carrier_ready`), red while a jump is scheduled (`CARRIER_JUMPING`), blue while it cools down (`CARRIER_COOLING`).
@@ -649,14 +683,18 @@ Up to three rows under the predictions from `system_unfound`: real catalogued st
 
 ## Nearest
 
-Places that are not a gamble, in one table at the left of the top pane: the nearest confirmed find of each kind (see *Confirmed*), one carrier, one neutron, one point of interest, the nearest green gas giants, the nearest of each station service and the live route chains.
-The rows are ordered by `Ly`, the closest at the top, so a row moves as the ship flies; a route chain sorts by the distance to its far end.
+Places that are not a gamble, in one table at the top right of the screen: the nearest confirmed find of each kind (see *Confirmed*), one carrier, one neutron, one point of interest, the nearest green gas giants, the nearest of each station service and the live route chains.
+The rows stand in groups (`nearest::grouped()`), and within a group they are ordered by `Ly`, the closest at the top, so a row moves as the ship flies; a route chain sorts by the distance to its far end.
 
-`theme::nearest_columns()` = `NEAREST 8 | SYSTEM 26 | Ly 6`; the first column is headed with the table's name:
+- First, right under the column headings and with no subheader, the rows of no group: `UC`, `VISTA`, `REPAIR`, `POI`, `GGG`, `~GGG` and the route chains.
+- Then `Carriers` (`CARRIER`, `UC CARR`), `Material Trader` (`Raw`, `Manufactured`, `Encoded`), `Stars` (the confirmed finds and `NEUTRON`) and `Tech Brokers` (`Human`, `Guardian`, `Sirius`), each under a subheader in the headings' colour with a line below it.
+- A subheader (`ROW_HEADER`) is not selectable, so the arrow keys skip it, and a group with no rows has none.
+
+`theme::nearest_columns()` = `NEAREST 12 | SYSTEM 26 | Ly 6`; the first column is headed with the table's name:
 
 | column | |
 | --- | --- |
-| `NEAREST` | The row's type: a confirmed kind (`BLK HOLE`, `WOLF-RAY`, …), `NEUTRON`, `CARRIER`, `POI`, `GGG`, `~GGG`, a service (`UC`, `RAW MAT`, …) or a route's far end (`COLONIA`, `FOUNDER`). |
+| `NEAREST` | The row's type: a confirmed kind (`BLK HOLE`, `WOLF-RAY`, …), `NEUTRON`, `CARRIER`, `POI`, `GGG`, `~GGG`, a service (`UC`, `Raw`, …) or a route's far end (`COLONIA`, `FOUNDER`). |
 | `SYSTEM` | The system the row names, and the cell the cursor copies; the next hop on the row a `SHIFT+N` route was plotted to. |
 | `Ly` | Light years from the ship to the row's `SYSTEM`; for a route chain, to the route's far end, which is further than its `SYSTEM`. |
 
@@ -672,7 +710,8 @@ The rows are ordered by `Ly`, the closest at the top, so a row moves as the ship
 
 The plan pane's first table is the top pane's Nearest cut down to what a destination is chosen for on the galaxy map.
 
-- It holds the confirmed finds, the carrier, the nearest neutron, the two green gas giant rows and the services, from the same rows as the top pane's Nearest; the `POI` row and the route chains are left out, the POI table under it and the route rows being for flight.
+- It holds the confirmed finds, the carrier, the nearest neutron, the two green gas giant rows and the services, from the same rows as the top pane's Nearest; the `POI` row and the route chains are left out, the POI pane listing the points and the route rows being for flight.
+- Its rows stand in the same groups under the same subheaders.
 - Each row names the find itself, not a chain's next hop: on the galaxy map the find is what gets plotted.
 - Supergiants get one row per spectral letter (`~SUPERGNT B`, `~SUPERGNT F`, …), the nearest of each, where the top pane keeps only the nearest supergiant.
   `sql/confirmed_targets.sql` ranks a kind with `by_mass` pairs per letter (`{{BY_LETTER}}`), and `App::nearest_per_kind()` keeps the first row of each kind for the top pane.
@@ -699,9 +738,9 @@ The nearest station for each service worth a detour, one row each, from `sql/ser
 | `UC CARR` | UC on a carrier | `station`, a fleet carrier reported in the last 7 days (`CARRIER_FRESH_DAYS`); an older report is not a position |
 | `VISTA` | Vista Genomics | `station`, carriers left out |
 | `REPAIR` | Large pad, repair, rearm | `station`, carriers left out |
-| `HUM TECH`, `GRD TECH` | Human, Guardian tech broker | `station_service` |
-| `SIR TECH` | Sirius tech broker | `assets/sirius_brokers.csv` |
-| `RAW MAT`, `MANU MAT`, `ENC MAT` | Raw, Manufactured, Encoded mat. trader | `station_service` |
+| `Human`, `Guardian` | the same, under `Tech Brokers` | `station_service` |
+| `Sirius` | the same, under `Tech Brokers` | `assets/sirius_brokers.csv` |
+| `Raw`, `Manufactured`, `Encoded` | the same, under `Material Trader` | `station_service` |
 
 - They share the carrier's amber (`Role::Carrier`): each is somewhere to dock.
 - Once you are in the system, `SYSTEM` shows the station's name in the top pane's table, as it shows a carrier's callsign.
@@ -722,7 +761,7 @@ The nearest station for each service worth a detour, one row each, from `sql/ser
 
 - The nearest system holding any POI in the mirror's `system_poi` (`sql/poi_nearest.sql`): notable stellar phenomena, anomalies, Galactic Exploration Catalog entries, Guardian and Thargoid sites, generation ships.
 - Systems already visited, or whose POI is in `poi_visited`, are left out, unlike the neutron: a POI is somewhere to see, once.
-- Typed `POI` and drawn in the POI colour (`Role::Poi`), as POI rows are in the sector table; the plan pane's `POI` table names what is there.
+- Typed `POI` and drawn in the POI colour (`Role::Poi`), as POI rows are in the sector table; the POI pane names what is there.
 - Asked at start and on every move, like the neutron row, and cached between.
 
 ### Route chains
@@ -807,7 +846,7 @@ Being in `system_known` is not enough: a route plot alone puts a system there wi
 
 ### One line per kind, galaxy-wide
 
-The finds are the first rows of the Nearest table (`sql/confirmed_targets.sql`), each typed with its kind in the same eight characters as the prediction headings.
+The finds stand under the Nearest table's `Stars` subheader (`sql/confirmed_targets.sql`), each typed with its kind in the same eight characters as the prediction headings.
 
 - Galaxy-wide, unlike everything else: finds are few certainties worth diverting for, while predictions are plentiful and only nearby ones matter.
 - One row per kind, the nearest confirmed find of that kind, so the numerous kinds cannot push the rare ones off.
@@ -887,13 +926,16 @@ All are played with `PlaySoundW` and `SND_MEMORY | SND_ASYNC | SND_NODEFAULT`.
 - It plays once per jump, and an arrival or a supercruise jump drops one that has not played.
 - Every such jump is announced, visited systems included: it warns of the arrival, not of a find.
 
-**A spoken line announces biology**, each once per body.
+**A spoken line announces biology and green gas giants**, each once per body.
 
 - **In the FSS**, "Exobiological signature" when a body's `FSSBodySignals` reports biology.
   It says nothing of the codex, because the FSS reports only that there is biology, not which.
 - **After a surface scan**, "Unknown exobiology signature" when a genus `SAASignalsFound` names is probably missing from the commander's codex for this region (`GenusOdds::new`, by the rule in *The system map pane*), and nothing otherwise.
   The scan names genera, while the codex records species and colours, so a genus already in the codex can still be called unknown, or a new colour of it missed.
-  The line plays with the system map answer asked for after the scan.
+- **After a surface scan**, "Rare exobiology signature on planet surface" in place of that line when a named genus is probably a variant nobody has reported in the region (`GenusOdds::rare`, *The system map pane*).
+- **In the FSS**, "Potential green giant signature" when a gas giant's `Scan` is one `ggg::predict` calls green, at low confidence too, or the game writes a green giant's `CodexEntry` (*Green gas giants* in the system line's icons), once a body and once for a scan that brings both.
+  A giant the rule cannot decide is not announced: they are about two in five giants, and nearly all of them ordinary.
+- The surface scan's lines play with the system map answer asked for after it.
 
 **Every spoken line is a recording.**
 
@@ -1473,7 +1515,7 @@ The tab holds a second row of tabs, one page each:
 
 - A row that does not parse, or a size, opacity or DSS threshold not among the choices, keeps its default and is logged.
 - They are not flags: one place to change them, and the state file carries them to the next start.
-- A dragged pane's place is saved when the mouse is released, as `hud.place.<pane>` = `x,y` (`prefs::set_place()`): the point the pane keeps when it resizes, its centre's x and its top for a centred pane, its left and bottom for the sector table.
+- A dragged pane's place is saved when the mouse is released, as `hud.place.<pane>` = `x,y` (`prefs::set_place()`), Nearest's and the Plan pane's together as `hud.place.targets`: the point the pane keeps when it resizes, its centre's x and its top for a centred pane, its right and top for Nearest, the POI and carrier panes and the clock, its left and bottom for the sector table, its left and middle for the terrain pane.
 - A saved place off the primary screen is ignored, so a change of screen cannot strand a pane out of sight.
 
 ### Publishing
@@ -1528,7 +1570,7 @@ Each concern has exactly one home.
 | `dbworker.rs` | the `db` thread and the `Ask`/`Answer` vocabulary | what a view needs |
 | `table.rs` | a table's rows, cursor and flashes, and each cell's text and colour | SQL, ranking, layout |
 | `win/overlay/mod.rs` | the window: per-pixel-alpha layered/topmost/no-activate, drag, placement, scale (`Style`), the per-pane dispatch of layout and drawing, and the GDI helpers every pane draws with | what is inside a pane |
-| `win/overlay/<pane>.rs` | one file per pane, its layout and its drawing: `travel` (Top), `nearest`, `status`, `clock`, `range`, `left`, `minimap` (Map), `system`, `coords`, `surface`, `plan`, `popup`, `marks`; and what panes share: `tables` (the target tables), `sheets` (the titled sheets), `parts` (the icon runs of the system line and the surface pane, and their centred lines) | the window, or another pane |
+| `win/overlay/<pane>.rs` | one file per pane, its layout and its drawing: `travel` (Top), `nearest`, `status`, `clock`, `range`, `left`, `minimap` (Map), `system`, `coords`, `surface`, `terrain`, `plan`, `popup`, `marks`; and what panes share: `tables` (the target tables), `sheets` (the titled sheets), `parts` (the icon runs of the system line and the surface and terrain panes, and centred lines) | the window, or another pane |
 | `win/vector.rs` | anti-aliased icons: strokes, per-pixel coverage, blending into the frame, and each icon's geometry | where an icon goes |
 | `win/legend.rs` | the Legend tab: the catalogue of every icon and what it means, and the scrolling sheet | an icon's geometry or colour |
 | `win/main_window.rs` | the application window, its tabs and the Log tab's tail of the run log | the HUD, the database |
@@ -1650,7 +1692,7 @@ Pathfinding:
 - **One cursor, not a key per row**: rows reorder and drop out as they are answered, so a per-row key would mean something else by the time it is pressed.
 - **Whatever the cursor lands on is copied**, with no confirm key; the selected row's solid background band (`theme::SEL_BG`) is the only indicator.
 - Every key copies a system name, what the galaxy map's search accepts; a sector row copies the best system inside its sector and the log names it.
-- **The cursor reaches only the tables on screen.** On the galaxy map (`GuiFocus` 6, `App::set_planning()`) the keys cycle the sector table, the tour, the galaxy-map Nearest, `POI` and the carrier table; everywhere else Nearest is the only table.
+- **The cursor reaches only the tables on screen.** On the galaxy map (`GuiFocus` 6, `App::set_planning()`) the keys cycle the sector table, the galaxy-map Nearest, the tour, `POI` and the carrier table; everywhere else Nearest is the only table.
   - `TABLE_NAMES` in `src/app.rs` names every table the cursor can reach and is sized by `CYCLE`, as the tables and their rows are, so a table added to the cycle without a name does not compile.
   - Opening the map puts the cursor on the sector last picked there, or the ship's own sector the first time; closing it returns the cursor to Nearest.
     Neither copies: the clipboard changes only when a key moves the cursor.
@@ -1658,7 +1700,7 @@ Pathfinding:
 - Table paging skips empty tables and remembers each table's position by row target, not index, since rows reorder; an answered target is gone and paging back lands on the top.
   The sector table remembers the sector's name instead, because the system a sector row copies changes as its candidates are answered.
 - Row movement wraps.
-- The `REGION` row is not selectable.
+- The `REGION` row and Nearest's subheaders are not selectable, so the keys step over them.
 - The cursor is clamped, not reset, on refresh.
 - `BINDINGS` in `src/win/hotkeys.rs` holds the default bindings; the Settings tab rebinds them and the `setting` table keeps the changes.
 
@@ -1698,7 +1740,7 @@ The only key that records a finding: the name would not plot, or you arrived and
   An exact shortest path is out of reach at hundreds of stops, so the tour is short, not proven shortest.
   Neutrons and white dwarfs start unticked: route plots confirm them by the hundred, and from one deep-space position they were 580 of 653 unvisited confirmed systems within 1,000 Ly, turning a tour into tens of thousands of light years.
   A change to the ticks applies to the next tour planned, not to one being flown.
-- **On the galaxy map** the `TOUR` table heads the plan pane (see *Thirteen HUD panes*); the cursor reaches it, so any stop can be copied.
+- **On the galaxy map** the `TOUR` table stands under Nearest in the plan pane (see *Sixteen HUD panes*); the cursor reaches it, so any stop can be copied.
 - **On the top pane** the bottom line shows a tour icon (`vector::tour()`, a path through three stops to a ring) centred on the travel line, and `<n> destinations` where the route's system names start, in `TOUR_RGB`, the find green.
   It counts what is left, not the light years: the tour is followed one stop at a time, and the table's `Ly` gives each leg.
 - **Planning it copies the first stop**; arriving at a stop drops it and copies the next.

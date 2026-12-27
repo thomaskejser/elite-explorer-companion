@@ -17,7 +17,7 @@ pub(super) struct ListBox {
 
 impl Overlay {
     pub(super) fn genus_parts<'a>(line: &'a BodyLine) -> Vec<(Option<&'a str>, &'a str, Rgb)> {
-        let mut parts: Vec<(Option<&str>, &str, Rgb)> = line.genera.iter().map(|(g, t, new)| (Some(g.as_str()), t.as_str(), exobio::geo_rgb(*new))).collect();
+        let mut parts: Vec<(Option<&str>, &str, Rgb)> = line.genera.iter().map(|g| (Some(g.genus.as_str()), g.text.as_str(), exobio::geo_rgb(g.new))).collect();
         if let Some(bio) = &line.bio {
             parts.push((None, bio.as_str(), CLOCK_TEXT));
         }
@@ -115,6 +115,9 @@ impl Overlay {
                     Some(g) => vector::genus(g, at(x), size, genus_rgb(g)),
                     None => vector::dna(at(x), size, EXO_DNA),
                 });
+                if line.genera.iter().any(|g| g.rare && Some(g.genus.as_str()) == genus) {
+                    icons.extend(vector::rare(at(x), size));
+                }
                 text(dc, f.row, x + b.icon + b.icon_gap, ty, t, rgb);
             }
             if let Some((geo, rgb)) = &line.geo {

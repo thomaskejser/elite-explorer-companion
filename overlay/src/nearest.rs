@@ -1,0 +1,88 @@
+use crate::row::*;
+
+pub const GROUPS: [&str; 4] = ["Carriers", "Material Trader", "Stars", "Tech Brokers"];
+
+fn group(row: &Row) -> Option<&'static str> {
+    let detail = row.detail.as_deref().unwrap_or_default();
+    match row.grp() {
+        ROW_CARRIER => Some(GROUPS[0]),
+        ROW_SERVICE if detail.ends_with("on a carrier") => Some(GROUPS[0]),
+        ROW_SERVICE if detail.ends_with("mat. trader") => Some(GROUPS[1]),
+        ROW_CONFIRMED | ROW_NEUTRON => Some(GROUPS[2]),
+        ROW_SERVICE if detail.ends_with("tech broker") => Some(GROUPS[3]),
+        _ => None,
+    }
+}
+
+pub fn spelled_out(row: Row) -> Row {
+    match group(&row) {
+        Some(name) if name == GROUPS[1] || name == GROUPS[3] => row,
+        _ => Row { type_label: row.detail.clone(), ..row },
+    }
+}
+
+fn header(name: &str) -> Row {
+    Row { type_label: Some(name.into()), row_grp: Some(ROW_HEADER), ..Row::default() }
+}
+
+pub fn grouped(rows: Vec<Row>) -> Vec<Row> {
+    let (mut out, rest): (Vec<Row>, Vec<Row>) = rows.into_iter().partition(|r| group(r).is_none());
+    for name in GROUPS {
+        let mut members = rest.iter().filter(|r| group(r) == Some(name)).cloned().peekable();
+        if members.peek().is_some() {
+            out.push(header(name));
+            out.extend(members);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(grp: i64, label: &str, detail: &str) -> Row {
+        Row { system: Some("X".into()), type_label: Some(label.into()), detail: Some(detail.into()), row_grp: Some(grp), ..Row::default() }
+    }
+
+    fn labels(rows: &[Row]) -> Vec<&str> {
+        rows.iter().map(|r| r.type_label.as_deref().unwrap()).collect()
+    }
+
+    #[test]
+    fn rows_without_a_group_lead_and_each_group_keeps_its_order_under_its_header() {
+        let sirius = crate::sirius::nearest([0.0; 3]).unwrap();
+        let rows = grouped(vec![
+            row(ROW_NEUTRON, "NEUTRON", ""),
+            sirius,
+            row(ROW_SERVICE, "UC CARR", "UC on a carrier"),
+            row(ROW_SERVICE, "UC", "Universal Cartographics"),
+            row(ROW_SERVICE, "Raw", "Raw mat. trader"),
+            row(ROW_CARRIER, "CARRIER", "ABC-123"),
+            row(ROW_CONFIRMED, "BLK HOLE", ""),
+            row(ROW_GGG, "GGG", ""),
+            row(ROW_SERVICE, "Human", "Human tech broker"),
+            row(ROW_ROUTE, "COLONIA", "Colonia"),
+        ]);
+        assert_eq!(
+            labels(&rows),
+            ["UC", "GGG", "COLONIA", "Carriers", "UC CARR", "CARRIER", "Material Trader", "Raw", "Stars", "NEUTRON", "BLK HOLE", "Tech Brokers", "Sirius", "Human"]
+        );
+        assert!(rows.iter().all(|r| r.selectable() != GROUPS.contains(&r.type_label.as_deref().unwrap())));
+    }
+
+    #[test]
+    fn the_galaxy_map_spells_out_a_service_unless_its_subheader_already_does() {
+        let label = |r| spelled_out(r).type_label.unwrap();
+        assert_eq!(label(row(ROW_SERVICE, "VISTA", "Vista Genomics")), "Vista Genomics");
+        assert_eq!(label(row(ROW_SERVICE, "UC CARR", "UC on a carrier")), "UC on a carrier");
+        assert_eq!(label(row(ROW_SERVICE, "Raw", "Raw mat. trader")), "Raw");
+        assert_eq!(label(row(ROW_SERVICE, "Guardian", "Guardian tech broker")), "Guardian");
+    }
+
+    #[test]
+    fn a_group_with_no_rows_has_no_header() {
+        assert_eq!(labels(&grouped(vec![row(ROW_NEUTRON, "NEUTRON", "")])), ["Stars", "NEUTRON"]);
+        assert!(grouped(Vec::new()).is_empty());
+    }
+}

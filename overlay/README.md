@@ -100,7 +100,7 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `theme.rs`, `table.rs`, `row.rs` | colours, widths and column order; placing text |
 | `journal.rs`, `ship.rs`, `route.rs`, `names.rs` | the journal and `NavRoute.json`, jump range, stored routes, procedural names |
 | `neutron_route.rs`, `kdtree.rs` | fewest-jump neutron chains |
-| `voice.rs`, `assets/voice.py`, `assets/voice_check.py` | the spoken lines, for a black hole, neutron star or white dwarf ahead and for biology found by the FSS or a surface scan, and the scripts that record and check the clips |
+| `voice.rs`, `assets/voice.py`, `assets/voice_check.py` | the spoken lines, for a black hole, neutron star or white dwarf ahead and for biology or a green gas giant found by the FSS or a surface scan, and the scripts that record and check the clips |
 | `lights.rs`, `timing.rs`, `trace.rs`, `log.rs` | what the throttle LEDs mean, slow-read timing, tracing, the run log |
 | `win/overlay/` | the HUD window, drawn with GDI: `mod.rs` the window, one file per pane |
 | `win/main_window.rs` | the application window and its tabs: Log streams the run log |

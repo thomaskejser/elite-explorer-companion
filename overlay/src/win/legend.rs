@@ -206,7 +206,7 @@ fn sections() -> Vec<Section> {
         },
         Section { title: "Stars", entries: stars() },
         Section { title: "In a system", entries: system() },
-        Section { title: "Exobiology", entries: GENUS_RGB.iter().map(|&(g, _)| icon(g, move |c, s| vec![vector::genus(g, c, s, genus_rgb(g))])).collect() },
+        Section { title: "Exobiology", entries: GENUS_RGB.iter().map(|&(g, _)| icon(g, move |c, s| vec![vector::genus(g, c, s, genus_rgb(g))])).chain([icon("Plant probably never reported here", |c, s| std::iter::once(vector::genus("Stratum", c, s, genus_rgb("Stratum"))).chain(vector::rare(c, s)).collect()), icon("Way to walk until clear of your samples", |c, s| vec![vector::way(c, s, std::f64::consts::FRAC_PI_4, Role::Warn.rgb())])]).collect() },
         Section { title: "Travel", entries: travel() },
         Section { title: "On the maps", entries: maps() },
         Section { title: "Aliens tab", entries: marks(SITE_TYPES.into_iter().map(|t| (t.title(), t as usize))) },

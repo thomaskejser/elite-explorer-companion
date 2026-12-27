@@ -7,10 +7,12 @@ impl Overlay {
         let mut items = Vec::new();
         for item in &line.items {
             items.push(match &item.icon {
+                RowIcon::Genus(g) if item.rare => HerePart::RareGenus(g.clone()),
                 RowIcon::Genus(g) => HerePart::Genus(g.clone()),
                 RowIcon::Dna => HerePart::Dna,
                 RowIcon::Volcano => HerePart::Volcano,
             });
+            items.extend(item.way.map(HerePart::Way));
             items.extend(item.cells.iter().map(|(t, rgb)| HerePart::Tinted(t.clone(), *rgb)));
         }
         vec![title, items]

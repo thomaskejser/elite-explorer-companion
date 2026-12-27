@@ -277,9 +277,11 @@ pub const TABLE_RULE_STEP: i32 = 3;
 
 pub const TALLY: Column = col("kind_count", "Σ", 5, Anchor::E, Role::Dim, CellKind::Tally);
 
+pub const NEAREST_TYPE_W: usize = 12;
+
 pub fn nearest_columns() -> Vec<Column> {
     vec![
-        col("type_label", "NEAREST", 8, Anchor::W, Role::Dim, CellKind::Text),
+        col("type_label", "NEAREST", NEAREST_TYPE_W, Anchor::W, Role::Dim, CellKind::Text),
         col("system", "SYSTEM", 26, Anchor::W, Role::Fg, CellKind::Text),
         col("dist_ly", "Ly", 6, Anchor::E, Role::Dim, CellKind::Dist),
     ]

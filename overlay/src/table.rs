@@ -219,6 +219,7 @@ pub struct DrawCell {
 }
 
 pub struct DrawRow {
+    pub header: Option<String>,
     pub cells: Vec<DrawCell>,
     pub wide: Option<String>,
     pub selected: bool,
@@ -342,6 +343,9 @@ impl TargetTable {
     }
 
     fn draw_row(&self, row: Option<&Row>, selected: bool) -> DrawRow {
+        if let Some(head) = row.filter(|r| r.grp() == ROW_HEADER) {
+            return DrawRow { header: head.type_label.clone(), cells: Vec::new(), wide: None, selected: false, plotted: false };
+        }
         let wide = row.and_then(|r| r.wide_text.clone()).filter(|t| !t.is_empty() && self.span.is_some());
         let cells = self
             .columns
@@ -364,7 +368,7 @@ impl TargetTable {
                 DrawCell { text, fg, shown: true, anchor: col.anchor, lead: None }
             })
             .collect();
-        DrawRow { cells, wide, selected: selected && row.is_some(), plotted: row.is_some_and(|r| r.plotted) }
+        DrawRow { header: None, cells, wide, selected: selected && row.is_some(), plotted: row.is_some_and(|r| r.plotted) }
     }
 }
 

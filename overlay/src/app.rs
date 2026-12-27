@@ -14,6 +14,7 @@ use crate::lights::{self, Lights};
 use crate::carriers::Carriers;
 use crate::market::{Market, Quotes, Tritium};
 use crate::names;
+use crate::nearest;
 use crate::neutron_route::ChainHop;
 use crate::route::{self, dist};
 use crate::tour;
@@ -49,7 +50,7 @@ const NEUTRON_ROWS: usize = 1;
 const POI_ROWS: usize = 1;
 const GGG_ROWS: usize = 2;
 const SERVICE_ROWS: usize = 10;
-const POI_TABLE_ROWS: usize = 10;
+pub const POI_TABLE_ROWS: usize = 10;
 const CONFIRMED_KIND_ROWS: i64 = 5;
 const ROUTE_ROWS: usize = 2;
 const ROUTE_ALIAS: [(&str, &str); 1] = [("Shinrarta Dezhra", "FOUNDER")];
@@ -76,7 +77,7 @@ const POIS: usize = 2;
 const CARR: usize = 3;
 const PLAN_NEAR: usize = 4;
 const TOUR: usize = 5;
-const CYCLE: [usize; 6] = [NEAR, SECT, TOUR, PLAN_NEAR, POIS, CARR];
+const CYCLE: [usize; 6] = [NEAR, SECT, PLAN_NEAR, TOUR, POIS, CARR];
 const TABLE_NAMES: [&str; CYCLE.len()] = [NEAREST_TITLE, SECTOR_TITLE, POI_TITLE, CARRIER_TITLE, NEAREST_TITLE, TOUR_TITLE];
 
 const SETTLED_BY_CLASS: [i64; 2] = [ROW_PREDICTED, ROW_SECTOR];
@@ -134,6 +135,7 @@ pub enum Then {
     MapCarriers,
     ConfirmedKind,
     Colony,
+    Terrain,
     Geology,
     Stats,
     CodexKinds(Catalogue),
@@ -216,11 +218,14 @@ pub struct App {
     pub top: Overlay,
     pub map: Overlay,
     pub plan: Overlay,
+    pub poi_pane: Overlay,
+    pub carrier_pane: Overlay,
     pub popup: Overlay,
     pub marks_pane: Overlay,
     pub system_pane: Overlay,
     pub coords_pane: Overlay,
     pub surface_pane: Overlay,
+    pub terrain_pane: Overlay,
     pub clock_pane: Overlay,
     pub range_pane: Overlay,
     pub nearest_pane: Overlay,
@@ -238,6 +243,7 @@ pub struct App {
     coord_sheets: Vec<Sheet>,
     surface_line: Option<SurfaceLine>,
     colony: HashMap<String, f64>,
+    terrain: HashMap<String, String>,
     geology: Vec<(String, String)>,
     game_h: i32,
     lookup: Lookup,
@@ -319,12 +325,12 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(args: Args, worker: DbWorker, game_h: i32, panes: [Overlay; 13]) -> App {
-        let [ui, top, map, plan, popup, marks_pane, system_pane, coords_pane, surface_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
+    pub fn new(args: Args, worker: DbWorker, game_h: i32, panes: [Overlay; 16]) -> App {
+        let [ui, top, map, plan, poi_pane, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
         let tables = [
             TargetTable::new(
                 theme::nearest_columns(),
-                KINDS.len() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + POI_ROWS + GGG_ROWS + SERVICE_ROWS + ROUTE_ROWS,
+                KINDS.len() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + POI_ROWS + GGG_ROWS + SERVICE_ROWS + ROUTE_ROWS + nearest::GROUPS.len(),
                 NEAREST_TITLE,
                 true,
                 true,
@@ -339,11 +345,11 @@ impl App {
             )
             .with_min_rows(SECTOR_ROWS + REGION_ROWS)
             .untitled(),
-            TargetTable::new(theme::poi_columns(), POI_TABLE_ROWS, POI_TITLE, true, false).untitled(),
-            TargetTable::new(theme::carrier_jump_columns(), CARRIER_STOPS + 1, CARRIER_TITLE, true, false).untitled(),
+            TargetTable::new(theme::poi_columns(), POI_TABLE_ROWS, POI_TITLE, true, false).with_min_rows(0).untitled(),
+            TargetTable::new(theme::carrier_jump_columns(), CARRIER_STOPS + 1, CARRIER_TITLE, true, false).with_min_rows(0).untitled(),
             TargetTable::new(
                 theme::plan_nearest_columns(),
-                KINDS.iter().map(|k| k.by_mass.len().max(1)).sum::<usize>() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + GGG_ROWS + SERVICE_ROWS,
+                KINDS.iter().map(|k| k.by_mass.len().max(1)).sum::<usize>() + kinds::SIGHTED.len() + CARRIER_ROWS + NEUTRON_ROWS + GGG_ROWS + SERVICE_ROWS + nearest::GROUPS.len(),
                 NEAREST_TITLE,
                 true,
                 true,
@@ -371,11 +377,14 @@ impl App {
             top,
             map,
             plan,
+            poi_pane,
+            carrier_pane,
             popup,
             marks_pane,
             system_pane,
             coords_pane,
             surface_pane,
+            terrain_pane,
             clock_pane,
             range_pane,
             nearest_pane,
@@ -393,6 +402,7 @@ impl App {
             coord_sheets: Vec::new(),
             surface_line: None,
             colony: HashMap::new(),
+            terrain: HashMap::new(),
             geology: Vec::new(),
             game_h,
             lookup: Lookup::start(),
@@ -482,21 +492,24 @@ impl App {
         scene!(self)
     }
 
-    fn panes(&self) -> [&Overlay; 13] {
-        [&self.ui, &self.top, &self.map, &self.plan, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.surface_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
+    fn panes(&self) -> [&Overlay; 16] {
+        [&self.ui, &self.top, &self.map, &self.plan, &self.poi_pane, &self.carrier_pane, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.surface_pane, &self.terrain_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
     }
 
-    fn panes_mut(&mut self) -> [&mut Overlay; 13] {
+    fn panes_mut(&mut self) -> [&mut Overlay; 16] {
         [
             &mut self.ui,
             &mut self.top,
             &mut self.map,
             &mut self.plan,
+            &mut self.poi_pane,
+            &mut self.carrier_pane,
             &mut self.popup,
             &mut self.marks_pane,
             &mut self.system_pane,
             &mut self.coords_pane,
             &mut self.surface_pane,
+            &mut self.terrain_pane,
             &mut self.clock_pane,
             &mut self.range_pane,
             &mut self.nearest_pane,
@@ -510,11 +523,18 @@ impl App {
 
     pub fn pane_mut(&mut self, hwnd: windows::Win32::Foundation::HWND) -> &mut Overlay {
         let at = self.panes().iter().position(|p| p.hwnd == hwnd).unwrap_or(0);
-        self.panes_mut().into_iter().nth(at).expect("thirteen panes")
+        self.panes_mut().into_iter().nth(at).expect("pane_mut looks up a pane that panes() lists")
     }
 
     pub fn dropped(&mut self, hwnd: windows::Win32::Foundation::HWND) {
         let Some(place) = self.pane_mut(hwnd).mouse_up() else { return };
+        if hwnd == self.nearest_pane.hwnd {
+            self.plan.anchor();
+            self.redraw();
+        } else if hwnd == self.plan.hwnd {
+            self.nearest_pane.anchor();
+            self.redraw();
+        }
         self.ask(vec![Ask::SetSettings { pairs: vec![place] }], Then::Saved, true, None);
     }
 
@@ -525,9 +545,12 @@ impl App {
         self.map.fit_above(&self.ui);
         self.map.refresh(&scene);
         self.plan.refresh(&scene);
+        self.poi_pane.refresh(&scene);
+        self.carrier_pane.refresh(&scene);
         self.system_pane.refresh(&scene);
         self.coords_pane.refresh(&scene);
         self.surface_pane.refresh(&scene);
+        self.terrain_pane.refresh(&scene);
         self.clock_pane.refresh(&scene);
         self.range_pane.refresh(&scene);
         self.nearest_pane.refresh(&scene);
@@ -820,6 +843,12 @@ impl App {
                     self.colony = colony;
                 }
             }
+            Then::Terrain => {
+                if let Some(Answer::Terrain(terrain)) = r.remove("terrain_hints") {
+                    self.terrain = terrain;
+                    self.update_surface();
+                }
+            }
             Then::Geology => {
                 if let Some(Answer::Geology(geology)) = r.remove("geology_entries") {
                     self.geology = geology;
@@ -910,10 +939,6 @@ impl App {
             row.type_label = Some(label);
         }
         row
-    }
-
-    fn service_named(row: Row) -> Row {
-        Row { type_label: row.detail.clone(), ..row }
     }
 
     fn dress_nearest(&self, mut rows: Vec<Row>) -> Vec<Row> {
@@ -1434,7 +1459,8 @@ impl App {
         plan_nearest.extend(self.carrier_rows.clone().unwrap_or_default());
         plan_nearest.extend(self.neutron_rows.clone().unwrap_or_default());
         plan_nearest.extend(ggg.iter().cloned());
-        plan_nearest.extend(services.iter().cloned().map(Self::service_named));
+        plan_nearest.extend(services.iter().cloned().map(nearest::spelled_out));
+        let plan_nearest = nearest::grouped(plan_nearest);
         self.tables[PLAN_NEAR].show(plan_nearest.clone());
         self.rows[PLAN_NEAR] = plan_nearest;
         let mut nearest = confirmed.clone();
@@ -1451,6 +1477,7 @@ impl App {
         nearest.extend(self.route_rows());
         let mut nearest = self.dress_nearest(nearest);
         nearest.sort_by(|a, b| a.dist_ly.unwrap_or(f64::INFINITY).total_cmp(&b.dist_ly.unwrap_or(f64::INFINITY)));
+        let nearest = nearest::grouped(nearest);
         let adjacent = take_rows(&mut r, "adjacent_sectors").unwrap_or_default();
         if let Some(Answer::Density(d)) = r.remove("minimap_density") {
             self.mini_density = d.map(|b| *b);
@@ -2348,12 +2375,12 @@ impl App {
         self.surface_body()?;
         let status = self.status.as_ref()?;
         let num = |k: &str| status.get(k).and_then(Value::as_f64);
-        Some(Surface { lat: num("Latitude")?, lon: num("Longitude")?, radius: num("PlanetRadius")? })
+        Some(Surface { lat: num("Latitude")?, lon: num("Longitude")?, radius: num("PlanetRadius")?, heading: num("Heading") })
     }
 
     fn update_surface(&mut self) {
         let at = self.surface_at();
-        let line = self.surface_body().and_then(|b| exobio::surface_line(&self.here, b, &self.system_map, &self.geology, at, &self.colony));
+        let line = self.surface_body().and_then(|b| exobio::surface_line(&self.here, b, &self.system_map, &self.geology, at, &self.colony, &self.terrain));
         if line != self.surface_line {
             self.surface_line = line;
             self.redraw();
@@ -2372,14 +2399,18 @@ impl App {
         self.ui.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         let cockpit = shown && !GUI_HIDES_TOP.contains(&gui);
         let bars = cockpit || (shown && gui == GUI_FSS);
-        self.top.set_visible(cockpit && self.jump.is_some() && self.surface_body().is_none());
-        self.nearest_pane.set_visible(cockpit && self.tables[NEAR].visible);
-        self.status_pane.set_visible(bars && self.surface_body().is_none() && self.jump.as_ref().is_some_and(|p| p.here.is_some()));
+        let planetside = self.surface_body().is_some();
+        self.top.set_visible(cockpit && self.jump.is_some() && !planetside);
+        self.nearest_pane.set_visible(cockpit && self.tables[NEAR].visible && !planetside);
+        self.status_pane.set_visible(bars && !planetside && self.jump.as_ref().is_some_and(|p| p.here.is_some()));
         self.map.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
         self.plan.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
+        self.poi_pane.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui) && self.tables[POIS].visible);
+        self.carrier_pane.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui) && self.tables[CARR].visible);
         self.system_pane.set_visible(shown && gui == GUI_SYSTEM_MAP && (self.system_list.is_some() || !self.system_sheets.is_empty()));
         self.coords_pane.set_visible(shown && gui == GUI_GALAXY_MAP && !self.coord_sheets.is_empty());
-        self.surface_pane.set_visible(shown && !GUI_HIDES_TOP.contains(&gui) && self.surface_line.is_some());
+        self.surface_pane.set_visible(cockpit && self.surface_line.is_some());
+        self.terrain_pane.set_visible(cockpit && self.surface_line.as_ref().is_some_and(|l| !l.hints.is_empty()));
         self.clock_pane.set_visible(focused && !self.clock_text.is_empty());
         let range = self.range_shown();
         let errands = !self.carrier_state.is_empty() || self.neutron_plot.is_some() || self.tour_line.is_some();
@@ -2746,7 +2777,7 @@ impl App {
         let green = jump::green_giants(self.here.green_giants());
         let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
         let carriers_shut = jump::carriers_shut(&known);
-        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(&known.worlds, &self.here.worlds(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
+        HereLine { bodies_left: self.here.bodies_left(), bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(&self.system_map), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(&known.worlds, &self.here.worlds(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
     }
 
     fn fold_here(&mut self, e: &Value) -> bool {
@@ -2842,6 +2873,7 @@ impl App {
     pub fn run_startup(&mut self) {
         self.ask(vec![Ask::CarrierDestination], Then::CarrierDestination, false, Some("carrier_destination"));
         self.ask(vec![Ask::ColonyDistances], Then::Colony, false, Some("colony_distances"));
+        self.ask(vec![Ask::TerrainHints], Then::Terrain, false, Some("terrain_hints"));
         self.ask(vec![Ask::GeologyEntries], Then::Geology, false, Some("geology_entries"));
         if let Some(sector) = self.args.sector.clone() {
             self.sector = Some(sector.clone());

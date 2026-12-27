@@ -5,7 +5,7 @@ use crate::row::{ROW_SERVICE, Row};
 
 const CSV: &str = include_str!("../assets/sirius_brokers.csv");
 const FIELDS: usize = 6;
-const LABEL: &str = "SIR TECH";
+const LABEL: &str = "Sirius";
 const KIND: &str = "Sirius tech broker";
 const RANK: i64 = 7;
 

@@ -24,13 +24,15 @@ Each pane shows only on the screens it serves, and all of them hide when Elite i
 
 - **Current system** (top centre): its name and star type, then icons with counts.
   - Counts cover the bodies, biological and geological signals, Earth-like, water and ammonia worlds, green gas giants, signal sources, asteroid clusters, points of interest, stations and carriers.
-  - It also tallies the stars and planets you have scanned here.
+  - It also tallies the stars and planets you have scanned here, and after a honk the body count is what you have left to scan.
+  - A planet count is green while one of those planets may hold a plant missing from your codex and you have not surface-scanned it.
   - A `~` marks a predicted count of green gas giants, from a scanned temperature.
 - **Travel line** (bottom centre): the plotted route from left to right.
   - Your system, the next two and the destination each show their star, distance, bodies, biology, stations, carriers and discoverer.
   - Jumps that need a neutron or injection boost have their own colour.
-- **Nearest** (top left): the nearest confirmed find of each rare kind, green gas giants, fleet carrier open to everyone, neutron star and unvisited point of interest.
+- **Nearest** (top right, under the clock): the nearest confirmed find of each rare kind, green gas giants, fleet carrier open to everyone, neutron star and unvisited point of interest.
   It also lists the nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.
+  Carriers, material traders, stars and technology brokers each have a subheader, and the other rows come first.
   A confirmed find is a rare star your route plots revealed that you have not visited and nobody has scanned.
 - **Range line** (top left corner): your jump range with the fuel and cargo aboard, your supercharged range, your carrier's state, and the neutron route or tour you are following.
 - **Clock** (top right corner): systems visited this session, systems per minute and the local time.
@@ -43,7 +45,7 @@ A plot that reveals rare stars lists them in a popup for two seconds.
 A line at the top centre replaces the current system and the travel line.
 It shows what is left on the body:
 
-- each genus not yet logged, with its value, the samples taken and your distance from the nearest sample against the minimum the species needs;
+- each genus not yet logged, with its value, the samples taken and your distance from the nearest sample against the minimum the species needs, with an arrow for the shortest way clear of every sample, and at the left edge the kind of ground players report each genus on;
 - the geology types scanned, out of the body's total.
 
 ### On the galaxy map
@@ -51,7 +53,9 @@ It shows what is left on the body:
 - **Sector table** (bottom left): your sector and the 26 around it, with the number of undiscovered objects of each kind the model expects there, and the total for the region.
   Selecting a sector copies its best system.
 - **Mini map** (above the sector table): the same sectors from above, with your route, your carrier's route, your confirmed finds and parked fleet carriers.
-- **Destinations** (right edge): your tour, the nearest finds and station services, the ten nearest points of interest, your carrier's next five stops, and the eight most valuable systems within 250 Ly with unlogged biology.
+- **Destinations** (right edge): the nearest finds and station services, in the same place as in flight, your tour, and the eight most valuable systems within 250 Ly with unlogged biology.
+- **Points of interest** (left of the destinations): the ten nearest you have not visited.
+- **Carrier navigation** (under the points of interest): your carrier's next five stops, while it has a destination.
 - **Coordinates** (bottom centre): your system, the plotted destination and the difference between them.
 
 ### On the system map
@@ -76,7 +80,7 @@ The current system, your carrier's state and the clock stay on screen, so the co
 
 - A chime plays when a plot reveals a rare star, and a tick when the clipboard changes.
 - During a hyperspace jump, a voice warns when the next system's arrival star is a black hole, neutron star or white dwarf.
-- A voice says when the FSS finds biology on a body, and when a surface scan names biology that is probably missing from your codex.
+- A voice says when the FSS finds a gas giant that is probably green, or biology on a body, and when a surface scan names biology that is probably missing from your codex, or that probably nobody has reported to Canonn in that region; a gold star marks such a plant on the HUD.
 - On a VKB STECS throttle, the three LEDs show fuel, the arrival star of the next jump, and the cargo scoop and shields.
 
 ## The application window

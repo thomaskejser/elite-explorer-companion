@@ -1,6 +1,6 @@
 use crate::bands::{Family, Look};
 use crate::jump::StarShape;
-use crate::theme::{ACCRETION_DISC, AIR_HALO_R, AIR_HALO_W, BAND_TILT, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, GAS_BELT, GIANT_SPIKE_INNER, GIANT_SPIKES, GREEN_BELT, GREEN_GAS_GIANT, METAL_GLEAM, NEUTRON_ICON_CORE, NEUTRON_JET, RINGS_FLAT, RINGS_TILT, ROCK_CRATER, ROUTE_BEAM_GLOW, Rgb, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES, WHITE_DWARF_JET, air_rgb, disc_rgb, family_rgb};
+use crate::theme::{ACCRETION_DISC, AIR_HALO_R, AIR_HALO_W, BAND_TILT, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, GAS_BELT, GIANT_SPIKE_INNER, GIANT_SPIKES, GREEN_BELT, GREEN_GAS_GIANT, METAL_GLEAM, NEUTRON_ICON_CORE, NEUTRON_JET, RINGS_FLAT, RINGS_TILT, ROCK_CRATER, ROUTE_BEAM_GLOW, Rgb, Role, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES, TEXT_EDGE, WHITE_DWARF_JET, air_rgb, disc_rgb, family_rgb};
 
 const SUB: i32 = 4;
 
@@ -186,6 +186,17 @@ pub fn station(centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
     }
     shapes.push(Shape::Line(p(-0.14, 0.0), p(0.14, 0.0), 1.8 * pen));
     vec![Icon::new(shapes, rgb)]
+}
+
+pub fn way(centre: [f64; 2], size: f64, angle: f64, rgb: Rgb) -> Icon {
+    let (s, c) = angle.sin_cos();
+    let p = |x: f64, y: f64| [centre[0] + (x * c - y * s) * size, centre[1] + (x * s + y * c) * size];
+    Icon::new(vec![Shape::Polygon(vec![p(0.0, -0.48), p(0.36, 0.4), p(0.0, 0.2), p(-0.36, 0.4)])], rgb)
+}
+
+pub fn rare(centre: [f64; 2], size: f64) -> Vec<Icon> {
+    let at = [centre[0] + 0.36 * size, centre[1] - 0.34 * size];
+    vec![Icon::new(vec![spiky(at, 0.34 * size, 0.17 * size, 5)], TEXT_EDGE), Icon::new(vec![spiky(at, 0.26 * size, 0.11 * size, 5)], Role::Ok.rgb())]
 }
 
 pub fn volcano(centre: [f64; 2], size: f64, cone: Rgb, fire: Rgb) -> Vec<Icon> {
@@ -728,6 +739,14 @@ mod tests {
             let Rgb(r, g, b) = air_rgb(air);
             assert_eq!(painted(&draw(Look { air: Some(air), ringed: false }), halo), u32::from_be_bytes([255, r, g, b]));
         }
+    }
+
+    #[test]
+    fn the_way_points_ahead_at_zero_and_right_at_a_quarter_turn() {
+        let rgb = Rgb(200, 100, 0);
+        let hit = |angle: f64, at: [usize; 2]| painted(&[way([20.0, 20.0], 36.0, angle, rgb)], at) == u32::from_be_bytes([255, 200, 100, 0]);
+        assert!(hit(0.0, [20, 8]) && !hit(0.0, [20, 32]));
+        assert!(hit(std::f64::consts::FRAC_PI_2, [32, 20]) && !hit(std::f64::consts::FRAC_PI_2, [8, 20]));
     }
 
     #[test]

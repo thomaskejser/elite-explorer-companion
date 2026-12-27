@@ -60,8 +60,9 @@ if dup:
 
 con = connect()
 con.execute("""CREATE OR REPLACE TEMP TABLE seed (species VARCHAR, genus VARCHAR,
-               species_key VARCHAR, genus_key VARCHAR, cr_value BIGINT, colony_m INTEGER)""")
-con.executemany("INSERT INTO seed VALUES (?,?,?,?,?,?)", rows)
+               species_key VARCHAR, genus_key VARCHAR, cr_value BIGINT, colony_m INTEGER,
+               terrain VARCHAR, terrain_source VARCHAR)""")
+con.executemany("INSERT INTO seed VALUES (?,?,?,?,?,?,NULL,NULL)", rows)
 
 unmatched = con.execute("""
     SELECT c.species, count(*) FROM (

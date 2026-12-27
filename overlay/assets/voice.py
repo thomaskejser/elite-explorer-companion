@@ -14,6 +14,8 @@ PHRASES = {
     "white_dwarf": "White dwarf in next system.",
     "exobiology": "Exobiological signature.",
     "unknown_exobiology": "Unknown exobiology signature.",
+    "rare_exobiology": "Rare exobiology signature on planet surface.",
+    "green_giant": "Potential green giant signature.",
 }
 PEAK = 0.6
 SILENCE = 0.01

@@ -6,7 +6,9 @@ pub(super) enum HerePart {
     System(Option<Rgb>),
     Dna,
     Genus(String),
+    RareGenus(String),
     Volcano,
+    Way(f64),
     Carrier(bool),
     Family(Family, Look),
     GreenGiant,
@@ -48,14 +50,15 @@ impl Overlay {
             parts.push(HerePart::System(system_rgb(l)));
         }
         if total && !l.bodies.is_empty() {
-            parts.push(HerePart::Tinted(l.bodies.clone(), exobio::geo_rgb(l.bodies_new)));
+            let count = l.bodies_left.filter(|_| survey).map_or_else(|| l.bodies.clone(), |left| left.to_string());
+            parts.push(HerePart::Tinted(count, exobio::geo_rgb(l.bodies_new)));
         }
-        for (what, count) in l.survey.iter().filter(|_| survey) {
+        for (what, count, new) in l.survey.iter().filter(|_| survey) {
             parts.push(match what {
                 Surveyed::Planets(f, look) => HerePart::Family(*f, *look),
                 Surveyed::Star(class, ringed) => HerePart::Star(jump::star_shape(Some(class), ""), jump::target_rgb(Some(class), ""), *ringed),
             });
-            parts.push(HerePart::Text(count.to_string()));
+            parts.push(HerePart::Tinted(count.to_string(), exobio::geo_rgb(*new)));
         }
         if let Some(bio) = &l.bio {
             parts.push(HerePart::Dna);
@@ -98,7 +101,7 @@ impl Overlay {
         let f = &self.fonts;
         match part {
             HerePart::Text(t) | HerePart::Tinted(t, _) => self.text_w(f.row, t),
-            HerePart::Dna | HerePart::Genus(_) | HerePart::System(_) | HerePart::Volcano | HerePart::Carrier(_) | HerePart::Poi | HerePart::Station | HerePart::Star(..) => {
+            HerePart::Dna | HerePart::Genus(_) | HerePart::RareGenus(_) | HerePart::System(_) | HerePart::Volcano | HerePart::Way(_) | HerePart::Carrier(_) | HerePart::Poi | HerePart::Station | HerePart::Star(..) => {
                 Self::label_h(f.row) * HERE_ICON_PCT / 100
             }
             HerePart::Family(..) | HerePart::GreenGiant => 2 * (Self::label_h(f.row) * NOTABLE_HALO_PCT / 100),
@@ -144,8 +147,14 @@ impl Overlay {
                 HerePart::Tinted(t, rgb) => text(dc, f.row, at, y + 1 + BD, &self.clipped(f.row, t, x + max_w - at), *rgb),
                 HerePart::Dna => self.icons.borrow_mut().push(vector::dna(centre, w as f64, EXO_DNA)),
                 HerePart::Genus(g) => self.icons.borrow_mut().push(vector::genus(g, centre, w as f64, genus_rgb(g))),
+                HerePart::RareGenus(g) => {
+                    let mut icons = self.icons.borrow_mut();
+                    icons.push(vector::genus(g, centre, w as f64, genus_rgb(g)));
+                    icons.extend(vector::rare(centre, w as f64));
+                }
                 HerePart::System(star) => system_icon(dc, POINT { x: at + w / 2, y: mid }, w, star.unwrap_or(CLOCK_TEXT)),
                 HerePart::Volcano => self.icons.borrow_mut().extend(vector::volcano(centre, w as f64, GEO_CONE, GEO_VOLCANO)),
+                HerePart::Way(angle) => self.icons.borrow_mut().push(vector::way(centre, w as f64, *angle, Role::Warn.rgb())),
                 HerePart::Carrier(shut) => carrier_icon(dc, at + w / 2, mid, w, if *shut { JUMP_CARRIER_SHUT } else { JUMP_CARRIER }),
                 HerePart::Family(family, look) => self.icons.borrow_mut().extend(vector::planet(centre, w as f64 / 2.0, *family, *look)),
                 HerePart::GreenGiant => self.icons.borrow_mut().extend(vector::green_giant(centre, w as f64 / 2.0)),
@@ -164,6 +173,22 @@ impl Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_body_count_is_what_is_left_on_the_status_pane_and_the_total_on_the_travel_line() {
+        let shown = |l: &HereLine, survey| {
+            Overlay::here_parts(l, survey).into_iter().find_map(|p| match p {
+                HerePart::Tinted(t, _) => Some(t),
+                _ => None,
+            })
+        };
+        let line = HereLine { bodies: "20".into(), bodies_left: Some(7), ..HereLine::default() };
+        assert_eq!(shown(&line, true).as_deref(), Some("7"));
+        assert_eq!(shown(&line, false).as_deref(), Some("20"));
+        let unknown = HereLine { bodies_left: None, ..line.clone() };
+        assert_eq!(shown(&unknown, true).as_deref(), Some("20"));
+        assert_eq!(shown(&HereLine { bodies_left: Some(0), surveyed: true, ..line }, true), None);
+    }
 
     #[test]
     fn the_system_icon_greys_once_every_body_is_found_unless_one_was_a_first() {

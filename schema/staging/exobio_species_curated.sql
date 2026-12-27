@@ -4,7 +4,9 @@ CREATE TABLE IF NOT EXISTS staging.exobio_species_curated (
     species_key VARCHAR,
     genus_key   VARCHAR,
     cr_value    BIGINT,
-    colony_m    INTEGER
+    colony_m    INTEGER,
+    terrain        VARCHAR,
+    terrain_source VARCHAR
 );
 
 COMMENT ON TABLE staging.exobio_species_curated IS
@@ -16,3 +18,5 @@ COMMENT ON COLUMN staging.exobio_species_curated.species_key IS 'The game''s spe
 COMMENT ON COLUMN staging.exobio_species_curated.genus_key IS 'The game''s genus codex token.';
 COMMENT ON COLUMN staging.exobio_species_curated.cr_value IS 'Vista Genomics base value in credits, as curated. See main.exobio_species.cr_value.';
 COMMENT ON COLUMN staging.exobio_species_curated.colony_m IS 'Minimum metres between samples of the genus, as curated.';
+COMMENT ON COLUMN staging.exobio_species_curated.terrain IS 'Where on the surface players report the species, as curated. Hearsay: see main.exobio_species.terrain.';
+COMMENT ON COLUMN staging.exobio_species_curated.terrain_source IS 'The guides terrain rests on, as curated. See main.exobio_species.terrain_source.';

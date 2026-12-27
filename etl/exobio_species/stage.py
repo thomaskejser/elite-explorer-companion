@@ -4,7 +4,7 @@ from common.db import INPUT, connect, run_sql_file, staging_file, table_count
 
 CURATED = INPUT / "exobio_species.parquet"
 TABLE = "staging.exobio_species_curated"
-COLUMNS = "species, genus, species_key, genus_key, cr_value, colony_m"
+COLUMNS = "species, genus, species_key, genus_key, cr_value, colony_m, terrain, terrain_source"
 
 
 def stage(con):

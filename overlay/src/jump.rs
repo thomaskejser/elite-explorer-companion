@@ -355,6 +355,7 @@ pub fn carriers_shut(info: &SystemInfo) -> bool {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HereLine {
     pub bodies: String,
+    pub bodies_left: Option<usize>,
     pub bio: Option<String>,
     pub bio_new: bool,
     pub geo: Option<String>,
@@ -370,7 +371,7 @@ pub struct HereLine {
     pub stations: Option<String>,
     pub carriers: Option<String>,
     pub carriers_shut: bool,
-    pub survey: Vec<(crate::exobio::Surveyed, usize)>,
+    pub survey: Vec<(crate::exobio::Surveyed, usize, bool)>,
     pub surveyed: bool,
 }
 

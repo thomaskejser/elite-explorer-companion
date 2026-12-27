@@ -28,6 +28,7 @@ const EXOBIO_MIN_BODIES: &str = "200";
 const GENUS_MIN_CHANCE: &str = "0.05";
 const GENUS_ROWS: &str = "4";
 const VARIANT_NEW_SHARE: &str = "0.5";
+const VARIANT_RARE_SHARE: &str = "0.9";
 const FIRST_FOOTFALL_BONUS: &str = "5";
 pub const SYSTEM_BODY_ROWS: usize = 12;
 const CARRIER_SAME_LY: &str = "0.5";
@@ -80,6 +81,7 @@ const SQL: &[(&str, &str)] = sql_files!(
     "green_giants",
     "map_carriers",
     "colony_distances",
+    "terrain_hints",
     "geology_entries",
     "stats_visited",
     "stats_confirmed",
@@ -243,6 +245,7 @@ fn fragments() -> HashMap<&'static str, String> {
     f.insert("GENUS_MIN_CHANCE", GENUS_MIN_CHANCE.to_string());
     f.insert("GENUS_ROWS", GENUS_ROWS.to_string());
     f.insert("VARIANT_NEW_SHARE", VARIANT_NEW_SHARE.to_string());
+    f.insert("VARIANT_RARE_SHARE", VARIANT_RARE_SHARE.to_string());
     f.insert("FIRST_FOOTFALL_BONUS", FIRST_FOOTFALL_BONUS.to_string());
     f.insert("SYSTEM_BODY_ROWS", SYSTEM_BODY_ROWS.to_string());
     f.insert("MAX_POI_ROWS", MAX_POI_ROWS.to_string());
@@ -416,6 +419,7 @@ pub struct GenusOdds {
     pub chance: Option<f64>,
     pub cr: Option<f64>,
     pub new: bool,
+    pub rare: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -926,7 +930,7 @@ impl Database {
         let logged: Vec<&str> = codex.iter().filter(|c| region.is_some() && c.region_id == region).map(|c| c.codex.as_str()).collect();
         let logged = serde_json::to_string(&logged).map_err(|e| e.to_string())?;
         let bodies = self
-            .table("system_bodies", 0, vec![s(bodies), s(&logged), opt_s(star), id64.map_or(Value::Null, Value::BigInt), Value::BigInt(dss_min)])?
+            .table("system_bodies", 0, vec![s(bodies), s(&logged), opt_s(star), region.map_or(Value::Null, Value::BigInt), id64.map_or(Value::Null, Value::BigInt), Value::BigInt(dss_min)])?
             .into_iter()
             .map(|r| SystemBodyRow {
                 body: r[0].text().unwrap_or_default(),
@@ -940,7 +944,7 @@ impl Database {
                 cr: r[8].float(),
                 genera: r[9]
                     .text()
-                    .map_or_else(Vec::new, |t| t.split(';').filter_map(genus_odds).map(|g| GenusOdds { new: g.new && region.is_some(), ..g }).collect()),
+                    .map_or_else(Vec::new, |t| t.split(';').filter_map(genus_odds).map(|g| GenusOdds { new: g.new && region.is_some(), rare: g.rare && region.is_some(), ..g }).collect()),
                 geo_new: match r[10] {
                     Cell::Bool(b) if region.is_some() => Some(b),
                     _ => None,
@@ -1184,6 +1188,10 @@ impl Database {
 
     pub fn colony_distances(&mut self) -> DbResult<HashMap<String, f64>> {
         Ok(self.table("colony_distances", 0, Vec::new())?.into_iter().filter_map(|r| Some((r[0].text()?, r[1].float().or_else(|| r[1].int().map(|v| v as f64))?))).collect())
+    }
+
+    pub fn terrain_hints(&mut self) -> DbResult<HashMap<String, String>> {
+        Ok(self.table("terrain_hints", 0, Vec::new())?.into_iter().filter_map(|r| Some((r[0].text()?, r[1].text()?))).collect())
     }
 
     pub fn map_carriers(&mut self) -> DbResult<(Vec<String>, Vec<[f64; 3]>)> {
@@ -1572,7 +1580,8 @@ fn genus_odds(entry: &str) -> Option<GenusOdds> {
     let chance = parts.next().and_then(|p| p.parse().ok());
     let cr = parts.next().and_then(|p| p.parse().ok());
     let new = parts.next() == Some("new");
-    Some(GenusOdds { genus, chance, cr, new })
+    let rare = parts.next() == Some("rare");
+    Some(GenusOdds { genus, chance, cr, new, rare })
 }
 
 pub fn load_settings(state: &Path, import: &[(String, String)]) -> DbResult<HashMap<String, String>> {
@@ -1863,6 +1872,73 @@ mod tests {
     }
 
     #[test]
+    fn a_genus_takes_the_terrain_most_of_its_reported_bodies_have() {
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(&format!(
+            "ATTACH ':memory:' AS cur; CREATE SCHEMA cur.model;
+             CREATE TABLE {MODEL}.exobio_species (species VARCHAR, genus VARCHAR, bodies_codexed BIGINT, terrain VARCHAR);
+             INSERT INTO {MODEL}.exobio_species VALUES ('T One', 'T', 50, 'hills'), ('T Two', 'T', 30, 'plains'), ('T Three', 'T', 30, 'plains'), ('T Four', 'T', 900, NULL), ('R One', 'R', 5, NULL);"
+        ))
+        .unwrap();
+        let mut stmt = con.prepare(&rendered_sql()["terrain_hints"][0]).unwrap();
+        let mut rows: Vec<(String, String)> = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+        rows.sort();
+        let expected = [("T", "plains"), ("T One", "hills"), ("T Three", "plains"), ("T Two", "plains")];
+        assert_eq!(rows, expected.map(|(n, t)| (n.to_string(), t.to_string())));
+    }
+
+    #[test]
+    fn a_named_genus_is_rare_when_its_likely_variant_has_no_report_in_the_region() {
+        let sql = rendered_sql();
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(&format!(
+            "ATTACH ':memory:' AS cur; CREATE SCHEMA cur.model;
+             CREATE TABLE {MODEL}.exobio_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, bodies BIGINT, p_bio DOUBLE, signals_bio DOUBLE, codexed_bodies BIGINT, cr_species DOUBLE);
+             CREATE TABLE {MODEL}.exobio_genus_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, genus VARCHAR, share DOUBLE, cr_genus DOUBLE);
+             CREATE TABLE {MODEL}.exobio_species (species VARCHAR, species_key VARCHAR, genus VARCHAR, genus_key VARCHAR, cr_value BIGINT);
+             CREATE TABLE {MODEL}.exobio_variant_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, variant VARCHAR, genus VARCHAR, share DOUBLE);
+             CREATE TABLE {MODEL}.exobio_variant (variant VARCHAR, species VARCHAR, decided_by VARCHAR, material VARCHAR, stars VARCHAR, bodies BIGINT);
+             CREATE TABLE {MODEL}.exobio_region_variant (region_id BIGINT, variant VARCHAR, bodies BIGINT);
+             CREATE TABLE {MODEL}.codex_sighting (codex VARCHAR, category VARCHAR);
+             CREATE TABLE {MODEL}.body_poi (system_id BIGINT, body VARCHAR, poi_id INTEGER);
+             INSERT INTO {MODEL}.exobio_odds VALUES ('*', 'Thin Ammonia', 'Rocky body', 160, 1000, 0.5, 2, 1000, 1e6);
+             INSERT INTO {MODEL}.exobio_species VALUES ('Tussock A', '$Codex_Ent_Tussocks_01_Name;', 'Tussock', '$Codex_Ent_Tussocks_Genus_Name;', 1),
+                 ('Tussock B', '$Codex_Ent_Tussocks_02_Name;', 'Tussock', '$Codex_Ent_Tussocks_Genus_Name;', 1),
+                 ('Bacterium A', '$Codex_Ent_Bacterial_01_Name;', 'Bacterium', '$Codex_Ent_Bacterial_Genus_Name;', 1);
+             INSERT INTO {MODEL}.exobio_variant VALUES ('codex_ent_tussocks_01_k', 'Tussock A', 'star', NULL, 'k', 9), ('codex_ent_tussocks_01_n', 'Tussock A', 'star', NULL, 'n', 9),
+                 ('codex_ent_tussocks_02_k', 'Tussock B', 'star', NULL, 'k', 9), ('codex_ent_tussocks_02_n', 'Tussock B', 'star', NULL, 'n', 9),
+                 ('codex_ent_bacterial_01_yttrium', 'Bacterium A', 'material', 'yttrium', 'k', 9), ('codex_ent_bacterial_01_polonium', 'Bacterium A', 'material', 'polonium', 'k', 9);
+             INSERT INTO {MODEL}.exobio_variant_odds VALUES ('*', 'Thin Ammonia', 'Rocky body', 160, 'codex_ent_tussocks_01_k', 'Tussock', 0.6), ('*', 'Thin Ammonia', 'Rocky body', 160, 'codex_ent_tussocks_02_k', 'Tussock', 0.3),
+                 ('*', 'Thin Ammonia', 'Rocky body', 160, 'codex_ent_bacterial_01_yttrium', 'Bacterium', 0.5);
+             INSERT INTO {MODEL}.exobio_region_variant VALUES (4, 'codex_ent_tussocks_01_k', 5), (4, 'codex_ent_tussocks_01_n', 0), (4, 'codex_ent_bacterial_01_yttrium', 5), (4, 'codex_ent_bacterial_01_polonium', 0),
+                 (5, 'codex_ent_tussocks_01_k', 5), (5, 'codex_ent_tussocks_02_k', 5), (5, 'codex_ent_tussocks_02_n', 1);"
+        ))
+        .unwrap();
+        let rare = |star: Option<&str>, material: &str, genera: &[&str], variants: &[&str], logged: &[&str], region: Option<i64>| -> String {
+            let bodies = serde_json::json!([{"body": "1", "cls": "Rocky body", "atmo": "thin ammonia atmosphere", "temp": 170.0, "landable": true, "known": true, "bio": 2, "geo": 0,
+                "genera": genera, "logged": 0, "logged_genera": [], "parent_star": star, "variants": variants, "materials": ["iron", material]}]);
+            let genera: Option<String> = con
+                .prepare(&sql["system_bodies"][0])
+                .unwrap()
+                .query_row(duckdb::params![bodies.to_string(), serde_json::json!(logged).to_string(), "K", region, 7_i64, 1_000_000_i64], |r| r.get("genera"))
+                .unwrap();
+            let mut found: Vec<&str> = genera.iter().flat_map(|g| g.split(';')).filter(|g| g.ends_with("|rare")).filter_map(|g| g.split('|').next()).collect();
+            found.sort_unstable();
+            found.join(",")
+        };
+        let both = ["Bacterium", "Tussock"];
+        assert_eq!(rare(Some("K"), "yttrium", &both, &[], &[], Some(4)), "");
+        assert_eq!(rare(Some("N"), "yttrium", &both, &[], &[], Some(4)), "Tussock");
+        assert_eq!(rare(Some("N"), "polonium", &both, &[], &[], Some(4)), "Bacterium,Tussock");
+        assert_eq!(rare(Some("N"), "polonium", &both, &[], &["codex_ent_tussocks_01_n"], Some(4)), "Bacterium");
+        assert_eq!(rare(Some("N"), "yttrium", &both, &["codex_ent_tussocks_01_k"], &[], Some(4)), "");
+        assert_eq!(rare(Some("N"), "yttrium", &both, &[], &[], Some(5)), "");
+        assert_eq!(rare(Some("W"), "yttrium", &both, &[], &[], Some(4)), "");
+        assert_eq!(rare(Some("N"), "polonium", &[], &[], &[], Some(4)), "");
+        assert_eq!(rare(Some("N"), "polonium", &both, &[], &[], None), "");
+    }
+
+    #[test]
     fn a_sampled_genus_settles_whether_it_is_new_on_similar_planets() {
         let sql = rendered_sql();
         let con = Connection::open_in_memory().unwrap();
@@ -1872,15 +1948,16 @@ mod tests {
              CREATE TABLE {MODEL}.exobio_genus_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, genus VARCHAR, share DOUBLE, cr_genus DOUBLE);
              CREATE TABLE {MODEL}.exobio_species (species VARCHAR, species_key VARCHAR, genus VARCHAR, genus_key VARCHAR, cr_value BIGINT);
              CREATE TABLE {MODEL}.exobio_variant_odds (star VARCHAR, atmosphere VARCHAR, body_type VARCHAR, temp_band INTEGER, variant VARCHAR, genus VARCHAR, share DOUBLE);
-             CREATE TABLE {MODEL}.exobio_variant (variant VARCHAR, species VARCHAR, decided_by VARCHAR, stars VARCHAR, bodies BIGINT);
+             CREATE TABLE {MODEL}.exobio_variant (variant VARCHAR, species VARCHAR, decided_by VARCHAR, material VARCHAR, stars VARCHAR, bodies BIGINT);
+             CREATE TABLE {MODEL}.exobio_region_variant (region_id BIGINT, variant VARCHAR, bodies BIGINT);
              CREATE TABLE {MODEL}.codex_sighting (codex VARCHAR, category VARCHAR);
              CREATE TABLE {MODEL}.body_poi (system_id BIGINT, body VARCHAR, poi_id INTEGER);
              INSERT INTO {MODEL}.exobio_odds SELECT '*', 'Thin Carbon dioxide', 'Rocky body', unnest([140, 160]), 1000, 0.5, 2, 1000, 1e6;
              INSERT INTO {MODEL}.exobio_species VALUES ('Tussock Ventusa', '$Codex_Ent_Tussocks_02_Name;', 'Tussock', '$Codex_Ent_Tussocks_Genus_Name;', 1000000),
                  ('Tussock Propagito', '$Codex_Ent_Tussocks_09_Name;', 'Tussock', '$Codex_Ent_Tussocks_Genus_Name;', 1000000),
                  ('Bacterium Vesicula', '$Codex_Ent_Bacterial_05_Name;', 'Bacterium', '$Codex_Ent_Bacterial_Genus_Name;', 1000000);
-             INSERT INTO {MODEL}.exobio_variant VALUES ('codex_ent_tussocks_09_f', 'Tussock Propagito', 'star', 'f,n', 9), ('codex_ent_tussocks_09_k', 'Tussock Propagito', 'star', 'k', 9),
-                 ('codex_ent_bacterial_05_tellurium', 'Bacterium Vesicula', 'material', 'f', 9);
+             INSERT INTO {MODEL}.exobio_variant VALUES ('codex_ent_tussocks_09_f', 'Tussock Propagito', 'star', NULL, 'f,n', 9), ('codex_ent_tussocks_09_k', 'Tussock Propagito', 'star', NULL, 'k', 9),
+                 ('codex_ent_bacterial_05_tellurium', 'Bacterium Vesicula', 'material', 'tellurium', 'f', 9);
              INSERT INTO {MODEL}.exobio_variant_odds SELECT '*', 'Thin Carbon dioxide', 'Rocky body', unnest([140, 160]), 'codex_ent_tussocks_02_f', 'Tussock', 0.5;
              INSERT INTO {MODEL}.exobio_variant_odds VALUES ('*', 'Thin Carbon dioxide', 'Rocky body', 140, 'codex_ent_bacterial_05_yttrium', 'Bacterium', 0.5);"
         ))
@@ -1894,14 +1971,14 @@ mod tests {
             let mut rows: Vec<(String, String)> = con
                 .prepare(&sql["system_bodies"][0])
                 .unwrap()
-                .query_map(duckdb::params![bodies.to_string(), serde_json::json!(logged).to_string(), "N", 7_i64, 1_000_000_i64], |r| Ok((r.get("body")?, r.get("genera")?)))
+                .query_map(duckdb::params![bodies.to_string(), serde_json::json!(logged).to_string(), "N", 4_i64, 7_i64, 1_000_000_i64], |r| Ok((r.get("body")?, r.get("genera")?)))
                 .unwrap()
                 .map(Result::unwrap)
                 .collect();
             rows.sort();
             rows.into_iter()
                 .map(|(b, genera): (String, String)| {
-                    let mut new: Vec<&str> = genera.split(';').filter(|g| g.ends_with("|new")).filter_map(|g| g.split('|').next()).collect();
+                    let mut new: Vec<&str> = genera.split(';').filter(|g| g.contains("|new|")).filter_map(|g| g.split('|').next()).collect();
                     new.sort_unstable();
                     (b, new.join(","))
                 })
@@ -2018,8 +2095,10 @@ mod tests {
         let (names, cells) = query(&con, &sql["service_nearest"][0], pos_params(Some([0.0; 3]))).unwrap();
         let rows: Vec<Row> = cells.into_iter().map(|c| Row::from_cells(&names, c).unwrap()).collect();
         let shown: Vec<String> = rows.iter().map(|r| format!("{} {} {}", r.type_label.as_deref().unwrap(), r.system.as_deref().unwrap(), r.wide_text.as_deref().unwrap())).collect();
-        assert_eq!(shown, ["UC Near A", "UC CARR Fresh C-2", "VISTA Near A", "REPAIR Far B", "GRD TECH Broker F", "MANU MAT Trader E"]);
-        assert!(rows.iter().all(|r| r.grp() == ROW_SERVICE && r.type_label.as_ref().unwrap().len() <= 8));
+        assert_eq!(shown, ["UC Near A", "UC CARR Fresh C-2", "VISTA Near A", "REPAIR Far B", "Guardian Broker F", "Manufactured Trader E"]);
+        let headed: Vec<String> = crate::nearest::grouped(rows.clone()).into_iter().filter_map(|r| r.type_label).collect();
+        assert_eq!(headed, ["UC", "VISTA", "REPAIR", "Carriers", "UC CARR", "Material Trader", "Manufactured", "Tech Brokers", "Guardian"]);
+        assert!(rows.iter().all(|r| r.grp() == ROW_SERVICE && r.type_label.as_ref().unwrap().len() <= crate::theme::NEAREST_TYPE_W));
     }
 
     #[test]

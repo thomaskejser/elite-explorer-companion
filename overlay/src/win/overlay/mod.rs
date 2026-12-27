@@ -47,7 +47,10 @@ mod minimap;
 mod system;
 mod coords;
 mod surface;
+mod terrain;
+mod carrier;
 mod plan;
+mod poi;
 mod popup;
 mod marks;
 
@@ -147,10 +150,13 @@ pub enum Pane {
     Popup,
     Map,
     Plan,
+    Poi,
+    Carrier,
     Marks,
     System,
     Coords,
     Surface,
+    Terrain,
     Clock,
     Range,
     Nearest,
@@ -158,8 +164,11 @@ pub enum Pane {
 }
 
 impl Pane {
-    fn name(self) -> String {
-        format!("{self:?}").to_lowercase()
+    fn place_name(self) -> String {
+        match self {
+            Pane::Nearest | Pane::Plan => "targets".to_string(),
+            _ => format!("{self:?}").to_lowercase(),
+        }
     }
 }
 
@@ -176,7 +185,7 @@ impl Style {
         let drop = match pane {
             Pane::Left => SECTOR_FONT_DROP,
             Pane::Popup => 0,
-            Pane::Clock | Pane::Range | Pane::Status | Pane::Surface => -BAR_FONT_RISE,
+            Pane::Clock | Pane::Range | Pane::Status | Pane::Surface | Pane::Terrain => -BAR_FONT_RISE,
             _ => TOP_FONT_DROP,
         };
         let font_pt = FONT_PT - drop;
@@ -187,7 +196,7 @@ impl Style {
                 _ => hud_scale(game_h, prefs.size),
             },
             opacity: if pane == Pane::Marks { 1.0 } else { prefs.opacity as f64 / 100.0 },
-            draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status),
+            draggable: prefs.draggable && matches!(pane, Pane::Left | Pane::Plan | Pane::Poi | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status),
         }
     }
 }
@@ -282,6 +291,7 @@ pub struct Overlay {
     centre_x: Option<i32>,
     right_x: Option<i32>,
     bottom_y: Option<i32>,
+    middle_y: Option<i32>,
     frame: Option<(i32, i32, i32, i32)>,
     backdrop: RefCell<Option<BackdropCache>>,
     beams: RefCell<Vec<Beam>>,
@@ -335,6 +345,7 @@ impl Overlay {
                 centre_x: None,
                 right_x: None,
                 bottom_y: None,
+                middle_y: None,
                 frame: None,
                 backdrop: RefCell::new(None),
                 beams: RefCell::new(Vec::new()),
@@ -357,28 +368,33 @@ impl Overlay {
         if v > 0 { scaled.max(1) } else { scaled }
     }
 
-    fn anchor(&mut self) {
+    pub fn anchor(&mut self) {
         let (screen_w, screen_h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
         let margin = self.px(EDGE_MARGIN);
         let game_h = screen::game_height().unwrap_or(screen_h);
         let centred = matches!(self.pane, Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Status);
+        let under_clock = margin + self.bar_h() + 2 * self.px(PANEL_FEATHER);
         let default_x = match self.pane {
             _ if centred => screen_w / 2,
-            Pane::Plan | Pane::Clock => screen_w - margin,
+            Pane::Nearest | Pane::Plan | Pane::Clock => screen_w - margin,
+            Pane::Poi | Pane::Carrier => screen_w - margin - self.column_widths(&plan_nearest_columns()).iter().sum::<i32>() - 2 * self.px(PANEL_FEATHER),
             _ => margin,
         };
         let default_y = match self.pane {
-            Pane::Nearest | Pane::Plan => margin + self.bar_h() + 2 * self.px(PANEL_FEATHER),
+            Pane::Nearest | Pane::Plan | Pane::Poi => under_clock,
+            Pane::Carrier => under_clock + Self::label_h(self.fonts.head) + crate::app::POI_TABLE_ROWS as i32 * Self::label_h(self.fonts.row) + 2 * self.px(PANEL_FEATHER),
             Pane::Left | Pane::Coords | Pane::Top => screen_h - margin,
             Pane::System => game_h * SYSTEM_MAP_TOP / REFERENCE_HEIGHT,
+            Pane::Terrain => screen_h / 2,
             _ => margin,
         };
-        let (x, y) = prefs::place(&self.pane.name())
+        let (x, y) = prefs::place(&self.pane.place_name())
             .filter(|(x, y)| (0..screen_w).contains(x) && (0..screen_h).contains(y))
             .unwrap_or((default_x, default_y));
         self.centre_x = centred.then_some(x);
-        self.right_x = matches!(self.pane, Pane::Plan | Pane::Clock).then_some(x);
+        self.right_x = matches!(self.pane, Pane::Nearest | Pane::Plan | Pane::Poi | Pane::Carrier | Pane::Clock).then_some(x);
         self.bottom_y = matches!(self.pane, Pane::Left | Pane::Coords | Pane::Top).then_some(y);
+        self.middle_y = (self.pane == Pane::Terrain).then_some(y);
         let m = self.halo();
         unsafe {
             let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x - m, y - m, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
@@ -492,49 +508,28 @@ impl Overlay {
                 self.render(scene);
                 return;
             }
-            let anchor_x = match (self.centre_x, self.right_x) {
-                (Some(cx), _) => Some(cx - layout.width / 2),
-                (None, Some(rx)) => Some(rx + m - layout.width),
-                _ => None,
-            };
-            unsafe {
-                match anchor_x {
-                    Some(x) => {
-                        let mut r = RECT::default();
-                        let _ = GetWindowRect(self.hwnd, &mut r);
-                        let _ = SetWindowPos(
-                            self.hwnd,
-                            None,
-                            x,
-                            self.bottom_y.map_or(r.top, |bottom| bottom + m - layout.height),
-                            layout.width,
-                            layout.height,
-                            SWP_NOZORDER | SWP_NOACTIVATE,
-                        );
-                    }
-                    None => match self.bottom_y {
-                        Some(bottom) => {
-                            let mut r = RECT::default();
-                            let _ = GetWindowRect(self.hwnd, &mut r);
-                            let top = bottom + m - layout.height;
-                            let _ = SetWindowPos(self.hwnd, None, r.left, top, layout.width, layout.height, SWP_NOZORDER | SWP_NOACTIVATE);
-                        }
-                        None => {
-                            let _ = SetWindowPos(
-                                self.hwnd,
-                                None,
-                                0,
-                                0,
-                                layout.width,
-                                layout.height,
-                                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
-                            );
-                        }
-                    },
-                }
-            }
+            self.fit(layout.width, layout.height);
         }
         self.render(scene);
+    }
+
+    fn fit(&self, width: i32, height: i32) {
+        let m = self.halo();
+        unsafe {
+            let mut r = RECT::default();
+            let _ = GetWindowRect(self.hwnd, &mut r);
+            let x = match (self.centre_x, self.right_x) {
+                (Some(cx), _) => cx - width / 2,
+                (None, Some(rx)) => rx + m - width,
+                _ => r.left,
+            };
+            let y = match (self.middle_y, self.bottom_y) {
+                (Some(cy), _) => cy - height / 2,
+                (None, Some(bottom)) => bottom + m - height,
+                _ => r.top,
+            };
+            let _ = SetWindowPos(self.hwnd, None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
     }
 
     fn text_w(&self, face: Face, text: &str) -> i32 {
@@ -572,9 +567,12 @@ impl Overlay {
             Pane::System => self.layout_system(scene),
             Pane::Coords => self.layout_coords(scene),
             Pane::Surface => self.layout_surface(scene),
+            Pane::Terrain => self.layout_terrain(scene),
             Pane::Popup => self.layout_popup(scene),
             Pane::Map => self.layout_map(scene),
             Pane::Plan => self.layout_plan(scene),
+            Pane::Poi => self.layout_poi(scene),
+            Pane::Carrier => self.layout_carrier(scene),
             Pane::Marks => self.layout_marks(),
             Pane::Clock => self.layout_clock(scene),
             Pane::Range => self.layout_range(scene),
@@ -682,7 +680,7 @@ impl Overlay {
     }
 
     fn on_panel(&self) -> bool {
-        matches!(self.pane, Pane::Left | Pane::Plan | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status)
+        matches!(self.pane, Pane::Left | Pane::Plan | Pane::Poi | Pane::Carrier | Pane::Top | Pane::System | Pane::Coords | Pane::Surface | Pane::Terrain | Pane::Clock | Pane::Range | Pane::Nearest | Pane::Status)
     }
 
     fn draw(&self, dc: HDC, l: &Layout, scene: &Scene) {
@@ -735,6 +733,7 @@ impl Overlay {
             Pane::Range => self.draw_range(dc, scene),
             Pane::Status => self.draw_status(dc, scene),
             Pane::Surface => self.draw_surface(dc, scene),
+            Pane::Terrain => self.draw_terrain(dc, scene),
             _ => {}
         }
     }
@@ -767,11 +766,12 @@ impl Overlay {
             let mut p = POINT::default();
             if GetCursorPos(&mut p).is_ok() {
                 let left = r0.left + p.x - p0.x;
+                let top = r0.top + p.y - p0.y;
                 let _ = SetWindowPos(
                     self.hwnd,
                     None,
                     left,
-                    r0.top + p.y - p0.y,
+                    top,
                     0,
                     0,
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
@@ -785,6 +785,9 @@ impl Overlay {
                 }
                 if self.bottom_y.is_some() {
                     self.bottom_y = Some(r0.bottom + p.y - p0.y - m);
+                }
+                if self.middle_y.is_some() {
+                    self.middle_y = Some(top + (r0.bottom - r0.top) / 2);
                 }
             }
         }
@@ -802,8 +805,8 @@ impl Overlay {
         }
         let m = self.halo();
         let x = self.centre_x.or(self.right_x).unwrap_or(r.left + m);
-        let y = self.bottom_y.unwrap_or(r.top + m);
-        Some(prefs::set_place(&self.pane.name(), (x, y)))
+        let y = self.middle_y.or(self.bottom_y).unwrap_or(r.top + m);
+        Some(prefs::set_place(&self.pane.place_name(), (x, y)))
     }
 
     pub fn default_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -989,5 +992,64 @@ mod tests {
         assert!(left > 0.0 && left < 1.0);
         assert!(feather(5 * w + 5, w, h, edge) < left);
         assert_eq!(feather(0, w, h, 0), 1.0);
+    }
+
+    #[test]
+    fn nearest_and_the_galaxy_maps_tables_share_a_top_right_corner() {
+        unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+            Overlay::default_proc(hwnd, msg, wparam, lparam)
+        }
+        let corner = |pane: Pane, width: i32, height: i32| {
+            let style = Style { font_pt: FONT_PT - TOP_FONT_DROP, scale: 1.0, opacity: 1.0, draggable: true };
+            let o = Overlay::create(style, pane, proc).unwrap();
+            o.fit(width, height);
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(o.hwnd, &mut r).unwrap() };
+            (r.right - o.halo(), r.top)
+        };
+        let nearest = corner(Pane::Nearest, 340, 600);
+        assert_eq!(nearest, corner(Pane::Plan, 450, 1100));
+        assert_eq!(nearest.0, unsafe { GetSystemMetrics(SM_CXSCREEN) } - EDGE_MARGIN);
+    }
+
+    #[test]
+    fn the_poi_and_carrier_panes_open_beside_the_galaxy_maps_tables_without_touching() {
+        unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+            Overlay::default_proc(hwnd, msg, wparam, lparam)
+        }
+        let rect = |pane: Pane, columns: Vec<Column>, rows: usize| {
+            let style = Style { font_pt: FONT_PT - TOP_FONT_DROP, scale: 1.0, opacity: 1.0, draggable: true };
+            let o = Overlay::create(style, pane, proc).unwrap();
+            let b = o.table_box(&TargetTable::new(columns, rows, "", false, false).untitled());
+            o.fit(b.width + 2 * o.halo(), b.height + 2 * o.halo());
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(o.hwnd, &mut r).unwrap() };
+            r
+        };
+        let plan = rect(Pane::Plan, plan_nearest_columns(), 30);
+        let poi = rect(Pane::Poi, poi_columns(), crate::app::POI_TABLE_ROWS);
+        let carrier = rect(Pane::Carrier, carrier_jump_columns(), 6);
+        assert_eq!((poi.right, poi.top), (plan.left, plan.top));
+        assert_eq!((carrier.right, carrier.top), (poi.right, poi.bottom));
+        assert_ne!(Pane::Poi.place_name(), Pane::Carrier.place_name());
+    }
+
+    #[test]
+    fn the_terrain_pane_keeps_its_left_edge_and_its_middle_as_it_grows() {
+        unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+            Overlay::default_proc(hwnd, msg, wparam, lparam)
+        }
+        let style = Style { font_pt: FONT_PT, scale: 1.0, opacity: 1.0, draggable: true };
+        let pane = Overlay::create(style, Pane::Terrain, proc).unwrap();
+        let rect = |height: i32| {
+            pane.fit(300, height);
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(pane.hwnd, &mut r).unwrap() };
+            r
+        };
+        let (one, many) = (rect(60), rect(200));
+        let screen_h = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+        assert_eq!((one.left + pane.halo(), many.left), (EDGE_MARGIN, one.left));
+        assert_eq!(((one.top + one.bottom) / 2, (many.top + many.bottom) / 2), (screen_h / 2, screen_h / 2));
     }
 }
