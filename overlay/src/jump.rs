@@ -1,4 +1,6 @@
-use crate::bands::Family;
+use std::collections::BTreeMap;
+
+use crate::bands::{Family, Look};
 use crate::database::SystemLocal;
 use crate::exobio::{self, Sheet};
 use crate::journal::Hop;
@@ -180,7 +182,7 @@ pub enum StarShape {
     Dwarf(f64),
     Giant,
     Brown,
-    Young,
+    Young(f64),
     WolfRayet,
     Carbon,
     White,
@@ -194,7 +196,8 @@ pub fn star_shape(class: Option<&str>, system: &str) -> StarShape {
     match kinds::arrival_class(class, system) {
         "N" => StarShape::Neutron,
         "H" | "SupermassiveBlackHole" => StarShape::BlackHole,
-        "TTS" | "AeBe" => StarShape::Young,
+        "TTS" => StarShape::Young(0.22),
+        "AeBe" => StarShape::Young(0.34),
         "W" | "WN" | "WNC" | "WC" | "WO" => StarShape::WolfRayet,
         "C" | "CN" | "CJ" | "CH" | "CHd" | "CS" | "MS" | "S" => StarShape::Carbon,
         "L" | "T" | "Y" => StarShape::Brown,
@@ -341,7 +344,8 @@ pub fn discoverer(info: Option<&SystemInfo>) -> Option<(String, String)> {
 pub fn counts_line(info: Option<&SystemInfo>) -> HereLine {
     let Some(info) = info else { return HereLine::default() };
     let counts = HereCounts { bodies: info.bodies, bio_bodies: info.bio_bodies, geo: info.geo, stations: info.stations, carriers: info.carriers, ..HereCounts::default() };
-    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(info.worlds, [0; 3], info.worlds, false, None, 0, 0)) }
+    let listed: Vec<World> = info.worlds.iter().map(|w| World { mapped: true, ..*w }).collect();
+    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(&listed, &[], false, None, 0, 0)) }
 }
 
 pub fn carriers_shut(info: &SystemInfo) -> bool {
@@ -360,7 +364,7 @@ pub struct HereLine {
     pub bodies_new: bool,
     pub bodies_done: bool,
     pub bodies_first: bool,
-    pub worlds: Vec<(Family, String, bool)>,
+    pub worlds: Vec<(Family, Look, String, bool)>,
     pub green: Option<String>,
     pub pois: Option<String>,
     pub stations: Option<String>,
@@ -386,26 +390,32 @@ pub struct HereCounts {
     pub carriers: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct World {
+    pub id: i64,
+    pub family: Family,
+    pub look: Look,
+    pub mapped: bool,
+}
+
 pub const WORLDS: [Family; 3] = [Family::EarthLike, Family::Water, Family::Ammonia];
 
-pub fn worlds(spansh: [usize; 3], scanned: [usize; 3], mapped: [usize; 3], complete: bool, non_body: Option<i64>, signals: usize, clusters: usize) -> Vec<(Family, String, bool)> {
-    let mut out: Vec<(Family, String, bool)> = WORLDS
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &f)| {
-            let known = if complete { scanned[i] } else { spansh[i].max(scanned[i]) };
-            match known {
-                0 => None,
-                n => Some((f, n.to_string(), mapped[i] < n)),
-            }
-        })
-        .collect();
+pub fn worlds(listed: &[World], scanned: &[World], complete: bool, non_body: Option<i64>, signals: usize, clusters: usize) -> Vec<(Family, Look, String, bool)> {
+    let known: BTreeMap<i64, &World> = listed.iter().filter(|_| !complete).chain(scanned).map(|w| (w.id, w)).collect();
+    let mut kinds: BTreeMap<(Option<usize>, Look), (usize, bool)> = BTreeMap::new();
+    for w in known.values() {
+        let kind = kinds.entry((WORLDS.iter().position(|f| *f == w.family), w.look)).or_default();
+        kind.0 += 1;
+        kind.1 |= !w.mapped;
+    }
+    let mut out: Vec<(Family, Look, String, bool)> =
+        kinds.into_iter().filter_map(|((family, look), (n, unmapped))| Some((WORLDS[family?], look, n.to_string(), unmapped))).collect();
     if signals > 0 {
-        out.push((Family::Signal, signals.to_string(), false));
+        out.push((Family::Signal, Look::default(), signals.to_string(), false));
     }
     let clusters = non_body.map_or(0, |n| n - signals as i64).max(clusters as i64);
     if clusters > 0 {
-        out.push((Family::Asteroid, clusters.to_string(), false));
+        out.push((Family::Asteroid, Look::default(), clusters.to_string(), false));
     }
     out
 }
@@ -419,7 +429,7 @@ pub fn green_giants((confirmed, predicted): (usize, usize)) -> Option<String> {
     }
 }
 
-pub fn here_line(c: HereCounts, worlds: Vec<(Family, String, bool)>) -> HereLine {
+pub fn here_line(c: HereCounts, worlds: Vec<(Family, Look, String, bool)>) -> HereLine {
     HereLine {
         bodies: if c.bodies > 0 { c.bodies.to_string() } else { String::new() },
         bio: Some(c.bio_bodies.saturating_sub(c.bio_named)).filter(|left| *left > 0).map(|left| left.to_string()),
@@ -533,7 +543,7 @@ mod tests {
     fn every_star_class_has_an_icon() {
         let shape = |c: &str| star_shape(Some(c), "Sol");
         assert_eq!([shape("N"), shape("H"), shape("SupermassiveBlackHole")], [StarShape::Neutron, StarShape::BlackHole, StarShape::BlackHole]);
-        assert_eq!([shape("TTS"), shape("AeBe"), shape("WC"), shape("CN"), shape("MS")], [StarShape::Young, StarShape::Young, StarShape::WolfRayet, StarShape::Carbon, StarShape::Carbon]);
+        assert_eq!([shape("TTS"), shape("AeBe"), shape("WC"), shape("CN"), shape("MS")], [StarShape::Young(0.22), StarShape::Young(0.34), StarShape::WolfRayet, StarShape::Carbon, StarShape::Carbon]);
         assert_eq!([shape("T"), shape("DAV"), shape("M_RedGiant"), shape("K")], [StarShape::Brown, StarShape::White, StarShape::Giant, StarShape::Dwarf(0.30)]);
         assert_eq!(star_shape(Some("B"), "Screakou AA-A h182"), StarShape::Giant);
         assert_eq!([star_shape(None, "Sol"), shape("X")], [StarShape::Unknown, StarShape::Unknown]);
@@ -594,10 +604,10 @@ mod tests {
 
     #[test]
     fn the_next_system_counts_read_like_the_system_line() {
-        let info = SystemInfo { bodies: 24, bio_bodies: 3, bio: 7, geo: 2, worlds: [1, 0, 0], carriers: 4, ..SystemInfo::default() };
+        let info = SystemInfo { bodies: 24, bio_bodies: 3, bio: 7, geo: 2, worlds: vec![world(1, Family::EarthLike, false)], carriers: 4, ..SystemInfo::default() };
         let l = counts_line(Some(&info));
         assert_eq!((l.bodies.as_str(), l.bio.as_deref(), l.geo.as_deref(), l.carriers.as_deref()), ("24", Some("3"), Some("2"), Some("4")));
-        assert_eq!(l.worlds, [(Family::EarthLike, "1".to_string(), false)]);
+        assert_eq!(l.worlds, [(Family::EarthLike, Look::default(), "1".to_string(), false)]);
         assert!(counts_line(None).is_empty());
     }
 
@@ -612,24 +622,33 @@ mod tests {
         assert!(here_line(HereCounts::default(), Vec::new()).is_empty());
     }
 
+    fn world(id: i64, family: Family, mapped: bool) -> World {
+        World { id, family, look: Look::default(), mapped }
+    }
+
     #[test]
     fn a_world_is_green_until_every_one_of_its_kind_is_mapped() {
-        let w = |spansh, scanned, mapped, complete| worlds(spansh, scanned, mapped, complete, None, 0, 0);
-        assert!(w([0, 0, 0], [0, 0, 0], [0, 0, 0], false).is_empty());
-        assert_eq!(w([0, 2, 0], [1, 1, 0], [1, 1, 0], false), [(Family::EarthLike, "1".into(), false), (Family::Water, "2".into(), true)]);
-        assert_eq!(w([0, 2, 1], [1, 1, 0], [0, 1, 0], true), [(Family::EarthLike, "1".into(), true), (Family::Water, "1".into(), false)]);
+        let w = |listed: &[World], scanned: &[World], complete| worlds(listed, scanned, complete, None, 0, 0);
+        let plain = Look::default();
+        let ringed = Look { ringed: true, ..plain };
+        let (earth, water) = (world(1, Family::EarthLike, true), world(2, Family::Water, true));
+        let listed = [world(2, Family::Water, false), world(3, Family::Water, false), world(4, Family::Ammonia, false)];
+        assert!(w(&[], &[], false).is_empty());
+        assert_eq!(w(&listed[..2], &[water, earth], false), [(Family::EarthLike, plain, "1".into(), false), (Family::Water, plain, "2".into(), true)]);
+        assert_eq!(w(&listed, &[World { mapped: false, ..earth }, water], true), [(Family::EarthLike, plain, "1".into(), true), (Family::Water, plain, "1".into(), false)]);
+        assert_eq!(w(&listed[..2], &[World { look: ringed, ..water }], false), [(Family::Water, plain, "1".into(), true), (Family::Water, ringed, "1".into(), false)]);
     }
 
     #[test]
     fn the_honk_splits_its_non_body_count_into_signals_and_asteroid_clusters() {
-        let count = |honk, signals| worlds([0; 3], [0; 3], [0; 3], true, honk, signals, 0);
+        let count = |honk, signals| worlds(&[], &[], true, honk, signals, 0).into_iter().map(|(f, _, n, green)| (f, n, green)).collect::<Vec<_>>();
         assert_eq!(count(Some(3), 0), [(Family::Asteroid, "3".into(), false)]);
         assert_eq!(count(Some(5), 2), [(Family::Signal, "2".into(), false), (Family::Asteroid, "3".into(), false)]);
         assert_eq!(count(Some(2), 2), [(Family::Signal, "2".into(), false)]);
         assert!(count(Some(0), 0).is_empty());
         assert!(count(None, 0).is_empty());
         assert_eq!(count(None, 1), [(Family::Signal, "1".into(), false)]);
-        let resolved = worlds([0; 3], [0; 3], [0; 3], true, Some(3), 2, 2);
+        let resolved: Vec<_> = worlds(&[], &[], true, Some(3), 2, 2).into_iter().map(|(f, _, n, green)| (f, n, green)).collect();
         assert_eq!(resolved, [(Family::Signal, "2".into(), false), (Family::Asteroid, "2".into(), false)]);
     }
 

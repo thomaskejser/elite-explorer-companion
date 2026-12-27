@@ -1,25 +1,5 @@
 use super::*;
 
-pub(super) fn family_core(family: Family) -> vector::Core {
-    match family {
-        Family::Signal => vector::Core::Signal,
-        Family::Asteroid => vector::Core::Asteroids,
-        _ => vector::Core::Disc,
-    }
-}
-
-pub(super) fn family_rgb(family: Family) -> Rgb {
-    match family {
-        Family::Asteroid => FSS_ICON_ASTEROID,
-        Family::Rock => FSS_ICON_ROCK,
-        Family::Signal | Family::Ice => FSS_ICON_ICE,
-        Family::EarthLike => FSS_ICON_EARTH,
-        Family::Ammonia => FSS_ICON_AMMONIA,
-        Family::Water => FSS_ICON_WATER,
-        Family::Gas => FSS_ICON_GAS,
-    }
-}
-
 pub(super) enum HerePart {
     Text(String),
     Tinted(String, Rgb),
@@ -28,14 +8,14 @@ pub(super) enum HerePart {
     Genus(String),
     Volcano,
     Carrier(bool),
-    Family(Family),
+    Family(Family, Look),
     GreenGiant,
     Poi,
     Station,
-    Star(jump::StarShape, Rgb),
+    Star(jump::StarShape, Rgb, bool),
 }
 
-pub(super) fn system_icon(dc: HDC, centre: POINT, size: i32, c: Rgb) {
+pub(in crate::win) fn system_icon(dc: HDC, centre: POINT, size: i32, c: Rgb) {
     let outer = size / 2 - 1;
     let inner = outer * 11 / 20;
     let pen = (size / 14).max(1);
@@ -72,8 +52,8 @@ impl Overlay {
         }
         for (what, count) in l.survey.iter().filter(|_| survey) {
             parts.push(match what {
-                Surveyed::Planets(f) => HerePart::Family(*f),
-                Surveyed::Star(class) => HerePart::Star(jump::star_shape(Some(class), ""), jump::target_rgb(Some(class), "")),
+                Surveyed::Planets(f, look) => HerePart::Family(*f, *look),
+                Surveyed::Star(class, ringed) => HerePart::Star(jump::star_shape(Some(class), ""), jump::target_rgb(Some(class), ""), *ringed),
             });
             parts.push(HerePart::Text(count.to_string()));
         }
@@ -89,8 +69,8 @@ impl Overlay {
             parts.push(HerePart::Volcano);
             parts.push(HerePart::Tinted(geo.clone(), exobio::geo_rgb(l.geo_new)));
         }
-        for (family, count, unmapped) in &l.worlds {
-            parts.push(HerePart::Family(*family));
+        for (family, look, count, unmapped) in &l.worlds {
+            parts.push(HerePart::Family(*family, *look));
             if !count.is_empty() {
                 parts.push(HerePart::Tinted(count.clone(), exobio::geo_rgb(*unmapped)));
             }
@@ -121,7 +101,7 @@ impl Overlay {
             HerePart::Dna | HerePart::Genus(_) | HerePart::System(_) | HerePart::Volcano | HerePart::Carrier(_) | HerePart::Poi | HerePart::Station | HerePart::Star(..) => {
                 Self::label_h(f.row) * HERE_ICON_PCT / 100
             }
-            HerePart::Family(_) | HerePart::GreenGiant => 2 * (Self::label_h(f.row) * NOTABLE_HALO_PCT / 100),
+            HerePart::Family(..) | HerePart::GreenGiant => 2 * (Self::label_h(f.row) * NOTABLE_HALO_PCT / 100),
         }
     }
 
@@ -167,13 +147,14 @@ impl Overlay {
                 HerePart::System(star) => system_icon(dc, POINT { x: at + w / 2, y: mid }, w, star.unwrap_or(CLOCK_TEXT)),
                 HerePart::Volcano => self.icons.borrow_mut().extend(vector::volcano(centre, w as f64, GEO_CONE, GEO_VOLCANO)),
                 HerePart::Carrier(shut) => carrier_icon(dc, at + w / 2, mid, w, if *shut { JUMP_CARRIER_SHUT } else { JUMP_CARRIER }),
-                HerePart::Family(family) => {
-                    self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, family_rgb(*family), family_core(*family)))
-                }
-                HerePart::GreenGiant => self.icons.borrow_mut().extend(vector::body(centre, w as f64 / 2.0, GREEN_GAS_GIANT, vector::Core::Disc)),
+                HerePart::Family(family, look) => self.icons.borrow_mut().extend(vector::planet(centre, w as f64 / 2.0, *family, *look)),
+                HerePart::GreenGiant => self.icons.borrow_mut().extend(vector::green_giant(centre, w as f64 / 2.0)),
                 HerePart::Poi => self.icons.borrow_mut().extend(vector::poi(centre, w as f64, POI_PIN, TEXT_EDGE)),
                 HerePart::Station => self.icons.borrow_mut().extend(vector::station(centre, w as f64, STATION)),
-                HerePart::Star(shape, rgb) => self.icons.borrow_mut().extend(vector::star(*shape, centre, w as f64, *rgb)),
+                HerePart::Star(shape, rgb, ringed) => {
+                    let star = if *ringed { vector::ringed_star } else { vector::star };
+                    self.icons.borrow_mut().extend(star(*shape, centre, w as f64, *rgb));
+                }
             }
             at += w + if matches!(part, HerePart::Text(_) | HerePart::Tinted(..)) { gap } else { w * HERE_ICON_GAP_PCT / 100 };
         }

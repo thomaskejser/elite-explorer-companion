@@ -1,3 +1,4 @@
+use crate::bands::{Air, Family};
 use crate::kinds;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -333,10 +334,12 @@ pub fn assert_columns_cover_kinds() {
 }
 
 pub const JUMP_ORANGE: Rgb = Rgb::hex(0xff6f00);
+pub const JUMP_ORANGE_CORE: Rgb = Rgb::hex(0xffdc00);
 pub const JUMP_DIM: Rgb = Rgb::hex(0x5f3003);
 pub const JUMP_CYAN: Rgb = Rgb::hex(0x00ffff);
 pub const JUMP_TEAL: Rgb = Rgb::hex(0x008b8b);
 pub const JUMP_TEAL_DIM: Rgb = Rgb::hex(0x005353);
+pub const JUMP_TEAL_CORE: Rgb = Rgb::hex(0x7ff0f0);
 pub const JUMP_CARRIER: Rgb = Rgb::hex(0xffb347);
 pub const JUMP_CARRIER_SHUT: Rgb = Rgb::hex(0x8a8a8a);
 pub const CARRIER_ICON_SPAN: f64 = 160.0;
@@ -372,7 +375,9 @@ pub const ROUTE_ARROW_H: i32 = 8;
 pub const ROUTE_ARROW_HALF: i32 = 5;
 pub const JUMP_GAP: i32 = 4;
 pub const JUMP_PAD: i32 = 8;
-pub const JUMP_BAR: i32 = 4;
+pub const ROUTE_BEAM_CORE: i32 = 2;
+pub const ROUTE_BEAM_REACH: i32 = 4;
+pub const ROUTE_BEAM_GLOW: f64 = 0.6;
 pub const TOP_TABLE_GAP: i32 = 4;
 pub const STATUS_GAP_CHARS: i32 = 3;
 pub const SHEET_GAP: i32 = 8;
@@ -417,6 +422,13 @@ pub const FSS_ICON_ASTEROID: Rgb = Rgb::hex(0xffffff);
 pub const FSS_ICON_ICE: Rgb = Rgb::hex(0x00ffff);
 pub const FSS_ICON_GAS: Rgb = Rgb::hex(0xffe600);
 pub const GREEN_GAS_GIANT: Rgb = Rgb::hex(0x3fd94a);
+pub const GAS_BELT: Rgb = Rgb::hex(0xd9821a);
+pub const GREEN_BELT: Rgb = Rgb::hex(0x168a3a);
+pub const ROCK_WORLD: Rgb = Rgb::hex(0xada498);
+pub const ROCK_CRATER: Rgb = Rgb::hex(0x5c544b);
+pub const METAL_WORLD: Rgb = Rgb::hex(0xc07f4a);
+pub const METAL_GLEAM: Rgb = Rgb::hex(0xfff4e4);
+pub const BAND_TILT: f64 = 18.0;
 pub const POI_PIN: Rgb = Rgb::hex(0xc78fff);
 pub const DSS_WORLD: Rgb = Rgb::hex(0x8fb8d8);
 pub const DSS_DART: Rgb = Rgb::hex(0xffb347);
@@ -427,6 +439,11 @@ pub const FSS_ICON_WATER: Rgb = Rgb::hex(0x1604ff);
 pub const FSS_ICON_DISC: f64 = 0.005;
 pub const FSS_ICON_RING_R: f64 = 0.0086;
 pub const FSS_ICON_RING_W: f64 = 0.00095;
+pub const AIR_HALO_R: f64 = 0.0063;
+pub const AIR_HALO_W: f64 = 0.0012;
+pub const RINGS_TILT: f64 = 45.0;
+pub const RINGS_FLAT: f64 = 0.2;
+pub const ACCRETION_DISC: Rgb = Rgb::hex(0xffa424);
 pub const FSS_ICON_HALO_R: f64 = 0.0071;
 pub const FSS_ICON_RING_ALPHA: f64 = 0.75;
 pub const FSS_RANGE_ABOVE: f64 = 0.028;
@@ -445,8 +462,50 @@ pub const GEO_CONE: Rgb = Rgb::hex(0x8a7866);
 pub const HERE_ICON_PCT: i32 = 95;
 pub const STAR_SPIKES: usize = 8;
 pub const STAR_SPIKE_INNER: f64 = 0.6;
+pub const GIANT_SPIKES: usize = 16;
+pub const GIANT_SPIKE_INNER: f64 = 0.88;
+pub const NEUTRON_JET: f64 = 0.54;
+pub const WHITE_DWARF_JET: f64 = 0.41;
 pub const HERE_ICON_GAP_PCT: i32 = 30;
 pub const SYSTEM_ROW_PCT: i32 = 150;
+
+pub fn family_rgb(family: Family) -> Rgb {
+    match family {
+        Family::Asteroid => FSS_ICON_ASTEROID,
+        Family::Rock | Family::HighMetal | Family::MetalRich => FSS_ICON_ROCK,
+        Family::Signal | Family::Ice | Family::RockyIce => FSS_ICON_ICE,
+        Family::EarthLike => FSS_ICON_EARTH,
+        Family::Ammonia => FSS_ICON_AMMONIA,
+        Family::Water => FSS_ICON_WATER,
+        Family::Gas => FSS_ICON_GAS,
+    }
+}
+
+pub fn disc_rgb(family: Family) -> Rgb {
+    match family {
+        Family::Rock | Family::HighMetal => ROCK_WORLD,
+        Family::MetalRich => METAL_WORLD,
+        _ => family_rgb(family),
+    }
+}
+
+pub fn air_rgb(air: Air) -> Rgb {
+    match air {
+        Air::Ammonia => Rgb::hex(0xff5fd0),
+        Air::Argon => Rgb::hex(0xa15cff),
+        Air::CarbonDioxide => Rgb::hex(0xff8c1a),
+        Air::EarthLike => Rgb::hex(0x8fd8ff),
+        Air::Helium => Rgb::hex(0xffc4b8),
+        Air::Metallic => Rgb::hex(0x8fa0b5),
+        Air::Methane => Rgb::hex(0x22c58b),
+        Air::Neon => Rgb::hex(0xff3b30),
+        Air::Nitrogen => Rgb::hex(0x00b7ff),
+        Air::Oxygen => Rgb::hex(0xffffff),
+        Air::Silicate => Rgb::hex(0xb5622a),
+        Air::SulphurDioxide => Rgb::hex(0xffe600),
+        Air::Water => Rgb::hex(0x3d6bff),
+    }
+}
 
 pub const GENUS_RGB: [(&str, Rgb); 22] = [
     ("Aleoida", Rgb::hex(0x5fd35f)),

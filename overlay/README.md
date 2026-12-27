@@ -109,6 +109,7 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `win/settings.rs` | the Settings tab's key buttons, which rebind the navigation keys, and its summary of predictions against the outcomes of visited systems; settings are saved in the `setting` table |
 | `win/sites.rs` | the table of the Engineers tab |
 | `win/stats.rs` | the Stats tab: finds visited and finds per day, one line per kind |
+| `win/legend.rs` | the Legend tab: every icon and what it means, drawn by the HUD's own code |
 | `win/carrier_card.rs`, `market.rs` | the Carrier tab's card, with the cheapest Tritium from Spansh |
 | `publish.rs` | the Publish settings: discovered systems to EDSM on each sale, neutron stars to EDDN as they are scanned |
 | `carriers.rs` | the HUD's Nearest carrier: the nearest carrier anyone may dock at, searched live on Spansh |

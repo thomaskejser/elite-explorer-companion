@@ -1,5 +1,6 @@
+use crate::bands::{Family, Look};
 use crate::jump::StarShape;
-use crate::theme::{FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, NEUTRON_ICON_CORE, Rgb, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES};
+use crate::theme::{ACCRETION_DISC, AIR_HALO_R, AIR_HALO_W, BAND_TILT, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, GAS_BELT, GIANT_SPIKE_INNER, GIANT_SPIKES, GREEN_BELT, GREEN_GAS_GIANT, METAL_GLEAM, NEUTRON_ICON_CORE, NEUTRON_JET, RINGS_FLAT, RINGS_TILT, ROCK_CRATER, ROUTE_BEAM_GLOW, Rgb, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES, WHITE_DWARF_JET, air_rgb, disc_rgb, family_rgb};
 
 const SUB: i32 = 4;
 
@@ -16,6 +17,52 @@ pub struct Icon {
     pub shapes: Vec<Shape>,
     pub rgb: Rgb,
     pub alpha: f64,
+}
+
+fn blend(p: &mut u32, Rgb(r, g, b): Rgb, s: f64) {
+    let under = *p;
+    let over = |src: u8, shift: u32| ((src as f64 * s) + ((under >> shift) & 0xff) as f64 * (1.0 - s)).round() as u32;
+    *p = over(255, 24) << 24 | over(r, 16) << 16 | over(g, 8) << 8 | over(b, 0);
+}
+
+#[derive(Clone, Debug)]
+pub struct Beam {
+    pub left: i32,
+    pub right: i32,
+    pub y: i32,
+    pub core: i32,
+    pub reach: i32,
+    pub rgb: Rgb,
+    pub core_rgb: Rgb,
+}
+
+impl Beam {
+    fn across(&self, off: i32) -> (f64, f64) {
+        let (d, half) = (off.abs() as f64, self.core as f64 / 2.0);
+        let core = (half + 0.5 - d).clamp(0.0, 1.0);
+        let fade = (1.0 - (d - half).max(0.0) / (self.reach as f64 - half).max(1.0)).max(0.0);
+        (core, core.max(ROUTE_BEAM_GLOW * fade))
+    }
+
+    fn along(&self, x: i32) -> f64 {
+        let ramp = (self.reach as f64).min((self.right - self.left) as f64 / 3.0).max(1.0);
+        ((x - self.left).min(self.right - 1 - x) as f64 + 0.5).clamp(0.0, ramp) / ramp
+    }
+
+    pub fn paint_at(&self, pixels: &mut [u32], width: i32, height: i32, opacity: u8, off: i32) {
+        let mix = |a: u8, b: u8, t: f64| (a as f64 + (b as f64 - a as f64) * t).round() as u8;
+        for dy in -self.reach..=self.reach {
+            let y = self.y + dy + off;
+            let (core, alpha) = self.across(dy);
+            if alpha <= 0.0 || !(0..height).contains(&y) {
+                continue;
+            }
+            let rgb = Rgb(mix(self.rgb.0, self.core_rgb.0, core), mix(self.rgb.1, self.core_rgb.1, core), mix(self.rgb.2, self.core_rgb.2, core));
+            for x in (self.left + off).max(0)..(self.right + off).min(width) {
+                blend(&mut pixels[(y * width + x) as usize], rgb, opacity as f64 / 255.0 * alpha * self.along(x - off));
+            }
+        }
+    }
 }
 
 impl Shape {
@@ -80,20 +127,24 @@ impl Icon {
 
     pub fn paint_at(&self, pixels: &mut [u32], width: i32, height: i32, opacity: u8, off: i32) {
         let Some([x0, y0, x1, y1]) = self.bounds() else { return };
-        let Rgb(r, g, b) = self.rgb;
         for y in (y0 + off).max(0)..(y1 + off).min(height) {
             for x in (x0 + off).max(0)..(x1 + off).min(width) {
                 let cov = self.coverage(x - off, y - off);
                 if cov <= 0.0 {
                     continue;
                 }
-                let s = opacity as f64 / 255.0 * self.alpha * cov;
-                let p = &mut pixels[(y * width + x) as usize];
-                let blend = |src: u8, shift: u32| ((src as f64 * s) + ((*p >> shift) & 0xff) as f64 * (1.0 - s)).round() as u32;
-                *p = blend(255, 24) << 24 | blend(r, 16) << 16 | blend(g, 8) << 8 | blend(b, 0);
+                blend(&mut pixels[(y * width + x) as usize], self.rgb, opacity as f64 / 255.0 * self.alpha * cov);
             }
         }
     }
+}
+
+pub fn arrow_right(tip: [f64; 2], length: f64, half: f64, rgb: Rgb) -> Icon {
+    Icon::new(vec![Shape::Polygon(vec![tip, [tip[0] - length, tip[1] - half], [tip[0] - length, tip[1] + half]])], rgb)
+}
+
+pub fn tick(centre: [f64; 2], half: f64, width: f64, rgb: Rgb) -> Icon {
+    Icon::new(vec![Shape::Line([centre[0], centre[1] - half], [centre[0], centre[1] + half], width)], rgb)
 }
 
 pub fn dna(centre: [f64; 2], size: f64, rgb: Rgb) -> Icon {
@@ -147,13 +198,6 @@ pub fn volcano(centre: [f64; 2], size: f64, cone: Rgb, fire: Rgb) -> Vec<Icon> {
     ]
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Core {
-    Disc,
-    Signal,
-    Asteroids,
-}
-
 const ROCKS: [([f64; 2], f64, [f64; 6]); 5] = [
     ([-0.38, -0.3], 0.5, [0.9, 1.1, 0.85, 1.0, 0.8, 1.05]),
     ([0.52, -0.55], 0.32, [1.1, 0.85, 1.0, 0.8, 1.05, 0.9]),
@@ -180,22 +224,110 @@ fn rocks(centre: [f64; 2], reach: f64) -> Vec<Shape> {
         .collect()
 }
 
-pub fn body(centre: [f64; 2], ring_r: f64, rgb: Rgb, core: Core) -> Vec<Icon> {
-    let scale = |r: f64| ring_r * r / FSS_ICON_RING_R;
-    if core == Core::Asteroids {
-        return vec![Icon::new(rocks(centre, scale(FSS_ICON_HALO_R)), rgb)];
+pub fn planet(centre: [f64; 2], half: f64, family: Family, look: Look) -> Vec<Icon> {
+    match family {
+        Family::Asteroid => vec![Icon::new(rocks(centre, half * FSS_ICON_HALO_R / FSS_ICON_RING_R), family_rgb(family))],
+        Family::Signal => signal(centre, half, family_rgb(family)),
+        Family::Gas => giant(centre, half, disc_rgb(family), GAS_BELT, look),
+        _ => globe(centre, half, disc_rgb(family), surface(centre, disc_r(half), family), look),
     }
+}
+
+pub fn green_giant(centre: [f64; 2], half: f64) -> Vec<Icon> {
+    giant(centre, half, GREEN_GAS_GIANT, GREEN_BELT, Look::default())
+}
+
+fn disc_r(half: f64) -> f64 {
+    half * FSS_ICON_DISC / FSS_ICON_RING_R
+}
+
+fn surface(centre: [f64; 2], r: f64, family: Family) -> Vec<Icon> {
+    let p = |x: f64, y: f64| [centre[0] + x * r, centre[1] + y * r];
+    match family {
+        Family::Rock | Family::RockyIce => {
+            let pebbles = [(-0.38, -0.32, 0.26), (0.24, -0.5, 0.18), (-0.5, 0.32, 0.17), (0.12, 0.06, 0.2), (0.3, 0.62, 0.16)];
+            vec![Icon::new(pebbles.iter().map(|&(x, y, k)| Shape::Disc(p(x, y), k * r)).collect(), ROCK_CRATER)]
+        }
+        Family::HighMetal | Family::MetalRich => vec![Icon::new(arc(centre, r * 0.58, 95.0, 185.0, (r * 0.24).max(1.0)), METAL_GLEAM)],
+        _ => Vec::new(),
+    }
+}
+
+fn giant(centre: [f64; 2], half: f64, rgb: Rgb, belt_rgb: Rgb, look: Look) -> Vec<Icon> {
+    let r = disc_r(half);
+    let (tilt, spans) = if look.ringed { (RINGS_TILT, [[-0.68, -0.34], [0.7, 0.95]]) } else { (BAND_TILT, [[-0.62, -0.28], [0.18, 0.52]]) };
+    let belts = spans.iter().map(|&span| belt(centre, r, tilt, span)).collect();
+    globe(centre, half, rgb, vec![Icon::new(belts, belt_rgb)], look)
+}
+
+fn belt(centre: [f64; 2], r: f64, tilt: f64, [top, bottom]: [f64; 2]) -> Shape {
+    const STEPS: usize = 16;
+    const SWIRL: f64 = 0.09;
+    let (s, c) = tilt.to_radians().sin_cos();
+    let at = |k: usize, level: f64| {
+        let x = k as f64 * 2.0 / STEPS as f64 - 1.0;
+        let y = level + SWIRL * (x * 5.0 + level * 4.0).sin();
+        let fit = r / x.hypot(y).max(1.0);
+        let (x, y) = (x * fit, y * fit);
+        [centre[0] + x * c + y * s, centre[1] - x * s + y * c]
+    };
+    Shape::Polygon((0..=STEPS).map(|k| at(k, top)).chain((0..=STEPS).rev().map(|k| at(k, bottom))).collect())
+}
+
+fn signal(centre: [f64; 2], half: f64, rgb: Rgb) -> Vec<Icon> {
+    let scale = |r: f64| half * r / FSS_ICON_RING_R;
     let halo = Icon { alpha: FSS_ICON_RING_ALPHA, ..Icon::new(vec![Shape::Ring(centre, scale(FSS_ICON_HALO_R), scale(FSS_ICON_RING_W).max(1.0))], rgb) };
     let disc = scale(FSS_ICON_DISC);
-    let inner = match core {
-        Core::Signal => {
-            let pen = (ring_r / SIGNAL_PEN_DIV as f64).max(1.0);
-            let bars = [(-disc * 2.0 / 3.0, disc * 0.45), (0.0, disc * 0.8), (disc * 2.0 / 3.0, disc * 0.45)];
-            bars.iter().map(|&(dx, h)| Shape::Line([centre[0] + dx, centre[1] - h], [centre[0] + dx, centre[1] + h], pen)).collect()
-        }
-        _ => vec![Shape::Disc(centre, disc)],
-    };
-    vec![halo, Icon::new(inner, rgb)]
+    let pen = (half / SIGNAL_PEN_DIV as f64).max(1.0);
+    let bars = [(-disc * 2.0 / 3.0, disc * 0.45), (0.0, disc * 0.8), (disc * 2.0 / 3.0, disc * 0.45)];
+    vec![halo, Icon::new(bars.iter().map(|&(dx, h)| Shape::Line([centre[0] + dx, centre[1] - h], [centre[0] + dx, centre[1] + h], pen)).collect(), rgb)]
+}
+
+fn globe(centre: [f64; 2], half: f64, rgb: Rgb, surface: Vec<Icon>, look: Look) -> Vec<Icon> {
+    let scale = |r: f64| half * r / FSS_ICON_RING_R;
+    let mut icons = Vec::new();
+    if let Some(air) = look.air {
+        icons.push(Icon::new(vec![Shape::Ring(centre, scale(AIR_HALO_R), scale(AIR_HALO_W).max(1.2))], air_rgb(air)));
+    }
+    icons.push(Icon::new(vec![Shape::Disc(centre, disc_r(half))], rgb));
+    icons.extend(surface);
+    if look.ringed { ring_around(centre, half, rgb, icons) } else { icons }
+}
+
+const ELLIPSE_STEPS: usize = 32;
+
+fn ring_around(centre: [f64; 2], reach: f64, rgb: Rgb, inner: Vec<Icon>) -> Vec<Icon> {
+    let pen = ring_pen(reach);
+    let ring = ellipse(centre, reach, reach * RINGS_FLAT);
+    let front = &ring[..=ELLIPSE_STEPS / 2];
+    let mut icons = vec![Icon::new(stroke(&ring, pen), rgb)];
+    icons.extend(inner);
+    icons.push(Icon::new(stroke(&front[1..front.len() - 1], pen * 2.6), Rgb(0, 0, 0)));
+    icons.push(Icon::new(stroke(front, pen), rgb));
+    icons
+}
+
+fn ring_pen(reach: f64) -> f64 {
+    (reach / 7.0).max(1.0)
+}
+
+fn ellipse(centre: [f64; 2], long: f64, flat: f64) -> Vec<[f64; 2]> {
+    let (s, c) = RINGS_TILT.to_radians().sin_cos();
+    (0..=ELLIPSE_STEPS)
+        .map(|k| {
+            let a = k as f64 * std::f64::consts::TAU / ELLIPSE_STEPS as f64;
+            let (x, y) = (long * a.cos(), flat * a.sin());
+            [centre[0] + x * c + y * s, centre[1] - x * s + y * c]
+        })
+        .collect()
+}
+
+fn stroke(path: &[[f64; 2]], pen: f64) -> Vec<Shape> {
+    path.windows(2).map(|p| Shape::Line(p[0], p[1], pen)).collect()
+}
+
+pub fn ringed_star(shape: StarShape, centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
+    ring_around(centre, size / 2.0, rgb, star(shape, centre, size, rgb))
 }
 
 fn arc(c: [f64; 2], r: f64, from: f64, to: f64, pen: f64) -> Vec<Shape> {
@@ -208,13 +340,17 @@ fn arc(c: [f64; 2], r: f64, from: f64, to: f64, pen: f64) -> Vec<Shape> {
 }
 
 pub fn neutron(centre: [f64; 2], size: f64, core: Rgb, jet: Rgb) -> Vec<Icon> {
+    jets(centre, size, NEUTRON_JET, core, jet)
+}
+
+fn jets(centre: [f64; 2], size: f64, reach: f64, core: Rgb, jet: Rgb) -> Vec<Icon> {
     const TILT: f64 = 0.35;
     let (s, c) = TILT.sin_cos();
     let p = |along: f64, across: f64| {
         let (x, y) = (across * size, -along * size);
         [centre[0] + x * c - y * s, centre[1] + x * s + y * c]
     };
-    let cone = |dir: f64| Shape::Polygon(vec![p(0.0, -0.05), p(dir * 0.5, -0.13), p(dir * 0.54, 0.0), p(dir * 0.5, 0.13), p(0.0, 0.05)]);
+    let cone = |dir: f64| Shape::Polygon(vec![p(0.0, -0.05), p(dir * (reach - 0.04), -0.13), p(dir * reach, 0.0), p(dir * (reach - 0.04), 0.13), p(0.0, 0.05)]);
     let halo = Icon { alpha: 0.45, ..Icon::new(vec![Shape::Ring(centre, size * 0.26, (size / 14.0).max(1.0))], jet) };
     let glow = Icon { alpha: 0.6, ..Icon::new(vec![Shape::Disc(centre, size * 0.19)], jet) };
     vec![halo, Icon::new(vec![cone(1.0), cone(-1.0)], jet), glow, Icon::new(vec![Shape::Disc(centre, (size * 0.12).max(1.0))], core)]
@@ -239,14 +375,16 @@ pub fn star(shape: StarShape, centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon
     let pen = (size / 14.0).max(1.0);
     let shade = |t: f64| Rgb((rgb.0 as f64 * t) as u8, (rgb.1 as f64 * t) as u8, (rgb.2 as f64 * t) as u8);
     let faint = |shapes: Vec<Shape>, rgb: Rgb, alpha: f64| Icon { alpha, ..Icon::new(shapes, rgb) };
-    let disc = |f: f64| Icon::new(vec![spiky(centre, r(f), r(f) * STAR_SPIKE_INNER, STAR_SPIKES)], rgb);
+    let toothed = |f: f64, inner: f64, points: usize| Icon::new(vec![spiky(centre, r(f), r(f) * inner, points)], rgb);
+    let disc = |f: f64| toothed(f, STAR_SPIKE_INNER, STAR_SPIKES);
+    let pale = |v: u8| v / 2 + 128;
     match shape {
         StarShape::Dwarf(k) => vec![faint(vec![Shape::Disc(centre, r(k + 0.1))], rgb, 0.15), disc(k)],
-        StarShape::Giant => vec![faint(vec![Shape::Disc(centre, r(0.5))], rgb, 0.12), faint(vec![Shape::Disc(centre, r(0.44))], rgb, 0.18), disc(0.38)],
+        StarShape::Giant => vec![faint(vec![Shape::Disc(centre, r(0.5))], rgb, 0.12), faint(vec![Shape::Disc(centre, r(0.44))], rgb, 0.18), toothed(0.38, GIANT_SPIKE_INNER, GIANT_SPIKES)],
         StarShape::Brown => vec![disc(0.26), Icon::new(vec![Shape::Line(p(-0.24, -0.08), p(0.24, -0.08), pen), Shape::Line(p(-0.22, 0.1), p(0.22, 0.1), pen)], shade(0.55))],
-        StarShape::Young => vec![
-            faint(vec![Shape::Disc(centre, r(0.34))], rgb, 0.3),
-            disc(0.22),
+        StarShape::Young(k) => vec![
+            faint(vec![Shape::Disc(centre, r(k + 0.12))], rgb, 0.3),
+            disc(k),
             faint(vec![Shape::Line(p(-0.5, 0.16), p(0.5, -0.16), r(0.08))], shade(0.7), 0.85),
         ],
         StarShape::WolfRayet => {
@@ -260,13 +398,12 @@ pub fn star(shape: StarShape, centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon
             vec![Icon::new(rays, rgb), disc(0.22)]
         }
         StarShape::Carbon => vec![faint(vec![Shape::Ring(centre, r(0.4), r(0.1))], shade(0.5), 0.6), disc(0.3)],
-        StarShape::White => vec![faint(vec![Shape::Disc(centre, r(0.2))], rgb, 0.35), Icon::new(vec![spiky(centre, r(0.29), r(0.07), 4)], rgb)],
+        StarShape::White => jets(centre, size, WHITE_DWARF_JET, Rgb(255, 255, 255), Rgb(pale(rgb.0), pale(rgb.1), pale(rgb.2))),
         StarShape::Neutron => neutron(centre, size, NEUTRON_ICON_CORE, rgb),
-        StarShape::BlackHole => vec![
-            faint(vec![Shape::Line(p(-0.5, 0.0), p(0.5, 0.0), r(0.08))], rgb, 0.6),
-            Icon::new(vec![Shape::Ring(centre, r(0.27), r(0.09))], rgb),
-            Icon::new(vec![Shape::Disc(centre, r(0.21))], Rgb(0, 0, 0)),
-        ],
+        StarShape::BlackHole => {
+            let hole = vec![Icon::new(vec![Shape::Disc(centre, r(0.31))], rgb), Icon::new(vec![Shape::Disc(centre, r(0.23))], Rgb(0, 0, 0))];
+            ring_around(centre, size / 2.0, ACCRETION_DISC, hole)
+        }
         StarShape::Unknown => vec![Icon::new(vec![Shape::Ring(centre, r(0.28), pen)], rgb)],
     }
 }
@@ -274,10 +411,10 @@ pub fn star(shape: StarShape, centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon
 pub fn star_reach(shape: StarShape) -> f64 {
     match shape {
         StarShape::Dwarf(k) => k + 0.1,
-        StarShape::Giant | StarShape::Young | StarShape::WolfRayet | StarShape::BlackHole => 0.5,
+        StarShape::Giant | StarShape::Young(_) | StarShape::WolfRayet | StarShape::BlackHole => 0.5,
         StarShape::Carbon => 0.45,
-        StarShape::Neutron => 0.32,
-        StarShape::White | StarShape::Unknown => 0.29,
+        StarShape::Neutron | StarShape::White => 0.32,
+        StarShape::Unknown => 0.29,
         StarShape::Brown => 0.26,
     }
 }
@@ -532,7 +669,7 @@ pub fn genus(name: &str, centre: [f64; 2], size: f64, rgb: Rgb) -> Icon {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::*;
+    use crate::bands::Air;
 
     #[test]
     fn a_round_stroke_covers_its_inside_fully_and_its_edge_partly() {
@@ -541,6 +678,20 @@ mod tests {
         assert_eq!(icon.coverage(0, 0), 0.0);
         let edge = icon.coverage(7, 4);
         assert!(edge > 0.0 && edge < 1.0, "{edge}");
+    }
+
+    #[test]
+    fn a_beam_is_brightest_in_its_core_and_fades_to_nothing_at_its_rim_and_ends() {
+        let beam = Beam { left: 0, right: 60, y: 10, core: 2, reach: 8, rgb: Rgb(255, 111, 0), core_rgb: Rgb(255, 220, 0) };
+        let mut pixels = vec![0xff00_0000u32; 60 * 21];
+        beam.paint_at(&mut pixels, 60, 21, 255, 0);
+        let red = |x: usize, y: usize| pixels[y * 60 + x] >> 16 & 0xff;
+        assert_eq!(pixels[10 * 60 + 30], 0xffff_dc00);
+        assert!((10..18).all(|y| red(30, y) > red(30, y + 1) || red(30, y + 1) == 0), "{:?}", (10..19).map(|y| red(30, y)).collect::<Vec<_>>());
+        assert!((3..=10).all(|y| red(30, y) == red(30, 20 - y)));
+        assert_eq!((red(30, 2), red(30, 18)), (0, 0));
+        assert!((0..8).all(|x| red(x, 10) < red(x + 1, 10) || red(x + 1, 10) == 255));
+        assert!(red(0, 10) < 20);
     }
 
     #[test]
@@ -562,68 +713,39 @@ mod tests {
         assert!(pixels.iter().all(|p| *p == 0x8080_0000));
     }
 
-    const GENERA: [&str; 22] = [
-        "Aleoida", "Amphora Plant", "Anemone", "Bacterium", "Bark Mound", "Brain Tree", "Cactoida", "Clypeus",
-        "Concha", "Crystalline Shards", "Electricae", "Fonticulua", "Frutexa", "Fumerola", "Fungoida", "Osseus",
-        "Radicoida", "Recepta", "Sinuous Tubers", "Stratum", "Tubus", "Tussock",
-    ];
+    fn painted(icons: &[Icon], at: [usize; 2]) -> u32 {
+        let mut pixels = vec![0u32; 40 * 40];
+        icons.iter().for_each(|i| i.paint_at(&mut pixels, 40, 40, 255, 0));
+        pixels[at[1] * 40 + at[0]]
+    }
 
     #[test]
-    #[ignore]
-    fn preview_icons() {
-        let out = std::env::var("ICON_PREVIEW").expect("ICON_PREVIEW=<png path>");
-        let zoom: i32 = std::env::var("ICON_ZOOM").ok().and_then(|z| z.parse().ok()).unwrap_or(8);
-        let sizes = [19.0, 48.0];
-        let cell = 60;
-        let mut draw: Vec<Box<dyn Fn([f64; 2], f64) -> Vec<Icon>>> = vec![
-            Box::new(|c, s| flag(c, s, CLOCK_TEXT, FIRST_FOOTFALL)),
-            Box::new(|c, s| vec![dna(c, s, EXO_DNA)]),
-            Box::new(|c, s| volcano(c, s, GEO_CONE, GEO_VOLCANO)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ROCK, Core::Disc)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, Core::Disc)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_GAS, Core::Disc)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_EARTH, Core::Disc)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ICE, Core::Signal)),
-            Box::new(|c, s| body(c, s * 0.45, FSS_ICON_ASTEROID, Core::Asteroids)),
-        ];
-        let stars = [
-            StarShape::Dwarf(0.40),
-            StarShape::Dwarf(0.32),
-            StarShape::Dwarf(0.27),
-            StarShape::Giant,
-            StarShape::Brown,
-            StarShape::Young,
-            StarShape::WolfRayet,
-            StarShape::Carbon,
-            StarShape::White,
-            StarShape::Neutron,
-            StarShape::BlackHole,
-            StarShape::Unknown,
-        ];
-        draw.extend(stars.into_iter().map(|k| Box::new(move |c, s| star(k, c, s, FSS_ICON_EARTH)) as Box<dyn Fn([f64; 2], f64) -> Vec<Icon>>));
-        draw.extend(GENERA.iter().map(|g| Box::new(move |c, s| vec![genus(g, c, s, genus_rgb(g))]) as Box<dyn Fn([f64; 2], f64) -> Vec<Icon>>));
-        let (w, h) = (cell * draw.len() as i32, cell * sizes.len() as i32);
-        let mut pixels = vec![0xff05_060au32; (w * h) as usize];
-        for (row, s) in sizes.iter().enumerate() {
-            for (col, f) in draw.iter().enumerate() {
-                let c = [(col as i32 * cell + cell / 2) as f64, (row as i32 * cell + cell / 2) as f64];
-                for icon in f(c, *s) {
-                    icon.paint_at(&mut pixels, w, h, 217, 0);
-                }
-            }
+    fn a_planet_has_a_halo_only_with_an_atmosphere_and_in_its_colour() {
+        let draw = |look| planet([20.0, 20.0], 18.0, Family::Rock, look);
+        let halo = [20 + (18.0 * AIR_HALO_R / FSS_ICON_RING_R) as usize, 20];
+        assert_eq!(painted(&draw(Look::default()), halo), 0);
+        for air in [Air::Neon, Air::Water] {
+            let Rgb(r, g, b) = air_rgb(air);
+            assert_eq!(painted(&draw(Look { air: Some(air), ringed: false }), halo), u32::from_be_bytes([255, r, g, b]));
         }
-        let (zw, zh) = (w * zoom, h * zoom);
-        let mut rgb = Vec::with_capacity((zw * zh * 3) as usize);
-        for y in 0..zh {
-            for x in 0..zw {
-                let p = pixels[((y / zoom) * w + x / zoom) as usize];
-                rgb.extend([(p >> 16) as u8, (p >> 8) as u8, p as u8]);
-            }
-        }
-        let file = std::fs::File::create(out).unwrap();
-        let mut enc = png::Encoder::new(std::io::BufWriter::new(file), zw as u32, zh as u32);
-        enc.set_color(png::ColorType::Rgb);
-        enc.set_depth(png::BitDepth::Eight);
-        enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+    }
+
+    #[test]
+    fn a_ring_passes_behind_the_disc_and_the_halo_and_in_front_of_both() {
+        let icons = planet([20.0, 20.0], 18.0, Family::Water, Look { air: Some(Air::Neon), ringed: true });
+        let hex = |Rgb(r, g, b): Rgb| u32::from_be_bytes([255, r, g, b]);
+        let halo = 18.0 * AIR_HALO_R / FSS_ICON_RING_R * std::f64::consts::FRAC_1_SQRT_2;
+        let at = |d: f64| [(20.0 + d) as usize, (20.0 + d) as usize];
+        assert_eq!(painted(&icons, [15, 15]), hex(disc_rgb(Family::Water)));
+        assert!(painted(&icons, [24, 24]) & 0xff < 0x60);
+        assert_eq!((painted(&icons, at(-halo)), painted(&icons, at(halo))), (hex(air_rgb(Air::Neon)), hex(air_rgb(Air::Neon))));
+    }
+
+    #[test]
+    fn rings_reach_past_the_disc_along_their_tilt_only() {
+        let draw = |ringed| planet([20.0, 20.0], 18.0, Family::Gas, Look { air: None, ringed });
+        let (along, across) = ([31, 8], [31, 31]);
+        assert_eq!((painted(&draw(false), along), painted(&draw(true), across)), (0, 0));
+        assert_ne!(painted(&draw(true), along), 0);
     }
 }

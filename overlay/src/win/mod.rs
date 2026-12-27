@@ -7,6 +7,7 @@ pub mod exobio_page;
 pub mod expected_table;
 pub mod focus;
 pub mod hotkeys;
+pub mod legend;
 pub mod locale;
 pub mod main_window;
 pub mod map;

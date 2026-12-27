@@ -5,6 +5,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::bands::Look;
+use crate::exobio::family_of_class;
+use crate::jump::{WORLDS, World};
+
 const AGENT: &str = concat!("explorers-companion/", env!("CARGO_PKG_VERSION"));
 const EDSM_BODIES: &str = "https://www.edsm.net/api-system-v1/bodies";
 const EDSM_SYSTEM: &str = "https://www.edsm.net/api-v1/system";
@@ -20,7 +24,7 @@ pub struct SystemInfo {
     pub bio: usize,
     pub bio_bodies: usize,
     pub geo: usize,
-    pub worlds: [usize; 3],
+    pub worlds: Vec<World>,
     pub stations: usize,
     pub carriers: usize,
     pub open_carriers: usize,
@@ -34,6 +38,7 @@ pub struct KnownBody {
     pub name: String,
     pub cls: Option<String>,
     pub atmo: Option<String>,
+    pub look: Look,
     pub temp: Option<f64>,
     pub ls: Option<f64>,
     pub landable: Option<bool>,
@@ -43,7 +48,15 @@ pub struct KnownBody {
     pub geo: i64,
 }
 
-const WORLDS: [&str; 3] = ["Earth-like world", "Water world", "Ammonia world"];
+fn look(b: &Value) -> Look {
+    let ringed = b["rings"].as_array().is_some_and(|r| !r.is_empty());
+    Look::of(family_of_class(b["subType"].as_str()), b["atmosphereType"].as_str(), ringed)
+}
+
+fn world(b: &Value) -> Option<World> {
+    let family = family_of_class(b["subType"].as_str());
+    WORLDS.contains(&family).then_some(World { id: b["bodyId"].as_i64()?, family, look: look(b), mapped: false })
+}
 
 fn journal_atmosphere(spansh: &str) -> Option<String> {
     let a = spansh.to_lowercase().replace('-', " ").replace("sulphur", "sulfur");
@@ -55,7 +68,7 @@ fn known_body(b: &Value) -> Option<KnownBody> {
     let atmo = b["atmosphereType"].as_str().and_then(journal_atmosphere);
     let cls = b["subType"].as_str();
     let landable = b["isLandable"].as_bool();
-    let worth = count(BIO) > 0 || count(GEO) > 0 || cls.is_some_and(|c| WORLDS.contains(&c)) || (atmo.is_some() && landable == Some(true));
+    let worth = count(BIO) > 0 || count(GEO) > 0 || WORLDS.contains(&family_of_class(cls)) || (atmo.is_some() && landable == Some(true));
     if !worth {
         return None;
     }
@@ -64,6 +77,7 @@ fn known_body(b: &Value) -> Option<KnownBody> {
         name: b["name"].as_str()?.to_string(),
         cls: cls.map(String::from),
         atmo,
+        look: look(b),
         temp: b["surfaceTemperature"].as_f64(),
         ls: b["distanceToArrival"].as_f64(),
         landable,
@@ -212,7 +226,7 @@ pub fn merge(edsm: Option<&Value>, spansh: Option<&Value>) -> SystemInfo {
         bio: signals(BIO),
         bio_bodies: s_bodies.iter().filter(|b| b["signals"]["signals"][BIO].as_u64().unwrap_or(0) > 0).count(),
         geo: signals(GEO),
-        worlds: WORLDS.map(|t| s_bodies.iter().filter(|b| b["subType"].as_str() == Some(t)).count()),
+        worlds: s_bodies.iter().filter_map(world).collect(),
         stations: stations.len() - carriers,
         carriers,
         open_carriers,
@@ -224,6 +238,7 @@ pub fn merge(edsm: Option<&Value>, spansh: Option<&Value>) -> SystemInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bands::Air;
     use serde_json::json;
 
     #[test]
@@ -256,11 +271,12 @@ mod tests {
             {"bodyId": 1, "name": "X 1", "subType": "Rocky body", "isLandable": true, "atmosphereType": "Thin Carbon dioxide",
              "surfaceTemperature": 165.0, "distanceToArrival": 812.5},
             {"bodyId": 2, "name": "X 2", "subType": "Rocky body", "isLandable": true},
-            {"bodyId": 3, "name": "X 3", "subType": "Earth-like world", "signals": {"signals": {}}},
+            {"bodyId": 3, "name": "X 3", "subType": "Earth-like world", "rings": [{"name": "X 3 A Ring"}], "signals": {"signals": {}}},
             {"bodyId": 4, "name": "X 4", "subType": "Icy body", "isLandable": true, "volcanismType": "Major Water Geysers",
              "signals": {"signals": {GEO: 3}}}]});
         let t = merge(None, Some(&spansh)).targets;
         assert_eq!(t.iter().map(|b| b.id).collect::<Vec<_>>(), vec![1, 3, 4]);
+        assert_eq!((t[0].look.air, t[1].look), (Some(Air::CarbonDioxide), Look { air: Some(Air::EarthLike), ringed: true }));
         assert_eq!((t[0].known, t[0].ls, t[0].landable), (false, Some(812.5), Some(true)));
         assert!(t[1].known);
         assert_eq!((t[2].geo, t[2].bio), (3, 0));

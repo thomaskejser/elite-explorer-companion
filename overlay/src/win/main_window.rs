@@ -53,6 +53,7 @@ use crate::win::expected_table::{ExpectedTable, colorref, fill, fitted_height, h
 use crate::win::map::{MapClick, MapView};
 use crate::win::sector_systems::SectorSystemsTable;
 use crate::win::settings::{KeyBindings, ReadOnlyTable, outcome_table, show_outcome_summary};
+use crate::win::legend::LegendView;
 use crate::win::stats::StatsView;
 use crate::win::sites::SiteTable;
 
@@ -77,9 +78,10 @@ const BODIES_TAB: usize = 5;
 const ENGINEERS_TAB: usize = 6;
 const CARRIER_TAB: usize = 7;
 const STATS_TAB: usize = 8;
-const SETTINGS_TAB: usize = 9;
-const LOG_TAB: usize = 10;
-const TAB_NAMES: [&str; 11] = ["Stars", "Exobiology", "Aliens", "POI", "Geology", "Bodies", "Engineers", "Carrier", "Stats", "Settings", "Log"];
+const LEGEND_TAB: usize = 9;
+const SETTINGS_TAB: usize = 10;
+const LOG_TAB: usize = 11;
+const TAB_NAMES: [&str; 12] = ["Stars", "Exobiology", "Aliens", "POI", "Geology", "Bodies", "Engineers", "Carrier", "Stats", "Legend", "Settings", "Log"];
 const KEYS_PAGE: usize = 1;
 const SETTINGS_PAGE_NAMES: [&str; 5] = ["General", "Keybinds", "Mini Map", "Tour", "Publish"];
 const KEY_LABEL_WIDTH: i32 = 440;
@@ -384,6 +386,10 @@ pub(super) fn with_stats<R>(f: impl FnOnce(&mut StatsView) -> R) -> Option<R> {
     with_main(|m| f(&mut m.stats))
 }
 
+pub(super) fn with_legend<R>(f: impl FnOnce(&mut LegendView) -> R) -> Option<R> {
+    with_main(|m| f(&mut m.legend))
+}
+
 pub(super) fn with_carrier<R>(f: impl FnOnce(&mut CarrierCard) -> R) -> Option<R> {
     with_main(|m| f(&mut m.carrier))
 }
@@ -605,6 +611,7 @@ pub struct MainWindow {
     missing_stars: bool,
     exobio: ExobioPage,
     stats: StatsView,
+    legend: LegendView,
     settings_tabs: HWND,
     settings_pages: Vec<Vec<HWND>>,
     keys: KeyBindings,
@@ -753,6 +760,7 @@ impl MainWindow {
             let aliens = AliensPage::create(hwnd, instance.into(), ZOOM_OUT)?;
             let carrier = CarrierCard::create(hwnd, instance.into())?;
             let stats = StatsView::create(hwnd, instance.into())?;
+            let legend = LegendView::create(hwnd, instance.into())?;
             let codex: Vec<CodexPage> = CATALOGUES.iter().map(|&c| CodexPage::create(hwnd, instance.into(), c, ZOOM_OUT)).collect::<Result<_, _>>()?;
             let exobio = ExobioPage::create(hwnd, instance.into(), ZOOM_OUT)?;
             let settings_tabs = child(WC_TABCONTROLW, WINDOW_EX_STYLE::default(), WS_CLIPSIBLINGS | WS_TABSTOP)?;
@@ -898,6 +906,7 @@ impl MainWindow {
                     pages[ALIENS_TAB] = aliens.controls();
                     pages[CARRIER_TAB] = [vec![carrier_name, carrier_plot], routes.clone(), vec![carrier.hwnd]].concat();
                     pages[STATS_TAB] = vec![stats.hwnd];
+                    pages[LEGEND_TAB] = vec![legend.hwnd];
                     pages[SETTINGS_TAB] = vec![settings_tabs];
                     pages[LOG_TAB] = vec![backdrop, edit];
                     pages
@@ -920,6 +929,7 @@ impl MainWindow {
                 missing_stars: false,
                 exobio,
                 stats,
+                legend,
                 settings_tabs,
                 settings_pages: {
                     vec![
@@ -1028,6 +1038,7 @@ impl MainWindow {
         self.engineers.autosize();
         self.carrier.set_fonts(self.fonts.ui, self.fonts.small, self.fonts.big);
         self.stats.set_fonts(self.fonts.ui, self.fonts.small);
+        self.legend.set_fonts(self.fonts.big, self.fonts.small);
         send(self.settings_tabs, WM_SETFONT, ui, 1);
         for control in self.keys.controls() {
             send(control, WM_SETFONT, ui, 1);
@@ -1090,7 +1101,7 @@ impl MainWindow {
         let dpi = unsafe { GetDpiForWindow(self.hwnd) }.max(96) as i32;
         let px = |v: i32| v * dpi / 96;
         place(self.backdrop, page.left, page.top, w, h);
-        for &p in self.pages[STATS_TAB].iter() {
+        for &p in [STATS_TAB, LEGEND_TAB].iter().flat_map(|&t| &self.pages[t]) {
             place(p, page.left, page.top, w, h);
         }
         let inset = (page.left + px(GAP), page.top + px(GAP), w - 2 * px(GAP), h - 2 * px(GAP));

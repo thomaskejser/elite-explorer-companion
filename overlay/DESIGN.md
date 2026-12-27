@@ -340,6 +340,10 @@ The travel line, the `Top` pane at bottom centre, modelled on SrvSurvey's `PlotJ
   - A name's colour says only where the system is on the route: cyan for the system the ship is in, light grey (`ROUTE_NEXT`) for the next system and the one after it, orange (`JUMP_ORANGE`) for the final destination; these are the galaxy map's own colours for the current system, the route and the destination, and green stays reserved for finds.
   - The direction of travel is a filled arrowhead on the line, `ROUTE_ARROW_H` (8) px long and `2 × ROUTE_ARROW_HALF` (10) px tall, in light grey (`ROUTE_NEXT`), its point at the padding before the next system's star; it is left out when the two stars are too close for it.
     The leg under it is orange or teal by its length, as every other leg is.
+  - A leg looks like the glowing lines of the game's own cockpit panels (`vector::Beam`), measured on them at 5120×1440: a bright core `ROUTE_BEAM_CORE` (2) px wide, softened by half a pixel each side, in a glow of the leg's colour that starts at `ROUTE_BEAM_GLOW` (60%) and fades evenly to nothing `ROUTE_BEAM_REACH` (4) px from the middle, tighter than the game's 8.
+    The core is the leg's colour turned up: `JUMP_ORANGE_CORE` (`#ffdc00`, as in the game) for an orange leg, `JUMP_TEAL_CORE` for a teal one.
+    Both ends fade over the same reach, or a third of a leg too short for that.
+    The legs are painted first, and the arrowhead, ticks and stars over them, all anti-aliased.
   - Every leg ends short of the stars at both of its ends, so nothing is drawn behind an icon and the panel shows through around it.
   - Every hop, the one to the next system included, is orange, or teal where it is longer than the ship's unboosted ceiling (`ship::unboosted_ceiling`, `Loadout.MaxJumpRange`): a neutron or injection boost.
     The ceiling is the on-fumes range, not the full-tank one: the game plots with the fuel aboard, so a part-empty tank plots plain jumps longer than the full-tank range, and those must not read as boosted.
@@ -349,16 +353,16 @@ The travel line, the `Top` pane at bottom centre, modelled on SrvSurvey's `PlotJ
   - Look-ups for the new target keep running underneath, so the line redrawn on arrival already has what they found.
   - A jump with no arrival after `HYPER_MAX_S` (90 s), a crash or a lost journal line, lets the line go.
 - **Star icons** (`jump::star_shape`, drawn by `vector::star`): one shape per kind of star, from the route's class code, after `kinds::arrival_class()` reads a supergiant from the mass code, in the star's colour: a predicted kind takes its kind's colour, the one its sector-table heading and map dots wear (`theme::kind_colour`); any other class takes the galaxy map's star-class legend (`theme::star_colour`), orange where the legend has no entry.
-  - The body of a star is a spiked star, `STAR_SPIKES` (8) points whose notches reach in to `STAR_SPIKE_INNER` (60%) of the tips' radius (`vector::spiky`), not a disc, so a star never reads as a planet, whose FSS icon is a disc in a ring; the tips sit where the disc's edge was, so `vector::star_reach` is unchanged.
+  - The body of a star is a spiked star, `STAR_SPIKES` (8) points whose notches reach in to `STAR_SPIKE_INNER` (60%) of the tips' radius (`vector::spiky`), not a disc, so a star never reads as a planet, whose icon is a disc; the tips sit where the disc's edge was, so `vector::star_reach` is unchanged.
   - O to M main sequence: a spiked star in a faint glow, larger for a hotter class.
-  - Giants and supergiants: a larger spiked star in a wide, faint halo.
+  - Giants and supergiants: a larger star in a wide, faint halo, its edge nearly smooth: `GIANT_SPIKES` (16) points whose notches reach in only to `GIANT_SPIKE_INNER` (88%) of the tips' radius.
   - Brown dwarfs (L, T, Y): a small spiked star crossed by two darker bands.
-  - T Tauri and Herbig Ae/Be: a spiked star with a dark dust disc across it.
+  - T Tauri and Herbig Ae/Be: a spiked star with a dark dust disc across it, the Herbig Ae/Be larger.
   - Wolf-Rayet: a small spiked star inside a ragged shell of rays.
   - Carbon, S and MS stars: a spiked star in a dark sooty ring.
-  - White dwarfs: a four-pointed sparkle in a faint glow.
+  - White dwarfs: the neutron icon in near-white with shorter jets (`WHITE_DWARF_JET` against `NEUTRON_JET`), as the two look in the game.
   - Neutron stars: the neutron icon, with its jets.
-  - Black holes: a black centre in a bright ring, an accretion disc across it.
+  - Black holes: a black centre in a bright ring, with an accretion disc drawn as a planet's rings are (`vector::ring_around`), behind the hole and in front of it, in the orange of the app's own icon (`ACCRETION_DISC`).
   - No class or an exotic one: an empty ring.
 - **What a column shows comes from two places**, each fetched once per system and kept for the session, on background threads so a slow request never stalls the HUD (`jump::dress`):
   - **The local model**, the app-state file's mirror, in one database request for every system shown not yet read (`Ask::SystemLocal`, `sql/system_local.sql`, matched on the id64 from the route or `FSDTarget`, else the name): the system's `system_exobio` row, its green gas giants (`system_green_giant`) and its kinds of point of interest (`system_poi`).
@@ -424,7 +428,7 @@ Every body in the current system worth flying to, ranked for landing, in the sys
   - The cell is the arrival star's own where it has `EXOBIO_MIN_BODIES` (200) fitted bodies for `p_bio` and `signals_bio`, and `EXOBIO_MIN_CODEXED` (20) codexed bodies for `cr_species` and `likely_species`; the every-star cell otherwise.
   - The journal and Spansh spell classes differently (`High metal content body` / `world`, `Earthlike body` / `Earth-like world`, `sulfur` / `Sulphur`, `neon rich` / `Neon-rich`); the query maps them.
 - **One line per body worth landing on or mapping, not a table**, drawn like the system line in the top pane (`Overlay::draw_system_list()`), `SYSTEM_ROW_PCT` (150%) of a text line apart, above a closing `Targets: <system>` line with the system's total value at the right:
-  - the body's FSS icon (`vector::body()`), its family read from the type (`exobio::family_of()`: rocky, high metal content and metal-rich as rock, icy and rocky ice as ice, then Earth-like, water, ammonia and gas giants);
+  - the body's icon with its atmosphere and rings (`vector::planet()`, see *The game's body icons*; `Here::look_of`), its family read from the type (`exobio::family_of()`: rocky, high metal content, metal-rich, icy, rocky ice, then Earth-like, water, ammonia and gas giants);
   - the body's name without the system's, in capitals as the game writes it (`2 A`);
   - a flag (`vector::flag()`, `FIRST_FOOTFALL` on a white pole) in its own column when nobody has set foot on the landable body;
   - each genus the body may hold or holds, as its own icon (`vector::genus()`, each genus always in its own colour from `GENUS_RGB`, whatever the odds) followed by its chance (`53%`) or, once a surface scan has named it, its value (`12.4M`);
@@ -529,12 +533,29 @@ While the FSS is open, a strip above the game's spectrum shows where each type o
 
 ### The game's body icons
 
-Panes that show a planet's type draw the game's own FSS icon for its family (`vector::body()`, `family_core`, `family_rgb`):
+A planet's icon says what the planet is, what air it has and whether it has rings (`vector::planet()`, `bands::Family`, `bands::Look`):
 
-- a disc of radius `FSS_ICON_DISC` in a halo ring of radius `FSS_ICON_HALO_R`, `FSS_ICON_RING_W` wide and at least 1 px, in the disc's colour at `FSS_ICON_RING_ALPHA` (0.75), all relative to the icon's footprint `FSS_ICON_RING_R`;
-- colours as in the game: rock and metal `0xe7e7e7`, ice and signals `0x00ffff`, giants `0xffe600`, water worlds `0x1604ff`, asteroid clusters white, Earth-like `0x00ff00`, ammonia `0x849e9e`;
-- a signal source is three bars, since a cyan disc means ice;
-- an asteroid cluster is a clump of five irregular rocks with no halo ring (`vector::Core::Asteroids`), as the system map draws it.
+- **The disc** has the size of the game's FSS icon's, radius `FSS_ICON_DISC` within the icon's footprint `FSS_ICON_RING_R`, in the planet's colour (`theme::disc_rgb`): the game's for giants `0xffe600`, water worlds `0x1604ff`, Earth-like `0x00ff00` and ammonia `0x849e9e`, ice `0x00ffff`, and this HUD's own for rock and metal, which the game draws in one grey.
+  The FSS bars keep the game's colours (`theme::family_rgb`), because a bar must match the spectrum.
+  The surface tells the rest apart (`vector::surface`, `vector::giant`):
+  - Gas giants have two wavy belts, orange (`GAS_BELT`) on yellow and dark green on a green giant, parallel to the rings when it has them.
+  - Rocky and high metal content bodies are both stone grey (`ROCK_WORLD`), the rocky with dark pebbles and the high metal content with a gleam.
+  - Metal-rich bodies are copper (`METAL_WORLD`) with the same gleam.
+  - Icy bodies are plain cyan, and rocky ice bodies cyan with the pebbles.
+- **The halo** is the atmosphere: a ring of radius `AIR_HALO_R`, `AIR_HALO_W` wide and at least 1.2 px, close round the disc, in the colour of the atmosphere's type (`theme::air_rgb`, 13 colours).
+  - A planet without an atmosphere has no halo, unlike in the game, whose FSS draws one round every body.
+  - The type is the journal's `AtmosphereType` or Spansh's `atmosphereType`; a "rich" atmosphere takes the colour of the gas it is rich in, and an ammonia world's `AmmoniaOxygen` that of ammonia.
+  - Gas giants never have a halo: neither source gives them an atmosphere.
+  - An Earth-like world always has one, because Spansh leaves its type out.
+  - A body no scan has described has no halo, because its atmosphere is unknown.
+- **Rings** are a thin ellipse in the disc's colour, tilted as in the game's FSS icon (`vector::ring_around`, `RINGS_TILT`, `RINGS_FLAT`).
+  The far half passes behind the halo and the disc, and the near half in front of both with a dark edge, so the surface and the atmosphere stay readable.
+  A body is ringed when a name in the `Scan`'s `Rings` ends in `Ring`, or Spansh lists `rings`; an asteroid belt (`Belt`) is not a ring.
+- **A ringed star** wears its star icon with the same ring round it (`vector::ringed_star`).
+  Only the tally of scanned bodies knows a star's rings: a route gives a star's class alone.
+- The green gas giants' count is drawn without rings, since it may hold ringed and ringless giants.
+- A signal source is three bars in a ring of its own cyan, since a cyan disc means ice.
+- An asteroid cluster is a clump of five irregular rocks, as the system map draws it.
 
 ## The system line
 
@@ -543,7 +564,7 @@ What the system the ship is in holds, in the tables' font, shown twice: under th
 - On the status pane it is two centred rows: the full system name in `JUMP_CYAN` and the arrival star's type as the game names it (`jump::star_name`) in the star's colour, left out when the class is unknown; then the icons and numbers below and the biology value; the discoverer is on the travel line alone.
   - In hyperspace, from `StartJump` to the arrival (see *In hyperspace* under the travel line), the pane shows only the system being jumped to: its name and its star type from `StartJump`'s `StarSystem` and `StarClass`, in the same colours, glowing up and down with the travel line's arrowhead (`App::hyper_to`, `Scene::hyper_to`).
     On arrival it shows the new system's name, star and icons as usual.
-  - Only there, the line also tallies what this commander has scanned (`Here::survey`), each icon followed by its count in `CLOCK_TEXT`, after the body count: stars, one icon per star type in the order the scans came (any `Scan` with a `StarType`, drawn as that type's own star icon in its colour, as on the travel line), then gas giants, rocky and metal bodies, and icy bodies, each as the FSS bar's icon for its family (`vector::body()`); Earth-like, water and ammonia worlds keep their own entries below.
+  - Only there, the line also tallies what this commander has scanned (`Here::survey`), each icon followed by its count in `CLOCK_TEXT`, after the body count: stars, one icon per star type, ringed and ringless apart, in the order the scans came (any `Scan` with a `StarType`, drawn as that type's own star icon in its colour, as on the travel line), then gas giants, metal-rich, high metal content, rocky, rocky ice and icy bodies, one icon for each atmosphere and for ringed and ringless (`vector::planet()`); Earth-like, water and ammonia worlds keep their own entries below.
     A family not scanned yet is left out.
     Once every body is scanned (`Here::all_scanned`: `FSSAllBodiesFound`, or as many scans as the honk's `BodyCount`), the system icon and its body count leave the line and only the tallies stay.
 - **It remembers earlier visits.**
@@ -570,12 +591,12 @@ What the system the ship is in holds, in the tables' font, shown twice: under th
     The genus leaves the line once logged with the scanner, and a `CodexEntry` re-reads the pane, so a number turns white as its genus is logged.
   - **Geology**: a small volcano, a grey-brown cone (`GEO_CONE`, `#8a7866`) with a notched crater and three fireballs rising from it in `GEO_VOLCANO` (`#ff7a33`) (`vector::volcano()`), then the geological signals: the larger of Spansh's and the journal's.
     The count is green when any body in the system has geology probably missing from the commander's codex for this region (`HereLine::geo_new`, by the system pane's rule in *The system map pane*), and white otherwise.
-  - **Worlds**: Earth-like, water world and ammonia world, in that order, each drawn like the FSS bar's own icon (`vector::body()`) and followed by its count (`jump::worlds`).
-    - Before the FSS has found every body, the count is the larger of Spansh's (`subType`) and the journal's `Scan`s (`exobio::Here::worlds`).
+  - **Worlds**: Earth-like, water world and ammonia world, in that order, one icon for each atmosphere and for ringed and ringless (`vector::planet()`), followed by its count (`jump::worlds`).
+    - Before the FSS has found every body, the count is of the worlds in Spansh (`subType`) or in the journal's `Scan`s (`exobio::Here::worlds`), matched by body id; where both have one, the `Scan` says how it looks.
     - After `FSSAllBodiesFound` it is the journal's alone, which is then exact.
     - A kind with no count is left out.
-    - The count is green (`exobio::geo_rgb()`) while any world of its kind lacks this commander's `SAAScanComplete`, from this visit or an earlier one (`exobio::Here::worlds_mapped`), and white once every one is mapped.
-  - **Green gas giants**: the gas giant icon in `GREEN_GAS_GIANT` (`#3fd94a`), then the count, left out at none (`jump::green_giants`).
+    - The count is green (`exobio::geo_rgb()`) while any world it counts lacks this commander's `SAAScanComplete`, from this visit or an earlier one (`jump::World::mapped`), and white once every one is mapped.
+  - **Green gas giants**: the gas giant icon in `GREEN_GAS_GIANT` (`#3fd94a`) (`vector::green_giant()`), then the count, left out at none (`jump::green_giants`).
     - Nothing in a `Scan` says a gas giant is green; the game writes a `CodexEntry` named `$Codex_Ent_Green_…` when one is scanned, so that entry confirms it.
     - The entry's `BodyID` names the star, not the giant, so the giant confirmed is the one whose `Scan` carries the same `timestamp`, in either order (`exobio::Here::green`).
     - A gas giant the model predicts green and no entry has confirmed counts `~N`, after any confirmed count: `2`, `~1`, `2+~1`.
@@ -1057,7 +1078,7 @@ A standard application window beside the HUD, for what does not belong over the 
 - Closing it quits the app, HUD included; minimising it leaves the HUD running.
 - Both windows run on the UI thread and share one message loop.
 - The tabs are a Win32 tab control; `build.rs` embeds the manifest that selects common controls 6, without which they draw in the Windows 95 style.
-- The tabs run Stars, Exobiology, Aliens, POI, Geology, Bodies, Engineers, Carrier, Stats, Settings, Log, and the window opens on Stars, the first.
+- The tabs run Stars, Exobiology, Aliens, POI, Geology, Bodies, Engineers, Carrier, Stats, Legend, Settings, Log, and the window opens on Stars, the first.
   Each `*_TAB` constant in `win/main_window.rs` is both the tab's position and the index of its page in `pages`, which is filled by those constants, so reordering the tabs is a change to the constants and `TAB_NAMES` alone.
 - Every tab keeps one margin, `GAP` (8 px, scaled for DPI), between its content and the page's edges, and between the band of controls at the top and what lies below it: the Stars tab's dropdown, search box, lists and legend, the lists of the Engineers and Log tabs, the Aliens tab's table and legend, the Carrier tab's name field and cards (`carrier_card::PAD`), the Stats tab's charts (`stats::PAD`) and the Settings pages.
   The tab control's page is light, so a dark backdrop (`MainWindow::backdrop`, painted `TABLE_ROW` through `WM_CTLCOLORSTATIC`) lies under the tabs whose lists do not fill the page, and the margin reads as part of the dark panel.
@@ -1410,6 +1431,16 @@ Two line charts, one above the other, painted with GDI (`win/stats.rs`): finds v
 - Hovering a chart puts a crosshair on the nearest day and a tooltip naming the date, each kind's count that day and the total.
 - Both charts are re-read whenever the tab is opened.
 
+### The Legend tab
+
+One scrolling sheet of every icon the HUD and the maps draw, each with what it means under it, in sections: bodies, atmospheres, stars, the system line, exobiology, travel, and each map's marks (`win/legend.rs`).
+
+- It is compiled in and drawn by the same functions and colours as the HUD, never kept as a picture, so it cannot show an icon the HUD no longer draws and is sharp at any DPI.
+- `sections()` is the catalogue: **a new icon goes in there in the same change**.
+  Its tests fail when an entry draws nothing, when two entries of a section look alike, or when a star shape is missing; the genera and the map marks are read from their own lists.
+- An atmosphere has its own section instead of an entry per planet type, because its halo means the same round any disc.
+- The sheet is drawn once per width and DPI and then only copied while scrolling.
+
 ### The Settings tab
 
 Everything a player chooses about the HUD, each saved as a `setting` row the moment it changes and applied at once, without a restart (`prefs.rs`, `App::apply_prefs()`).
@@ -1499,6 +1530,7 @@ Each concern has exactly one home.
 | `win/overlay/mod.rs` | the window: per-pixel-alpha layered/topmost/no-activate, drag, placement, scale (`Style`), the per-pane dispatch of layout and drawing, and the GDI helpers every pane draws with | what is inside a pane |
 | `win/overlay/<pane>.rs` | one file per pane, its layout and its drawing: `travel` (Top), `nearest`, `status`, `clock`, `range`, `left`, `minimap` (Map), `system`, `coords`, `surface`, `plan`, `popup`, `marks`; and what panes share: `tables` (the target tables), `sheets` (the titled sheets), `parts` (the icon runs of the system line and the surface pane, and their centred lines) | the window, or another pane |
 | `win/vector.rs` | anti-aliased icons: strokes, per-pixel coverage, blending into the frame, and each icon's geometry | where an icon goes |
+| `win/legend.rs` | the Legend tab: the catalogue of every icon and what it means, and the scrolling sheet | an icon's geometry or colour |
 | `win/main_window.rs` | the application window, its tabs and the Log tab's tail of the run log | the HUD, the database |
 | `win/expected_table.rs` | the sortable expected-objects table, used by the Stars tab's list of a region's top sectors | where its rows come from |
 | `win/canvas.rs` | the galaxy canvas every map tab draws on: the region grid, zoom, hit testing, borders, region labels, caption, legend and the pulsing ship | what the colours mean |
@@ -1513,7 +1545,7 @@ Each concern has exactly one home.
 | `win/marks.rs` | the marks of the Aliens and codex maps, on the map, in a legend and in a table row | what a mark means |
 | `win/screen.rs` | the place and size of the game's window, and the primary screen's size | what is drawn there |
 | `prefs.rs` | the player's HUD choices: their `setting` names, defaults, allowed values and parsing | the controls, applying them |
-| `bands.rs` | the FSS range of each type of object, its label and icon family, and where the spectrum lies on screen | drawing |
+| `bands.rs` | the FSS range of each type of object, its label and icon family, a planet's atmosphere type and rings, and where the spectrum lies on screen | drawing |
 | `win/carrier_card.rs` | the Carrier tab's card: sections of labelled fields, Copy buttons, the Tritium sections from `market.rs` | where the carrier's fields come from (`app.rs`) |
 | `win/settings.rs` | the Settings tab's key buttons and click-to-rebind, and the prediction summary of visited systems | how a key is matched, where outcomes are recorded |
 | `market.rs` | the Tritium price thread | the window |
@@ -1701,7 +1733,8 @@ GDI draws no anti-aliased lines, and at the HUD's 19 px a curve built from them 
 
 - `win/vector.rs` describes an icon as round-ended strokes, samples each pixel's coverage 4 × 4, and blends the colour into the frame by that coverage.
 - It paints after the alpha pass, straight into the premultiplied pixels, so an edge pixel fades into whatever is beneath it, the dark panel or the game, instead of being given one of `apply_alpha`'s fixed alphas.
-- The DNA, volcano and body icons are drawn this way; `cargo test --release preview_icons -- --include-ignored` with `ICON_PREVIEW=<png>` (and `ICON_ZOOM`, default 8) writes each at 19 and 48 px for a look.
+- Every icon but the system, carrier and map-mark ones, which GDI draws, is drawn this way.
+- `cargo test legend_sheet -- --include-ignored` with `LEGEND_SHEET=<png>` writes the Legend tab's sheet for a look; `LEGEND_DPI=54` draws its icons at the HUD's 20 px.
 
 ### Width
 

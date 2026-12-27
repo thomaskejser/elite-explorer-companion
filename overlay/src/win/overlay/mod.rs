@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, CreatePen, Ellipse, Polygon, IntersectClipRect, SelectClipRgn, LineTo, MoveToEx, PS_SOLID, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint, CLIP_DEFAULT_PRECIS,
+    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, CreatePen, Ellipse, IntersectClipRect, SelectClipRgn, LineTo, MoveToEx, PS_SOLID, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint, CLIP_DEFAULT_PRECIS,
     CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DEFAULT_QUALITY,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint, FF_MODERN, FIXED_PITCH, FW_BOLD, FW_NORMAL, FillRect, GdiFlush,
     GetDC, GetTextExtentPoint32W, GetTextMetricsW, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, PAINTSTRUCT, ReleaseDC,
@@ -23,9 +23,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use crate::bands::{self, Family};
+use crate::bands::{self, Family, Look};
 use crate::win::screen;
-use crate::win::vector::{self, Icon};
+use crate::win::vector::{self, Beam, Icon};
 use crate::database::{MINIMAP_BLOCK_LY, MiniDensity};
 use crate::exobio::{self, BodyLine, BodyList, RowIcon, Sheet, SurfaceLine, Surveyed};
 use crate::jump::{self, HereLine, MapRoute, Panel, RoutePopup};
@@ -60,6 +60,7 @@ use system::*;
 use popup::*;
 use marks::*;
 pub use minimap::pulse_radius;
+pub(super) use parts::system_icon;
 pub use travel::standby_glow;
 
 pub const TICK_TIMER: usize = 1;
@@ -283,6 +284,7 @@ pub struct Overlay {
     bottom_y: Option<i32>,
     frame: Option<(i32, i32, i32, i32)>,
     backdrop: RefCell<Option<BackdropCache>>,
+    beams: RefCell<Vec<Beam>>,
     icons: RefCell<Vec<Icon>>,
     fonts: Fonts,
     style: Style,
@@ -335,6 +337,7 @@ impl Overlay {
                 bottom_y: None,
                 frame: None,
                 backdrop: RefCell::new(None),
+                beams: RefCell::new(Vec::new()),
                 icons: RefCell::new(Vec::new()),
                 fonts: make_fonts(hwnd, style.font_pt, style.scale),
                 style,
@@ -635,11 +638,15 @@ impl Overlay {
                     fill(mem, RECT { left: 0, top: 0, right: w, bottom: h }, PANEL_BG);
                     let _ = SetViewportOrgEx(mem, m, m, None);
                 }
+                self.beams.borrow_mut().clear();
                 self.icons.borrow_mut().clear();
                 self.draw(mem, &layout, scene);
                 let _ = SetViewportOrgEx(mem, 0, 0, None);
                 let _ = GdiFlush();
                 apply_alpha(pixels, w as usize, h as usize, m as usize, self.opacity, backdrop.as_deref());
+                for beam in self.beams.borrow().iter() {
+                    beam.paint_at(pixels, w, h, self.opacity, m);
+                }
                 for icon in self.icons.borrow().iter() {
                     icon.paint_at(pixels, w, h, self.opacity, m);
                 }
@@ -842,20 +849,6 @@ pub(super) fn dot(dc: HDC, at: POINT, r: i32, c: Rgb) {
         let old_brush = SelectObject(dc, HGDIOBJ(brush.0));
         let old_pen = SelectObject(dc, HGDIOBJ(pen.0));
         let _ = Ellipse(dc, at.x - r, at.y - r, at.x + r + 1, at.y + r + 1);
-        SelectObject(dc, old_pen);
-        SelectObject(dc, old_brush);
-        let _ = DeleteObject(HGDIOBJ(pen.0));
-        let _ = DeleteObject(HGDIOBJ(brush.0));
-    }
-}
-
-fn polygon(dc: HDC, corners: &[POINT], c: Rgb) {
-    unsafe {
-        let brush = CreateSolidBrush(colorref(c));
-        let pen = CreatePen(PS_SOLID, 1, colorref(c));
-        let old_brush = SelectObject(dc, HGDIOBJ(brush.0));
-        let old_pen = SelectObject(dc, HGDIOBJ(pen.0));
-        let _ = Polygon(dc, corners);
         SelectObject(dc, old_pen);
         SelectObject(dc, old_brush);
         let _ = DeleteObject(HGDIOBJ(pen.0));

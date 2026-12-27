@@ -2746,7 +2746,7 @@ impl App {
         let green = jump::green_giants(self.here.green_giants());
         let pois = (!self.system_map.pois.is_empty()).then(|| self.system_map.pois.len().to_string());
         let carriers_shut = jump::carriers_shut(&known);
-        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(known.worlds, self.here.worlds(), self.here.worlds_mapped(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
+        HereLine { bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(&known.worlds, &self.here.worlds(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
     }
 
     fn fold_here(&mut self, e: &Value) -> bool {
@@ -2835,7 +2835,7 @@ impl App {
 
     fn rebuild_exobio(&mut self) {
         self.exo_plan = exobio::nearby_sheet(&self.exo_near, database::EXOBIO_RANGE_LY).into_iter().collect();
-        self.system_list = exobio::body_list(self.here.system.as_deref(), &self.system_map);
+        self.system_list = exobio::body_list(&self.here, &self.system_map);
         self.system_sheets = exobio::system_sheets(&self.system_map);
     }
 

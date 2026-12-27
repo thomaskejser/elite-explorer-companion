@@ -1,8 +1,63 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Air {
+    Ammonia,
+    Argon,
+    CarbonDioxide,
+    EarthLike,
+    Helium,
+    Metallic,
+    Methane,
+    Neon,
+    Nitrogen,
+    Oxygen,
+    Silicate,
+    SulphurDioxide,
+    Water,
+}
+
+const AIR_WORDS: [(&str, Air); 14] = [
+    ("earth", Air::EarthLike),
+    ("ammonia", Air::Ammonia),
+    ("sulphur", Air::SulphurDioxide),
+    ("sulfur", Air::SulphurDioxide),
+    ("carbon", Air::CarbonDioxide),
+    ("silicate", Air::Silicate),
+    ("metallic", Air::Metallic),
+    ("argon", Air::Argon),
+    ("helium", Air::Helium),
+    ("methane", Air::Methane),
+    ("neon", Air::Neon),
+    ("nitrogen", Air::Nitrogen),
+    ("oxygen", Air::Oxygen),
+    ("water", Air::Water),
+];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Look {
+    pub air: Option<Air>,
+    pub ringed: bool,
+}
+
+impl Look {
+    pub fn of(family: Family, atmosphere: Option<&str>, ringed: bool) -> Look {
+        let named = atmosphere.map(str::to_lowercase).and_then(|a| AIR_WORDS.iter().find(|(word, _)| a.contains(word)).map(|(_, air)| *air));
+        let air = match family {
+            Family::Gas => None,
+            Family::EarthLike => Some(Air::EarthLike),
+            _ => named,
+        };
+        Look { air, ringed }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Family {
     Signal,
     Asteroid,
     Rock,
+    HighMetal,
+    MetalRich,
+    RockyIce,
     Ice,
     EarthLike,
     Ammonia,

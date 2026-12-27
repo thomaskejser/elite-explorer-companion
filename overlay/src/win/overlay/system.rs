@@ -104,7 +104,7 @@ impl Overlay {
             let ty = y + inset + 1 + BD;
             let mid = (y + b.row_h / 2) as f64 + 0.5;
             let at = |x: i32| [x as f64 + half, mid];
-            icons.extend(vector::body(at(pad), half, family_rgb(line.family), family_core(line.family)));
+            icons.extend(vector::planet(at(pad), half, line.family, line.look));
             text(dc, f.row, b.name_x, ty, &line.name, CLOCK_TEXT);
             if line.flag {
                 icons.extend(vector::flag(at(b.flag_x), size, CLOCK_TEXT, FIRST_FOOTFALL));

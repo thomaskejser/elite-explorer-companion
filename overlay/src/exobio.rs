@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Value, json};
 
-use crate::bands::Family;
+use crate::bands::{Family, Look};
 use crate::ggg;
 use crate::database::{ExoSystemRow, GenusOdds, SystemBodyRow, SystemMap};
+use crate::jump::{WORLDS, World};
 use crate::lookup::KnownBody;
 use crate::table::light_years;
 use crate::theme::{CLOCK_TEXT, Rgb, Role};
@@ -15,13 +16,13 @@ pub const NEARBY_ROWS: i64 = 8;
 pub const SAMPLES: u8 = 3;
 const BROWN_DWARF_T: &str = "T";
 const BROWN_DWARF_Y: &str = "Y";
-const WORLD_CLASSES: [&str; 3] = ["Earthlike body", "Water world", "Ammonia world"];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Body {
     pub name: String,
     pub cls: Option<String>,
     pub atmo: Option<String>,
+    pub look: Look,
     pub temp: Option<f64>,
     pub ls: Option<f64>,
     pub landable: Option<bool>,
@@ -86,11 +87,12 @@ impl Surface {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Surveyed {
-    Star(String),
-    Planets(Family),
+    Star(String, bool),
+    Planets(Family, Look),
 }
 
 const BELT_CLUSTER: &str = "Belt Cluster";
+const RING: &str = "Ring";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Here {
@@ -111,6 +113,7 @@ pub struct Here {
     pub mapped: BTreeSet<i64>,
     pub green: BTreeSet<i64>,
     pub stars: BTreeMap<i64, String>,
+    ringed_stars: BTreeSet<i64>,
     pub sampling: Option<Sampling>,
     green_codex: Option<String>,
     last_giant: Option<(String, i64)>,
@@ -127,6 +130,10 @@ fn id(e: &Value, key: &str) -> Option<i64> {
 
 fn text<'a>(e: &'a Value, key: &str) -> Option<&'a str> {
     e.get(key).and_then(Value::as_str)
+}
+
+fn ringed(e: &Value) -> bool {
+    e.get("Rings").and_then(Value::as_array).is_some_and(|r| r.iter().any(|r| text(r, "Name").is_some_and(|n| n.ends_with(RING))))
 }
 
 impl Here {
@@ -169,6 +176,7 @@ impl Here {
                 let mut changed = id(e, "BodyID").is_some_and(|b| self.scanned.insert(b)) | self.note_first(e);
                 if let (Some(b), Some(t)) = (id(e, "BodyID"), text(e, "StarType")) {
                     changed |= self.stars.insert(b, t.to_string()).as_deref() != Some(t);
+                    changed |= ringed(e) && self.ringed_stars.insert(b);
                 }
                 let arrival = e.get("DistanceFromArrivalLS").and_then(Value::as_f64).is_some_and(|d| d < 1e-3);
                 if !arrival {
@@ -191,6 +199,7 @@ impl Here {
                 let before = body.clone();
                 body.cls = text(e, "PlanetClass").map(String::from);
                 body.atmo = text(e, "Atmosphere").filter(|a| !a.is_empty()).map(String::from);
+                body.look = Look::of(family_of_class(body.cls.as_deref()), text(e, "AtmosphereType"), ringed(e));
                 body.temp = e.get("SurfaceTemperature").and_then(Value::as_f64);
                 body.ls = e.get("DistanceFromArrivalLS").and_then(Value::as_f64);
                 body.landable = e.get("Landable").and_then(Value::as_bool);
@@ -337,31 +346,45 @@ impl Here {
 
     pub fn survey(&self) -> Vec<(Surveyed, usize)> {
         let mut stars: Vec<(Surveyed, usize)> = Vec::new();
-        for class in self.stars.values() {
-            match stars.iter_mut().find(|(s, _)| *s == Surveyed::Star(class.clone())) {
+        for (id, class) in &self.stars {
+            let star = Surveyed::Star(class.clone(), self.ringed_stars.contains(id));
+            match stars.iter_mut().find(|(s, _)| *s == star) {
                 Some((_, n)) => *n += 1,
-                None => stars.push((Surveyed::Star(class.clone()), 1)),
+                None => stars.push((star, 1)),
             }
         }
-        let planets = |f: Family| self.bodies.iter().filter(|(id, b)| self.scanned.contains(id) && b.cls.is_some() && family_of_class(b.cls.as_deref()) == f).count();
-        stars.into_iter().chain([Family::Gas, Family::Rock, Family::Ice].map(|f| (Surveyed::Planets(f), planets(f)))).filter(|(_, n)| *n > 0).collect()
+        let planets = |f: Family| {
+            let mut looks: BTreeMap<Look, usize> = BTreeMap::new();
+            for (_, b) in self.scanned_planets().filter(|(_, b)| family_of_class(b.cls.as_deref()) == f) {
+                *looks.entry(b.look).or_default() += 1;
+            }
+            looks.into_iter().map(move |(look, n)| (Surveyed::Planets(f, look), n))
+        };
+        stars.into_iter().chain([Family::Gas, Family::MetalRich, Family::HighMetal, Family::Rock, Family::RockyIce, Family::Ice].into_iter().flat_map(planets)).collect()
+    }
+
+    fn scanned_planets(&self) -> impl Iterator<Item = (i64, &Body)> {
+        self.bodies.iter().filter(|(id, b)| self.scanned.contains(id) && b.cls.is_some()).map(|(id, b)| (*id, b))
     }
 
     pub fn all_scanned(&self) -> bool {
         self.complete || self.body_count.is_some_and(|n| n > 0 && self.scanned.len() as i64 >= n)
     }
 
-    pub fn worlds(&self) -> [usize; 3] {
-        WORLD_CLASSES.map(|c| self.bodies.values().filter(|b| b.cls.as_deref() == Some(c)).count())
+    pub fn worlds(&self) -> Vec<World> {
+        self.scanned_planets()
+            .map(|(id, b)| World { id, family: family_of_class(b.cls.as_deref()), look: b.look, mapped: self.mapped.contains(&id) })
+            .filter(|w| WORLDS.contains(&w.family))
+            .collect()
+    }
+
+    pub fn look_of(&self, short: &str) -> Look {
+        self.bodies.values().find(|b| self.short(&b.name).eq_ignore_ascii_case(short)).map(|b| b.look).unwrap_or_default()
     }
 
     pub fn green_giants(&self) -> (usize, usize) {
         let predicted = self.bodies.iter().filter(|(id, b)| b.green_predicted && !self.green.contains(id)).count();
         (self.green.len(), predicted)
-    }
-
-    pub fn worlds_mapped(&self) -> [usize; 3] {
-        WORLD_CLASSES.map(|c| self.bodies.iter().filter(|(id, b)| b.cls.as_deref() == Some(c) && self.mapped.contains(id)).count())
     }
 
     pub fn signals(&self) -> (usize, i64, i64) {
@@ -396,6 +419,7 @@ impl Here {
             if body.cls.is_none() {
                 body.cls = k.cls.clone();
                 body.atmo = k.atmo.clone();
+                body.look = k.look;
                 body.temp = k.temp;
                 body.landable = k.landable;
                 body.volcanism = k.volcanism.clone();
@@ -522,14 +546,17 @@ fn genus_text(g: &GenusOdds) -> String {
     }
 }
 
-fn family_of_class(class: Option<&str>) -> Family {
+pub fn family_of_class(class: Option<&str>) -> Family {
     let c = class.unwrap_or("").to_lowercase();
     match c.as_str() {
-        "earthlike body" => Family::EarthLike,
+        "earthlike body" | "earth-like world" => Family::EarthLike,
         "water world" => Family::Water,
         "ammonia world" => Family::Ammonia,
         c if c.contains("giant") => Family::Gas,
-        c if c.contains("icy") || c.contains("ice") => Family::Ice,
+        c if c.contains("high metal") => Family::HighMetal,
+        c if c.contains("metal") => Family::MetalRich,
+        c if c.contains("rocky ice") => Family::RockyIce,
+        c if c.contains("icy") => Family::Ice,
         _ => Family::Rock,
     }
 }
@@ -539,7 +566,10 @@ fn family_of(kind: &str) -> Family {
         "Earth-like" => Family::EarthLike,
         "Water world" => Family::Water,
         "Ammonia world" => Family::Ammonia,
-        "Icy" | "Rocky ice" => Family::Ice,
+        "Icy" => Family::Ice,
+        "Rocky ice" => Family::RockyIce,
+        "HMC" => Family::HighMetal,
+        "Metal-rich" => Family::MetalRich,
         k if k.contains("giant") => Family::Gas,
         _ => Family::Rock,
     }
@@ -548,6 +578,7 @@ fn family_of(kind: &str) -> Family {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BodyLine {
     pub family: Family,
+    pub look: Look,
     pub name: String,
     pub flag: bool,
     pub genera: Vec<(String, String, bool)>,
@@ -569,7 +600,7 @@ fn designation_order(body: &str) -> Vec<(bool, u64, String)> {
     body.split_whitespace().map(|t| t.parse::<u64>().map_or_else(|_| (true, 0, t.to_lowercase()), |n| (false, n, String::new()))).collect()
 }
 
-pub fn body_list(system: Option<&str>, map: &SystemMap) -> Option<BodyList> {
+pub fn body_list(here: &Here, map: &SystemMap) -> Option<BodyList> {
     if map.bodies.is_empty() {
         return None;
     }
@@ -579,6 +610,7 @@ pub fn body_list(system: Option<&str>, map: &SystemMap) -> Option<BodyList> {
         .into_iter()
         .map(|r| BodyLine {
             family: family_of(&r.kind),
+            look: here.look_of(&r.body),
             name: r.body.to_uppercase(),
             flag: r.first_footfall,
             genera: r.genera.iter().map(|g| (g.genus.clone(), genus_text(g), g.new)).collect(),
@@ -590,7 +622,7 @@ pub fn body_list(system: Option<&str>, map: &SystemMap) -> Option<BodyList> {
         })
         .collect();
     let total: f64 = map.bodies.iter().filter_map(|r| r.cr).sum();
-    Some(BodyList { title: format!("Targets: {}", system.unwrap_or("")), total: credits(Some(total)), lines })
+    Some(BodyList { title: format!("Targets: {}", here.system.as_deref().unwrap_or("")), total: credits(Some(total)), lines })
 }
 
 pub fn system_sheets(map: &SystemMap) -> Vec<Sheet> {
@@ -740,6 +772,7 @@ pub fn nearby_sheet(rows: &[ExoSystemRow], range_ly: f64) -> Option<Sheet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bands::Air;
 
     fn ev(s: &str) -> Value {
         serde_json::from_str(s).unwrap()
@@ -964,11 +997,12 @@ mod tests {
         let mut h = Here::at(7, "X");
         assert!(h.fold(&ev(r#"{"event":"Scan","BodyName":"X 1","BodyID":1,"SystemAddress":7,"PlanetClass":"Water world"}"#)));
         assert!(h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":2,"SystemAddress":7,"PlanetClass":"Water world"}"#)));
-        assert_eq!(h.worlds_mapped(), [0, 0, 0]);
+        let mapped = |h: &Here| h.worlds().iter().map(|w| (w.id, w.family, w.mapped)).collect::<Vec<_>>();
+        assert_eq!(mapped(&h), [(1, Family::Water, false), (2, Family::Water, false)]);
         assert!(h.fold(&ev(r#"{"event":"SAAScanComplete","BodyName":"X 1","BodyID":1,"SystemAddress":7}"#)));
-        assert_eq!((h.worlds(), h.worlds_mapped()), ([0, 2, 0], [0, 1, 0]));
+        assert_eq!(mapped(&h), [(1, Family::Water, true), (2, Family::Water, false)]);
         assert!(!h.fold(&ev(r#"{"event":"SAAScanComplete","BodyName":"Y 2","BodyID":2,"SystemAddress":8}"#)));
-        assert_eq!(h.worlds_mapped(), [0, 1, 0]);
+        assert_eq!(mapped(&h), [(1, Family::Water, true), (2, Family::Water, false)]);
     }
 
     #[test]
@@ -1004,14 +1038,16 @@ mod tests {
         h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":6}"#));
         h.seed(&[KnownBody { id: 9, name: "X 9".into(), cls: Some("Icy body".into()), ..KnownBody::default() }]);
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X","BodyID":0,"SystemAddress":7,"StarType":"K","DistanceFromArrivalLS":0.0}"#));
-        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 1","BodyID":1,"SystemAddress":7,"PlanetClass":"Sudarsky class I gas giant"}"#));
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 1","BodyID":1,"SystemAddress":7,"PlanetClass":"Sudarsky class I gas giant","Rings":[{"Name":"X 1 A Ring"}]}"#));
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":2,"SystemAddress":7,"PlanetClass":"High metal content body"}"#));
-        h.fold(&ev(r#"{"event":"Scan","BodyName":"X B","BodyID":4,"SystemAddress":7,"StarType":"M","DistanceFromArrivalLS":900.0}"#));
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X B","BodyID":4,"SystemAddress":7,"StarType":"M","DistanceFromArrivalLS":900.0,"Rings":[{"Name":"X B A Belt"}]}"#));
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X C","BodyID":5,"SystemAddress":7,"StarType":"K","DistanceFromArrivalLS":1900.0}"#));
-        assert_eq!(h.survey(), vec![(Surveyed::Star("K".into()), 2), (Surveyed::Star("M".into()), 1), (Surveyed::Planets(Family::Gas), 1), (Surveyed::Planets(Family::Rock), 1)]);
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X D","BodyID":6,"SystemAddress":8,"StarType":"Y","DistanceFromArrivalLS":1900.0}"#));
+        let plain = Look::default();
+        assert_eq!(h.survey(), vec![(Surveyed::Star("K".into(), false), 2), (Surveyed::Star("M".into(), false), 1), (Surveyed::Planets(Family::Gas, Look { ringed: true, ..plain }), 1), (Surveyed::Planets(Family::HighMetal, plain), 1)]);
         assert!(!h.all_scanned());
-        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 3","BodyID":3,"SystemAddress":7,"PlanetClass":"Rocky ice body"}"#));
-        assert_eq!(h.survey().last(), Some(&(Surveyed::Planets(Family::Ice), 1)));
+        h.fold(&ev(r#"{"event":"Scan","BodyName":"X 3","BodyID":3,"SystemAddress":7,"PlanetClass":"Rocky ice body","AtmosphereType":"NeonRich"}"#));
+        assert_eq!(h.survey().last(), Some(&(Surveyed::Planets(Family::RockyIce, Look { air: Some(Air::Neon), ringed: false }), 1)));
         assert!(h.all_scanned());
     }
 
@@ -1032,7 +1068,7 @@ mod tests {
         h.fold(&ev(r#"{"event":"FSSBodySignals","BodyID":4,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Geological;","Count":1}]}"#));
         assert_eq!(h.signals(), (1, 2, 4));
         h.fold(&ev(r#"{"event":"Scan","BodyName":"X 2","BodyID":5,"SystemAddress":7,"PlanetClass":"Water world"}"#));
-        assert_eq!(h.worlds(), [0, 1, 0]);
+        assert_eq!(h.worlds(), [World { id: 5, family: Family::Water, look: Look::default(), mapped: false }]);
         assert!(h.fold(&ev(r#"{"event":"FSSAllBodiesFound","SystemAddress":7,"Count":12}"#)));
         assert!(h.complete);
         assert!(!h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":8,"BodyCount":3}"#)));
@@ -1121,6 +1157,18 @@ mod tests {
         assert_eq!((h.bio_named(), shown(&h)[0].as_str()), (2, "Bacterium 1 false"));
     }
 
+    #[test]
+    fn every_planet_type_has_its_family_by_either_feeds_name() {
+        let same = |names: &[&str], family| assert!(names.iter().all(|n| family_of_class(Some(n)) == family), "{names:?}");
+        same(&["High metal content body", "High metal content world"], Family::HighMetal);
+        same(&["Metal rich body", "Metal-rich body"], Family::MetalRich);
+        same(&["Rocky ice body", "Rocky Ice world"], Family::RockyIce);
+        same(&["Rocky body"], Family::Rock);
+        same(&["Icy body"], Family::Ice);
+        same(&["Earthlike body", "Earth-like world"], Family::EarthLike);
+        same(&["Water giant", "Class I gas giant", "Gas giant with water-based life"], Family::Gas);
+    }
+
     fn target(body: &str) -> SystemBodyRow {
         SystemBodyRow { body: body.into(), kind: "Rocky".into(), ls: Some(1234.4), ..SystemBodyRow::default() }
     }
@@ -1128,7 +1176,7 @@ mod tests {
     #[test]
     fn lists_the_bodies_by_designation_with_numbers_compared_as_numbers() {
         let map = SystemMap { bodies: ["10 a", "2", "A 1", "1 b", "1", "1 a", "B 3"].map(target).to_vec(), pois: Vec::new() };
-        let names: Vec<String> = body_list(None, &map).unwrap().lines.into_iter().map(|l| l.name).collect();
+        let names: Vec<String> = body_list(&Here::default(), &map).unwrap().lines.into_iter().map(|l| l.name).collect();
         assert_eq!(names, ["1", "1 A", "1 B", "2", "10 A", "A 1", "B 3"]);
     }
 
@@ -1153,19 +1201,22 @@ mod tests {
             ],
             pois: vec![("Guardian Codex".into(), "guardian, on a surface".into(), "4".into())],
         };
-        let list = body_list(Some("X"), &map).unwrap();
+        let mut here = Here::at(7, "X");
+        here.fold(&ev(r#"{"event":"Scan","BodyName":"X 6","BodyID":6,"SystemAddress":7,"PlanetClass":"Water world","AtmosphereType":"ArgonRich","Rings":[{"Name":"X 6 A Ring"}]}"#));
+        let list = body_list(&here, &map).unwrap();
         assert_eq!((list.title.as_str(), list.total.as_str()), ("Targets: X", "17.5M"));
         let l = &list.lines;
         assert_eq!((l[0].family, l[0].name.as_str(), l[0].flag), (Family::Rock, "1 A", true));
         assert_eq!(l[0].genera, vec![("Stratum".to_string(), "12.4M".to_string(), true), ("Bacterium".to_string(), "2.1M".to_string(), false)]);
         assert_eq!((l[0].bio.clone(), l[0].value.as_str()), (None, "14.5M"));
         assert_eq!((l[1].family, l[1].genera.clone(), l[1].value.as_str()), (Family::Ice, vec![("Bacterium".to_string(), "53%".to_string(), false)], ""));
-        assert_eq!((l[2].family, l[2].geo.clone(), l[2].pois.as_deref()), (Family::Rock, Some(("4".into(), Role::Confirmed.rgb())), Some("2")));
+        assert_eq!((l[2].family, l[2].geo.clone(), l[2].pois.as_deref()), (Family::HighMetal, Some(("4".into(), Role::Confirmed.rgb())), Some("2")));
         assert_eq!(l[0].pois, None);
+        assert_eq!((l[3].look, l[4].look), (Look { air: Some(Air::Argon), ringed: true }, Look::default()));
         assert_eq!((l[3].family, l[3].bio.as_deref(), l[3].dss.as_deref()), (Family::Water, Some("2"), None));
         assert_eq!((l[4].family, l[4].dss.as_deref(), l[4].value.as_str()), (Family::EarthLike, Some("4.4M"), ""));
         assert_eq!(system_sheets(&map)[0].rows[0], (vec!["Guardian Codex".to_string(), "guardian, on a surface".to_string(), "4".to_string()], Role::Poi));
-        assert_eq!(body_list(Some("X"), &SystemMap::default()), None);
+        assert_eq!(body_list(&here, &SystemMap::default()), None);
         assert!(system_sheets(&SystemMap::default()).is_empty());
     }
 

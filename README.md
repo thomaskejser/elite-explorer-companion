@@ -95,6 +95,7 @@ Closing it quits the program, HUD included.
 | Engineers  | The nearest engineer for each module type at grade 5, and for each Odyssey suit and weapon modification.                                                                                                               |
 | Carrier    | Your fleet carrier's position, jump state and Tritium, the planned route to a destination you set, and where to buy Tritium.                                                                                           |
 | Stats      | Your finds, and the finds you visited, per day and kind.                                                                                                                                                               |
+| Legend     | Every icon in the HUD and on the maps, with what it means: planets and their atmospheres and rings, stars, exobiology and map marks.                                                                                   |
 | Settings   | Every choice about the HUD, and how the predictions fared in the systems you visited.                                                                                                                                  |
 | Log        | The program's run log, live.                                                                                                                                                                                           |
 

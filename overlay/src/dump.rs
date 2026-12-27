@@ -49,8 +49,8 @@ fn system_map_json(here: &Here, map: &SystemMap) -> Value {
                    "first_footfall": b.first_footfall, "chance": b.chance, "cr": b.cr, "genera": b.genera.iter().map(|g| json!([g.genus, g.chance, g.cr])).collect::<Vec<_>>(), "geo_new": b.geo_new, "pois": b.pois})
         })
         .collect();
-    let list = exobio::body_list(here.system.as_deref(), map).map(|l| {
-        let lines: Vec<Value> = l.lines.iter().map(|b| json!({"name": b.name, "family": format!("{:?}", b.family), "flag": b.flag, "genera": b.genera, "bio": b.bio, "geo": b.geo.as_ref().map(|g| &g.0), "pois": b.pois, "dss": b.dss, "value": b.value})).collect();
+    let list = exobio::body_list(here, map).map(|l| {
+        let lines: Vec<Value> = l.lines.iter().map(|b| json!({"name": b.name, "family": format!("{:?}", b.family), "air": b.look.air.map(|a| format!("{a:?}")), "ringed": b.look.ringed, "flag": b.flag, "genera": b.genera, "bio": b.bio, "geo": b.geo.as_ref().map(|g| &g.0), "pois": b.pois, "dss": b.dss, "value": b.value})).collect();
         json!({"title": l.title, "total": l.total, "lines": lines})
     });
     let sheets: Vec<Value> = exobio::system_sheets(map)

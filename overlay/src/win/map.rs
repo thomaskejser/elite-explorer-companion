@@ -28,7 +28,7 @@ use super::vector;
 
 const ZOOM_MARGIN_COLUMNS: f64 = 0.5;
 const PICK_EDGE: i32 = 2;
-const DOT: i32 = 1;
+pub const DOT: i32 = 1;
 const LABEL_PAD: i32 = 4;
 const LABEL_MIN_PERCENT: i32 = 75;
 const LABEL_MAX_PERCENT: i32 = 160;

@@ -12,10 +12,6 @@ pub(super) struct RouteBox {
     pub(super) height: i32,
 }
 
-pub(super) fn arrow_right(dc: HDC, tip: POINT, h: i32, half: i32, c: Rgb) {
-    polygon(dc, &[tip, POINT { x: tip.x - h, y: tip.y - half }, POINT { x: tip.x - h, y: tip.y + half }], c);
-}
-
 pub(super) fn hop_colour(leg: &jump::Leg) -> Rgb {
     match (leg.flown, leg.boosted) {
         (true, true) => JUMP_TEAL_DIM,
@@ -23,6 +19,10 @@ pub(super) fn hop_colour(leg: &jump::Leg) -> Rgb {
         (true, false) => JUMP_DIM,
         (false, false) => JUMP_ORANGE,
     }
+}
+
+fn beam_colours(leg: &jump::Leg) -> (Rgb, Rgb) {
+    (hop_colour(leg), if leg.boosted { JUMP_TEAL_CORE } else { JUMP_ORANGE_CORE })
 }
 
 pub fn standby_glow(ms: u64) -> f64 {
@@ -108,21 +108,19 @@ impl Overlay {
         let (here_x, xs) = self.route_xs(p, b);
         let ahead = jump::ahead(p);
         let glow = |rgb: Rgb| scene.hyper_glow.map_or(rgb, |g| mix(rgb, PANEL_BG, HYPER_REST * (1.0 - g)));
-        let bar = |from: i32, to: i32, rgb: Rgb| {
-            if to > from {
-                let top = b.line_y - self.px(JUMP_BAR) / 2;
-                fill(dc, RECT { left: from, top, right: to, bottom: top + self.px(JUMP_BAR) }, rgb);
+        let beam = |left: i32, right: i32, (rgb, core_rgb): (Rgb, Rgb)| {
+            if right > left {
+                self.beams.borrow_mut().push(Beam { left, right, y: b.line_y, core: self.px(ROUTE_BEAM_CORE), reach: self.px(ROUTE_BEAM_REACH), rgb, core_rgb });
             }
         };
+        let on_line = |x: i32| [x as f64 + 0.5, b.line_y as f64 + 0.5];
         let tick = |x: i32, scoopable: bool, rgb: Rgb| {
             let t = if scoopable { self.px(ROUTE_TICK) } else { self.px(ROUTE_TICK_SHORT) };
-            let left = x - self.px(ROUTE_TICK_H) / 2;
-            fill(dc, RECT { left, top: b.line_y - t, right: left + self.px(ROUTE_TICK_H), bottom: b.line_y + t + 1 }, rgb);
+            self.icons.borrow_mut().push(vector::tick(on_line(x), t as f64, self.px(ROUTE_TICK_H) as f64, rgb));
         };
         let reach = |class: Option<&str>, system: &str| (vector::star_reach(jump::star_shape(class, system)) * b.icon as f64).ceil() as i32 + self.px(ROUTE_STAR_PAD);
         let star = |x: i32, class: Option<&str>, system: &str| {
-            let centre = [x as f64 + 0.5, b.line_y as f64 + 0.5];
-            self.icons.borrow_mut().extend(vector::star(jump::star_shape(class, system), centre, b.icon as f64, jump::target_rgb(class, system)));
+            self.icons.borrow_mut().extend(vector::star(jump::star_shape(class, system), on_line(x), b.icon as f64, jump::target_rgb(class, system)));
         };
         let detailed: Vec<bool> = (0..ahead.len()).map(|j| p.lookahead.iter().any(|s| s.at == j)).collect();
         let mut icon_right = i32::MIN;
@@ -151,13 +149,14 @@ impl Overlay {
         };
         if let (Some(here), Some(&first), Some(next)) = (&p.here, xs.first(), ahead.first()) {
             let tip = first - clear[0];
-            bar(here_x + reach(p.here_class.as_deref(), here), tip, glow(hop_colour(next)));
+            let (rgb, core_rgb) = beam_colours(next);
+            beam(here_x + reach(p.here_class.as_deref(), here), tip, (glow(rgb), glow(core_rgb)));
             if tip - here_x > b.icon {
-                arrow_right(dc, POINT { x: tip, y: b.line_y }, self.px(ROUTE_ARROW_H), self.px(ROUTE_ARROW_HALF), glow(ROUTE_NEXT));
+                self.icons.borrow_mut().push(vector::arrow_right(on_line(tip), self.px(ROUTE_ARROW_H) as f64, self.px(ROUTE_ARROW_HALF) as f64, glow(ROUTE_NEXT)));
             }
         }
         for j in 1..ahead.len() {
-            bar(xs[j - 1] + clear[j - 1], xs[j] - clear[j], hop_colour(&ahead[j]));
+            beam(xs[j - 1] + clear[j - 1], xs[j] - clear[j], beam_colours(&ahead[j]));
         }
         let markers: Vec<(i32, &str)> = p.here.iter().map(|h| (here_x, h.as_str())).chain(ahead.iter().zip(&xs).map(|(l, &x)| (x, l.system.as_str()))).collect();
         self.draw_sectors(dc, b, &markers);
