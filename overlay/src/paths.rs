@@ -22,7 +22,7 @@ fn known_folder(id: &GUID) -> Option<PathBuf> {
     }
 }
 
-fn local_app_data() -> PathBuf {
+pub fn local_app_data() -> PathBuf {
     known_folder(&FOLDERID_LocalAppData).unwrap_or_else(std::env::temp_dir)
 }
 
@@ -42,27 +42,10 @@ pub fn adopt_legacy_data_dir() {
     }
 }
 
-pub fn journal_dir() -> PathBuf {
+pub fn saved_games() -> PathBuf {
     known_folder(&FOLDERID_SavedGames)
         .or_else(|| std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Saved Games")))
         .unwrap_or_default()
-        .join("Frontier Developments")
-        .join("Elite Dangerous")
-}
-
-pub fn game_bindings() -> Option<PathBuf> {
-    let dir = local_app_data().join("Frontier Developments").join("Elite Dangerous").join("Options").join("Bindings");
-    let modified = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    let newest = |paths: Vec<PathBuf>| paths.into_iter().max_by_key(modified);
-    let entries: Vec<PathBuf> = std::fs::read_dir(&dir).ok()?.flatten().map(|e| e.path()).collect();
-    let named = |ext: &str| entries.iter().filter(|p| p.extension().is_some_and(|e| e == ext)).cloned().collect::<Vec<_>>();
-    let preset = std::fs::read_to_string(newest(named("start"))?).ok()?.lines().map(str::trim).find(|l| !l.is_empty())?.to_string();
-    newest(
-        named("binds")
-            .into_iter()
-            .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{preset}."))))
-            .collect(),
-    )
 }
 
 fn exe_dir() -> Option<PathBuf> {

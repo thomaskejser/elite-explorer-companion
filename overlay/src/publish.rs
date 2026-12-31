@@ -6,7 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
-use crate::journal::{event_name, journals, parse, read_lossy};
+use crate::game_api::journal::{event_name, journals, latest_journal};
+use crate::game_api::{parse, read_lossy};
 
 const EDSM_URL: &str = "https://www.edsm.net/api-journal-v1";
 const EDSM_DISCARD_URL: &str = "https://www.edsm.net/api-journal-v1/discard";
@@ -401,7 +402,7 @@ fn eddn_message(scan: &Value, ctx: &Context) -> Result<Value, String> {
 
 fn current_context(dir: &Path, until: &str) -> Context {
     let mut ctx = Context::default();
-    let Some(path) = crate::journal::latest_journal(dir) else { return ctx };
+    let Some(path) = latest_journal(dir) else { return ctx };
     let Some(text) = read_lossy(&path) else { return ctx };
     let wanted: Vec<&str> = CONTEXT_EVENTS.iter().chain(&ARRIVALS).copied().collect();
     for e in text.lines().filter(|l| event_of(l, &wanted)).filter_map(parse) {

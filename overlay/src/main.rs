@@ -12,14 +12,16 @@ mod engineers;
 mod bands;
 mod exobio;
 mod exobio_codex;
+mod game_api;
 mod ggg;
 mod sirius;
-mod journal;
+mod hud;
 mod jump;
 mod lookup;
 mod kdtree;
 mod kinds;
 mod lights;
+mod loadout;
 mod log;
 mod carriers;
 mod market;
@@ -29,6 +31,8 @@ mod paths;
 mod prefs;
 mod publish;
 mod neutron_route;
+mod notice;
+mod refuel;
 mod route;
 mod row;
 mod session;
@@ -38,6 +42,8 @@ mod theme;
 mod timing;
 mod tour;
 mod trace;
+mod unsold;
+mod unusual;
 mod voice;
 mod win;
 
@@ -49,9 +55,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, MA_NOACTIVATE, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostQuitMessage,
-    TranslateMessage, WM_DESTROY, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-    WM_MOUSEMOVE, WM_PAINT, WM_TIMER,
+    DispatchMessageW, GetMessageW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostQuitMessage,
+    TranslateMessage, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WM_TIMER,
 };
 use windows::core::PCWSTR;
 
@@ -59,7 +64,7 @@ use crate::app::App;
 use crate::args::Args;
 use crate::dbworker::DbWorker;
 use crate::win::main_window::MainWindow;
-use crate::win::overlay::{HYPER_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Pane, Style, TICK_TIMER};
+use crate::hud::{HYPER_TIMER, NOTICE_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Pane, Style, TICK_TIMER};
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -93,6 +98,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     a.step_hyper();
                 } else if wparam.0 == PLAN_TIMER {
                     a.step_plan();
+                } else if wparam.0 == NOTICE_TIMER {
+                    a.step_notice();
                 } else {
                     a.step_flash();
                 }
@@ -107,19 +114,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
         }
         WM_ERASEBKGND => LRESULT(1),
-        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
-        WM_LBUTTONDOWN => {
-            with_app(|a| a.pane_mut(hwnd).mouse_down());
-            LRESULT(0)
-        }
-        WM_MOUSEMOVE => {
-            with_app(|a| a.pane_mut(hwnd).mouse_move());
-            LRESULT(0)
-        }
-        WM_LBUTTONUP => {
-            with_app(|a| a.dropped(hwnd));
-            LRESULT(0)
-        }
         WM_DESTROY => {
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
@@ -176,18 +170,19 @@ fn main() {
     let worker = DbWorker::start(state, args.model_idle, args.slow_ms);
     let prefs = prefs::get();
     let game_h = win::screen::game_height().unwrap_or_else(|| win::screen::screen_size().1);
-    say!("hud: {game_h} px high, scale {:.2}", win::overlay::hud_scale(game_h, prefs.size));
+    say!("hud: {game_h} px high, scale {:.2}", hud::hud_scale(game_h, prefs.size));
     let pane = |pane: Pane| {
         Overlay::create(Style::of(pane, &prefs, game_h), pane, wndproc)
             .unwrap_or_else(|e| fail(&format!("cannot create the {pane:?} overlay window: {e}")))
     };
-    let ui = pane(Pane::Left);
-    let top = pane(Pane::Top);
-    let map = pane(Pane::Map);
+    let ui = pane(Pane::Sector);
+    let top = pane(Pane::Travel);
+    let map = pane(Pane::Minimap);
     let plan = pane(Pane::Plan);
     let carrier_pane = pane(Pane::Carrier);
     let popup = pane(Pane::Popup);
-    let marks_pane = pane(Pane::Marks);
+    let planet_pane = pane(Pane::Planet);
+    let marks_pane = pane(Pane::Fss);
     let system_pane = pane(Pane::System);
     let coords_pane = pane(Pane::Coords);
     let surface_pane = pane(Pane::Surface);
@@ -196,8 +191,10 @@ fn main() {
     let range_pane = pane(Pane::Range);
     let nearest_pane = pane(Pane::Nearest);
     let status_pane = pane(Pane::Status);
+    let notice_pane = pane(Pane::Notice);
+    let unsold_pane = pane(Pane::Unsold);
     MainWindow::open(&log_path).unwrap_or_else(|e| fail(&format!("cannot create the main window: {e}")));
-    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, game_h, [ui, top, map, plan, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane])));
+    APP.with(|cell| *cell.borrow_mut() = Some(App::new(args, worker, game_h, [ui, top, map, plan, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane, notice_pane, planet_pane, unsold_pane])));
     with_app(|a| {
         a.run_startup();
         a.ui.start_timer(TICK_TIMER, app::KEY_POLL_MS);

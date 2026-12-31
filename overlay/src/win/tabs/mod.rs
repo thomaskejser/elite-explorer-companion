@@ -1,0 +1,27 @@
+pub mod aliens;
+pub mod bodies;
+pub mod carrier;
+pub mod exobiology;
+pub mod geology;
+pub mod legend;
+pub mod log;
+pub mod poi;
+pub mod settings;
+pub mod shared;
+pub mod ship;
+pub mod stars;
+pub mod stats;
+
+pub const STARS_TAB: usize = 0;
+pub const EXOBIO_TAB: usize = 1;
+pub const GEOLOGY_TAB: usize = 2;
+pub const ALIENS_TAB: usize = 3;
+pub const POI_TAB: usize = 4;
+pub const BODIES_TAB: usize = 5;
+pub const SHIP_TAB: usize = 6;
+pub const CARRIER_TAB: usize = 7;
+pub const STATS_TAB: usize = 8;
+pub const LEGEND_TAB: usize = 9;
+pub const SETTINGS_TAB: usize = 10;
+pub const LOG_TAB: usize = 11;
+pub const TAB_NAMES: [&str; 12] = ["Stars", "Exobiology", "Geology", "Aliens", "POI", "Bodies", "Ship", "Carrier", "Stats", "Legend", "Settings", "Log"];

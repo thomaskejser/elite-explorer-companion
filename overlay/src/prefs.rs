@@ -7,7 +7,6 @@ const SOUND: &str = "hud.sound";
 const LIGHTS: &str = "hud.lights";
 const HOTKEYS: &str = "hud.hotkeys";
 const ALWAYS_VISIBLE: &str = "hud.always_visible";
-const DRAGGABLE: &str = "hud.draggable";
 const OPACITY: &str = "hud.opacity_pct";
 const SIZE: &str = "hud.size_pct";
 const DSS_MIN: &str = "hud.dss_min_kcr";
@@ -16,6 +15,7 @@ const FSS_WIDTH: &str = "hud.fss_width_permille";
 const PUBLISH_EDSM: &str = "publish.edsm";
 const PUBLISH_NEUTRONS: &str = "publish.eddn_neutrons";
 const PLACE_PREFIX: &str = "hud.place.";
+const PLACE_DEFAULT: &str = "default";
 const MAP_KIND_PREFIX: &str = "hud.map_kind.";
 const TOUR_KIND_PREFIX: &str = "hud.tour_kind.";
 pub const TOUR_POI: &str = "POI";
@@ -34,7 +34,6 @@ pub struct Prefs {
     pub lights: bool,
     pub hotkeys: bool,
     pub always_visible: bool,
-    pub draggable: bool,
     pub opacity: u32,
     pub size: u32,
     pub dss_min: u32,
@@ -51,7 +50,6 @@ pub const DEFAULT: Prefs = Prefs {
     lights: true,
     hotkeys: true,
     always_visible: false,
-    draggable: true,
     opacity: 85,
     size: 100,
     dss_min: 1000,
@@ -128,11 +126,19 @@ pub fn set_place(pane: &str, at: (i32, i32)) -> (String, String) {
     (format!("{PLACE_PREFIX}{pane}"), format!("{},{}", at.0, at.1))
 }
 
+pub fn clear_place(pane: &str) -> (String, String) {
+    PLACES.lock().unwrap().remove(pane);
+    (format!("{PLACE_PREFIX}{pane}"), PLACE_DEFAULT.to_string())
+}
+
 pub fn load_places(saved: &HashMap<String, String>) -> Vec<String> {
     let mut warnings = Vec::new();
     let mut places = PLACES.lock().unwrap();
     for (name, v) in saved {
         let Some(pane) = name.strip_prefix(PLACE_PREFIX) else { continue };
+        if v == PLACE_DEFAULT {
+            continue;
+        }
         match v.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
             Some(at) => {
                 places.insert(pane.to_string(), at);
@@ -150,7 +156,6 @@ impl Prefs {
             (LIGHTS.to_string(), &mut self.lights),
             (HOTKEYS.to_string(), &mut self.hotkeys),
             (ALWAYS_VISIBLE.to_string(), &mut self.always_visible),
-            (DRAGGABLE.to_string(), &mut self.draggable),
             (PUBLISH_EDSM.to_string(), &mut self.publish_edsm),
             (PUBLISH_NEUTRONS.to_string(), &mut self.publish_neutrons),
         ];
@@ -221,7 +226,7 @@ mod tests {
 
     #[test]
     fn saved_settings_round_trip_and_bad_values_keep_the_default() {
-        let chosen = Prefs { sound: false, draggable: false, publish_edsm: true, opacity: 60, size: 135, dss_min: 5000, route_width: 70, fss_width: 712, ..DEFAULT };
+        let chosen = Prefs { sound: false, lights: false, publish_edsm: true, opacity: 60, size: 135, dss_min: 5000, route_width: 70, fss_width: 712, ..DEFAULT };
         let saved: HashMap<String, String> = chosen.settings().into_iter().collect();
         assert_eq!(Prefs::from_settings(&saved), (chosen, Vec::new()));
 
@@ -258,11 +263,15 @@ mod tests {
     }
 
     #[test]
-    fn a_dragged_place_round_trips_and_a_bad_one_is_ignored() {
+    fn a_place_round_trips_until_reset_and_a_bad_one_is_ignored() {
         let saved: HashMap<String, String> = [set_place("test_round", (1280, -40))].into_iter().collect();
         PLACES.lock().unwrap().clear();
         assert_eq!(load_places(&saved), Vec::<String>::new());
         assert_eq!(place("test_round"), Some((1280, -40)));
+
+        let reset: HashMap<String, String> = [clear_place("test_round")].into_iter().collect();
+        assert_eq!(load_places(&reset), Vec::<String>::new());
+        assert_eq!(place("test_round"), None);
 
         let bad: HashMap<String, String> = [("hud.place.test_bad".to_string(), "12;5".to_string())].into_iter().collect();
         assert_eq!(load_places(&bad).len(), 1);

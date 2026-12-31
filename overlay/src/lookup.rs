@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::bands::Look;
-use crate::exobio::family_of_class;
+use crate::exobio::{air_words, family_of_class};
 use crate::jump::{WORLDS, World};
 
 const AGENT: &str = concat!("explorers-companion/", env!("CARGO_PKG_VERSION"));
@@ -38,6 +38,7 @@ pub struct KnownBody {
     pub name: String,
     pub cls: Option<String>,
     pub atmo: Option<String>,
+    pub air: Option<String>,
     pub look: Look,
     pub temp: Option<f64>,
     pub ls: Option<f64>,
@@ -77,6 +78,7 @@ fn known_body(b: &Value) -> Option<KnownBody> {
         name: b["name"].as_str()?.to_string(),
         cls: cls.map(String::from),
         atmo,
+        air: b["atmosphereType"].as_str().map(|a| air_words(a, None)),
         look: look(b),
         temp: b["surfaceTemperature"].as_f64(),
         ls: b["distanceToArrival"].as_f64(),
@@ -132,7 +134,7 @@ pub struct Visits(Worker<(PathBuf, i64), (i64, Vec<Value>)>);
 
 impl Visits {
     pub fn start() -> Visits {
-        Visits(Worker::start("visits", |(dir, address)| (String::new(), (*address, crate::journal::read_survey(dir, *address)))))
+        Visits(Worker::start("visits", |(dir, address)| (String::new(), (*address, crate::game_api::journal::read_survey(dir, *address)))))
     }
 
     pub fn ask(&self, dir: &Path, address: i64) {

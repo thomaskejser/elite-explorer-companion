@@ -63,8 +63,9 @@ The models are about 120 MB together.
 
 In `overlay/src/voice.rs`:
 
-1. Add an `include_bytes!` constant for the clip, and add it to the test `clips_are_16_bit_mono_pcm`.
-2. Choose the clip in `Voice`:
+1. Add a `Line` constant with the recording and its words, the phrase in `PHRASES` without the full stop, and add it to `every_line()` in the tests.
+   The HUD flashes the words in red while the line plays.
+2. Choose the line in `Voice`:
    - `fold()` sees every new journal event.
      Set `now` to play at once, or `due` to wait for the hyperspace tunnel.
    - `surveyed()` sees the system map answer, for a line that depends on the prediction or the codex.

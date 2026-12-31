@@ -1,26 +1,77 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use crate::database::{GenusOdds, SystemMap};
 use crate::exobio::BIO;
+use crate::game_api::journal;
+use crate::game_api::status::{Flag, Status};
 use crate::ggg;
-use crate::journal::{self, flag};
 use crate::kinds;
+use crate::unusual::{Oddity, oddities};
 
-type Clip = &'static [u8];
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Line {
+    pub words: &'static str,
+    pub wav: &'static [u8],
+}
 
-const BLACK_HOLE: Clip = include_bytes!("../assets/voice/black_hole.wav");
-const NEUTRON_STAR: Clip = include_bytes!("../assets/voice/neutron_star.wav");
-const WHITE_DWARF: Clip = include_bytes!("../assets/voice/white_dwarf.wav");
-const EXOBIOLOGY: Clip = include_bytes!("../assets/voice/exobiology.wav");
-const UNKNOWN_EXOBIOLOGY: Clip = include_bytes!("../assets/voice/unknown_exobiology.wav");
-const RARE_EXOBIOLOGY: Clip = include_bytes!("../assets/voice/rare_exobiology.wav");
-const GREEN_GIANT: Clip = include_bytes!("../assets/voice/green_giant.wav");
+const BLACK_HOLE: Line = Line { words: "Black hole in next system", wav: include_bytes!("../assets/voice/black_hole.wav") };
+const NEUTRON_STAR: Line = Line { words: "Neutron star in next system", wav: include_bytes!("../assets/voice/neutron_star.wav") };
+const WHITE_DWARF: Line = Line { words: "White dwarf in next system", wav: include_bytes!("../assets/voice/white_dwarf.wav") };
+const EXOBIOLOGY: Line = Line { words: "Exobiological signature", wav: include_bytes!("../assets/voice/exobiology.wav") };
+const UNKNOWN_EXOBIOLOGY: Line = Line { words: "Unknown exobiology signature", wav: include_bytes!("../assets/voice/unknown_exobiology.wav") };
+const RARE_EXOBIOLOGY: Line = Line { words: "Rare exobiology signature on planet surface", wav: include_bytes!("../assets/voice/rare_exobiology.wav") };
+const GREEN_GIANT: Line = Line { words: "Potential green giant signature", wav: include_bytes!("../assets/voice/green_giant.wav") };
+const STELLAR_PHENOMENA: Line = Line { words: "Notable stellar phenomena detected", wav: include_bytes!("../assets/voice/stellar_phenomena.wav") };
+const HIGH_GRAVITY: Line = Line { words: "High gravity world", wav: include_bytes!("../assets/voice/high_gravity.wav") };
+const RINGED_LANDABLE: Line = Line { words: "Landable world with rings", wav: include_bytes!("../assets/voice/ringed_landable.wav") };
+const LARGE_LANDABLE: Line = Line { words: "Unusually large landable world", wav: include_bytes!("../assets/voice/large_landable.wav") };
+const SMALL_WORLD: Line = Line { words: "Unusually small world", wav: include_bytes!("../assets/voice/small_world.wav") };
+const LARGE_GIANT: Line = Line { words: "Unusually large gas giant", wav: include_bytes!("../assets/voice/large_giant.wav") };
+const FAST_ORBIT: Line = Line { words: "Unusually fast orbit", wav: include_bytes!("../assets/voice/fast_orbit.wav") };
+const RINGED_EARTHLIKE: Line = Line { words: "Earth-like world with rings", wav: include_bytes!("../assets/voice/ringed_earthlike.wav") };
+const EARTHLIKE_MOON: Line = Line { words: "Earth-like world orbiting a planet", wav: include_bytes!("../assets/voice/earthlike_moon.wav") };
+const RINGED_WATER: Line = Line { words: "Water world with rings", wav: include_bytes!("../assets/voice/ringed_water.wav") };
+const RINGED_AMMONIA: Line = Line { words: "Ammonia world with rings", wav: include_bytes!("../assets/voice/ringed_ammonia.wav") };
+const HELIUM_GIANT: Line = Line { words: "Helium gas giant", wav: include_bytes!("../assets/voice/helium_giant.wav") };
+const HELIUM_RICH_GIANT: Line = Line { words: "Helium rich gas giant", wav: include_bytes!("../assets/voice/helium_rich_giant.wav") };
+const WATER_GIANT: Line = Line { words: "Water giant detected", wav: include_bytes!("../assets/voice/water_giant.wav") };
+const RARE_ATMOSPHERE: Line = Line { words: "Rare atmosphere", wav: include_bytes!("../assets/voice/rare_atmosphere.wav") };
+const MANY_RINGS: Line = Line { words: "Unusual number of rings", wav: include_bytes!("../assets/voice/many_rings.wav") };
+const RARE_VOLCANISM: Line = Line { words: "Rare volcanism", wav: include_bytes!("../assets/voice/rare_volcanism.wav") };
+const REFUEL: Line = Line { words: "Refuel at this star", wav: include_bytes!("../assets/voice/refuel.wav") };
+const BYTES_PER_S: f64 = 48_000.0;
 
-const STELLAR_PHENOMENA: Clip = include_bytes!("../assets/voice/stellar_phenomena.wav");
+impl Line {
+    pub fn length(&self) -> Duration {
+        Duration::from_secs_f64(self.wav.len() as f64 / BYTES_PER_S)
+    }
+}
 
-fn warning(star_class: &str) -> Option<Clip> {
+fn line(oddity: Oddity) -> Line {
+    match oddity {
+        Oddity::HighGravity => HIGH_GRAVITY,
+        Oddity::RingedLandable => RINGED_LANDABLE,
+        Oddity::LargeLandable => LARGE_LANDABLE,
+        Oddity::SmallWorld => SMALL_WORLD,
+        Oddity::LargeGiant => LARGE_GIANT,
+        Oddity::FastOrbit => FAST_ORBIT,
+        Oddity::RingedEarthlike => RINGED_EARTHLIKE,
+        Oddity::EarthlikeMoon => EARTHLIKE_MOON,
+        Oddity::RingedWater => RINGED_WATER,
+        Oddity::RingedAmmonia => RINGED_AMMONIA,
+        Oddity::HeliumGiant => HELIUM_GIANT,
+        Oddity::HeliumRichGiant => HELIUM_RICH_GIANT,
+        Oddity::WaterGiant => WATER_GIANT,
+        Oddity::RareAtmosphere => RARE_ATMOSPHERE,
+        Oddity::ManyRings => MANY_RINGS,
+        Oddity::RareVolcanism => RARE_VOLCANISM,
+    }
+}
+
+fn warning(star_class: &str) -> Option<Line> {
     match kinds::key_of_class(star_class)? {
         "BH" => Some(BLACK_HOLE),
         "NEUTRON" => Some(NEUTRON_STAR),
@@ -48,26 +99,35 @@ fn predicted_green(event: &Value) -> bool {
 
 #[derive(Default)]
 pub struct Voice {
-    due: Option<Clip>,
-    now: Option<Clip>,
+    due: Option<Line>,
+    now: Option<Line>,
     confirmed: HashSet<(i64, i64)>,
     mapped: HashSet<(i64, i64)>,
     greens: HashSet<(i64, i64)>,
     green_at: Option<String>,
     named: Vec<String>,
     phenomena: Option<i64>,
+    odd: HashSet<(i64, i64)>,
+    queue: VecDeque<Line>,
+    quiet: Option<Instant>,
 }
 
 impl Voice {
     pub fn fold(&mut self, event: &Value, fss_open: bool) -> bool {
         let name = journal::event_name(event);
+        if name == "Scan" && event.get("ScanType").and_then(Value::as_str) != Some("NavBeaconDetail") {
+            let odd = oddities(event);
+            if !odd.is_empty() && body_id(event).is_some_and(|b| self.odd.insert(b)) {
+                self.queue.extend(odd.into_iter().map(line));
+            }
+        }
         if name == "StartJump" {
             let hyperspace = event.get("JumpType").and_then(Value::as_str) == Some("Hyperspace");
             self.due = event.get("StarClass").and_then(Value::as_str).filter(|_| hyperspace).and_then(warning);
         } else if journal::POS_EVENTS.contains(&name) {
             let phenomena = self.phenomena.filter(|a| event.get("SystemAddress").and_then(Value::as_i64) == Some(*a));
             let now = self.now.filter(|c| phenomena.is_some() && *c == STELLAR_PHENOMENA);
-            *self = Voice { phenomena, now, ..Voice::default() };
+            *self = Voice { phenomena, now, quiet: self.quiet, ..Voice::default() };
         } else if name == "FSSSignalDiscovered" && journal::is_phenomena(event) {
             let address = event.get("SystemAddress").and_then(Value::as_i64);
             if address.is_some() && address != self.phenomena {
@@ -110,13 +170,21 @@ impl Voice {
         let found = |wanted: fn(&GenusOdds) -> bool| map.bodies.iter().any(|b| named.contains(&b.body) && b.genera.iter().any(|g| g.chance.is_none() && wanted(g)));
         if found(|g| g.rare) {
             self.now = Some(RARE_EXOBIOLOGY);
-        } else if found(|g| g.new) {
+        } else if found(|g| g.sure) {
             self.now = Some(UNKNOWN_EXOBIOLOGY);
         }
     }
 
-    pub fn take(&mut self, status: Option<&Value>) -> Option<Clip> {
-        self.now.take().or_else(|| self.due.take_if(|_| flag(status, "FsdJump") == Some(true)))
+    pub fn refuel(&mut self) {
+        self.queue.push_back(REFUEL);
+    }
+
+    pub fn take(&mut self, status: Option<&Status>) -> Option<Line> {
+        let urgent = self.now.take().or_else(|| self.due.take_if(|_| status.is_some_and(|s| s.has(Flag::FsdJump))));
+        let quiet = self.quiet.is_none_or(|until| Instant::now() >= until);
+        let line = urgent.or_else(|| if quiet { self.queue.pop_front() } else { None })?;
+        self.quiet = Some(Instant::now() + line.length());
+        Some(line)
     }
 }
 
@@ -126,12 +194,31 @@ mod tests {
     use crate::database::SystemBodyRow;
     use serde_json::json;
 
+    const ODDITIES: [Oddity; 16] = [
+        Oddity::HighGravity,
+        Oddity::RingedLandable,
+        Oddity::LargeLandable,
+        Oddity::SmallWorld,
+        Oddity::LargeGiant,
+        Oddity::FastOrbit,
+        Oddity::RingedEarthlike,
+        Oddity::EarthlikeMoon,
+        Oddity::RingedWater,
+        Oddity::RingedAmmonia,
+        Oddity::HeliumGiant,
+        Oddity::HeliumRichGiant,
+        Oddity::WaterGiant,
+        Oddity::RareAtmosphere,
+        Oddity::ManyRings,
+        Oddity::RareVolcanism,
+    ];
+
     fn jump(class: &str) -> Value {
         json!({"event": "StartJump", "JumpType": "Hyperspace", "StarSystem": "X", "StarClass": class})
     }
 
-    fn status(jumping: bool) -> Value {
-        json!({"Flags": if jumping { 1u64 << 30 } else { 1u64 << 17 }})
+    fn status(jumping: bool) -> Status {
+        Status::of(&json!({"Flags": if jumping { 1u64 << 30 } else { 1u64 << 17 }}))
     }
 
     #[test]
@@ -174,11 +261,23 @@ mod tests {
         }
     }
 
+    fn every_line() -> impl Iterator<Item = Line> {
+        [BLACK_HOLE, NEUTRON_STAR, WHITE_DWARF, EXOBIOLOGY, UNKNOWN_EXOBIOLOGY, RARE_EXOBIOLOGY, GREEN_GIANT, STELLAR_PHENOMENA, REFUEL].into_iter().chain(ODDITIES.map(line))
+    }
+
     #[test]
     fn clips_are_16_bit_mono_pcm() {
-        for clip in [BLACK_HOLE, NEUTRON_STAR, WHITE_DWARF, EXOBIOLOGY, UNKNOWN_EXOBIOLOGY, RARE_EXOBIOLOGY, GREEN_GIANT, STELLAR_PHENOMENA] {
-            assert_eq!((&clip[..4], &clip[8..16]), (&b"RIFF"[..], &b"WAVEfmt "[..]));
-            assert_eq!((&clip[20..24], &clip[34..36]), (&[1, 0, 1, 0][..], &[16, 0][..]));
+        for Line { wav, .. } in every_line() {
+            assert_eq!((&wav[..4], &wav[8..16]), (&b"RIFF"[..], &b"WAVEfmt "[..]));
+            assert_eq!((&wav[20..24], &wav[34..36]), (&[1, 0, 1, 0][..], &[16, 0][..]));
+        }
+    }
+
+    #[test]
+    fn the_words_shown_are_the_words_recorded() {
+        let recorded = include_str!("../assets/voice.py");
+        for Line { words, .. } in every_line() {
+            assert!(recorded.contains(&format!(": \"{words}.\"")), "{words}");
         }
     }
 
@@ -192,11 +291,11 @@ mod tests {
     }
 
     fn map(body: &str, chance: Option<f64>, new: bool) -> SystemMap {
-        let genera = vec![GenusOdds { genus: "Stratum".into(), chance, cr: None, new, rare: false }];
+        let genera = vec![GenusOdds { genus: "Stratum".into(), chance, cr: None, new, sure: new, rare: false }];
         SystemMap { bodies: vec![SystemBodyRow { body: body.into(), genera, ..SystemBodyRow::default() }], pois: vec![] }
     }
 
-    fn after_surface_scan(map: &SystemMap) -> Option<Clip> {
+    fn after_surface_scan(map: &SystemMap) -> Option<Line> {
         let mut v = Voice::default();
         assert!(v.fold(&surface_scan(), false));
         assert_eq!(v.take(None), None);
@@ -229,6 +328,9 @@ mod tests {
         assert_eq!(after_surface_scan(&map("1", None, false)), None);
         assert_eq!(after_surface_scan(&map("1", Some(0.9), true)), None);
         assert_eq!(after_surface_scan(&map("2", None, true)), None);
+        let mut unsure = map("1", None, true);
+        unsure.bodies[0].genera[0].sure = false;
+        assert_eq!(after_surface_scan(&unsure), None);
     }
 
     #[test]
@@ -287,6 +389,31 @@ mod tests {
         assert_eq!(heard(&[&[cloud.clone(), arrive(8)]]), 0);
         assert_eq!(heard(&[&[cloud.clone(), arrive(7)], &[arrive(8)], &[cloud, arrive(7)]]), 2);
         assert_eq!(heard(&[&[arrive(7), signal(7, "$ListeningPost:#index=1;")]]), 0);
+    }
+
+    #[test]
+    fn every_oddity_of_a_body_is_named_once_a_visit_and_waits_for_the_line_before_it() {
+        let scan = |body: i64, kind: &str| {
+            json!({"event": "Scan", "ScanType": kind, "BodyID": body, "SystemAddress": 7, "PlanetClass": "Rocky body", "Landable": true,
+                "SurfaceGravity": 40.0, "Radius": 6.0e6, "Rings": [{"Name": "X 1 A Ring"}]})
+        };
+        let mut v = Voice::default();
+        v.fold(&signals(BIO), true);
+        v.fold(&scan(3, "Detailed"), true);
+        assert_eq!(v.take(None), Some(EXOBIOLOGY));
+        assert_eq!(v.take(None), None);
+        v.quiet = None;
+        assert_eq!(v.take(None), Some(HIGH_GRAVITY));
+        assert_eq!(v.take(None), None);
+        v.quiet = None;
+        assert_eq!(v.take(None), Some(RINGED_LANDABLE));
+        v.fold(&scan(3, "Detailed"), false);
+        v.fold(&scan(4, "NavBeaconDetail"), false);
+        v.quiet = None;
+        assert_eq!(v.take(None), None);
+        v.fold(&scan(5, "AutoScan"), false);
+        v.fold(&json!({"event": "FSDJump", "StarSystem": "Y"}), false);
+        assert_eq!(v.take(None), None);
     }
 
     #[test]

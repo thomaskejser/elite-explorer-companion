@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::journal::iso_secs;
+use crate::game_api::journal::iso_secs;
 
 pub const GAP_S: i64 = 3_600;
 const MIN_ELAPSED_S: i64 = 60;

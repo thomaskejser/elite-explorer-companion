@@ -7,7 +7,8 @@ use duckdb::{Connection, params_from_iter};
 
 use crate::codex_map::{self, CATALOG_SIGHTS, Catalogue, GreenGiant};
 use crate::exobio_codex;
-use crate::journal::{CodexLogged, Hop, Waypoint};
+use crate::game_api::journal::{CodexLogged, Waypoint};
+use crate::game_api::navroute::Hop;
 use crate::kinds::{self, GGG_PREDICTED, KINDS};
 use crate::neutron_route::{self, ChainHop, Corridor};
 use crate::route::dist;
@@ -27,6 +28,7 @@ const EXOBIO_MIN_BODIES: &str = "200";
 const GENUS_MIN_CHANCE: &str = "0.05";
 const GENUS_ROWS: &str = "4";
 const VARIANT_NEW_SHARE: &str = "0.5";
+const VARIANT_SURE_SHARE: &str = "0.9";
 const VARIANT_RARE_SHARE: &str = "0.9";
 const FIRST_FOOTFALL_BONUS: &str = "5";
 pub const SYSTEM_BODY_ROWS: usize = 12;
@@ -79,8 +81,10 @@ const SQL: &[(&str, &str)] = sql_files!(
     "map_confirmed",
     "green_giants",
     "map_carriers",
+    "map_stations",
     "colony_distances",
     "terrain_hints",
+    "species_values",
     "geology_entries",
     "stats_visited",
     "stats_confirmed",
@@ -243,6 +247,7 @@ fn fragments() -> HashMap<&'static str, String> {
     f.insert("GENUS_MIN_CHANCE", GENUS_MIN_CHANCE.to_string());
     f.insert("GENUS_ROWS", GENUS_ROWS.to_string());
     f.insert("VARIANT_NEW_SHARE", VARIANT_NEW_SHARE.to_string());
+    f.insert("VARIANT_SURE_SHARE", VARIANT_SURE_SHARE.to_string());
     f.insert("VARIANT_RARE_SHARE", VARIANT_RARE_SHARE.to_string());
     f.insert("FIRST_FOOTFALL_BONUS", FIRST_FOOTFALL_BONUS.to_string());
     f.insert("SYSTEM_BODY_ROWS", SYSTEM_BODY_ROWS.to_string());
@@ -402,21 +407,13 @@ pub struct CarrierHop {
     pub next: Option<(CarrierStop, f64)>,
 }
 
-#[derive(Clone, Debug)]
-pub struct SiteRow {
-    pub kind: String,
-    pub system: String,
-    pub station: String,
-    pub dist_ly: Option<f64>,
-    pub arrival_ls: f64,
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GenusOdds {
     pub genus: String,
     pub chance: Option<f64>,
     pub cr: Option<f64>,
     pub new: bool,
+    pub sure: bool,
     pub rare: bool,
 }
 
@@ -942,7 +939,7 @@ impl Database {
                 cr: r[8].float(),
                 genera: r[9]
                     .text()
-                    .map_or_else(Vec::new, |t| t.split(';').filter_map(genus_odds).map(|g| GenusOdds { new: g.new && region.is_some(), rare: g.rare && region.is_some(), ..g }).collect()),
+                    .map_or_else(Vec::new, |t| t.split(';').filter_map(genus_odds).map(|g| GenusOdds { new: g.new && region.is_some(), sure: g.sure && region.is_some(), rare: g.rare && region.is_some(), ..g }).collect()),
                 geo_new: match r[10] {
                     Cell::Bool(b) if region.is_some() => Some(b),
                     _ => None,
@@ -1192,8 +1189,16 @@ impl Database {
         Ok(self.table("terrain_hints", 0, Vec::new())?.into_iter().filter_map(|r| Some((r[0].text()?, r[1].text()?))).collect())
     }
 
+    pub fn species_values(&mut self) -> DbResult<HashMap<String, i64>> {
+        Ok(self.table("species_values", 0, Vec::new())?.into_iter().filter_map(|r| Some((r[0].text()?, r[1].int()?))).collect())
+    }
+
     pub fn map_carriers(&mut self) -> DbResult<(Vec<String>, Vec<[f64; 3]>)> {
         self.named_points("map_carriers", Vec::new())
+    }
+
+    pub fn map_stations(&mut self) -> DbResult<(Vec<String>, Vec<[f64; 3]>)> {
+        self.named_points("map_stations", Vec::new())
     }
 
     pub fn minimap_density(&mut self, pos: Option<[f64; 3]>) -> DbResult<Option<MiniDensity>> {
@@ -1576,8 +1581,9 @@ fn genus_odds(entry: &str) -> Option<GenusOdds> {
     let chance = parts.next().and_then(|p| p.parse().ok());
     let cr = parts.next().and_then(|p| p.parse().ok());
     let new = parts.next() == Some("new");
+    let sure = parts.next() == Some("sure");
     let rare = parts.next() == Some("rare");
-    Some(GenusOdds { genus, chance, cr, new, rare })
+    Some(GenusOdds { genus, chance, cr, new, sure, rare })
 }
 
 pub fn load_settings(state: &Path, import: &[(String, String)]) -> DbResult<HashMap<String, String>> {
@@ -1932,6 +1938,22 @@ mod tests {
         assert_eq!(rare(Some("W"), "yttrium", &both, &[], &[], Some(4)), "");
         assert_eq!(rare(Some("N"), "polonium", &[], &[], &[], Some(4)), "");
         assert_eq!(rare(Some("N"), "polonium", &both, &[], &[], None), "");
+
+        let flagged = |material: &str, logged: &[&str], flag: &str| -> bool {
+            let bodies = serde_json::json!([{"body": "1", "cls": "Rocky body", "atmo": "thin ammonia atmosphere", "temp": 170.0, "landable": true, "known": true, "bio": 1, "geo": 0,
+                "genera": ["Bacterium"], "logged": 0, "logged_genera": [], "parent_star": "K", "variants": [], "materials": ["iron", "yttrium", material]}]);
+            let genera: String = con
+                .prepare(&sql["system_bodies"][0])
+                .unwrap()
+                .query_row(duckdb::params![bodies.to_string(), serde_json::json!(logged).to_string(), "K", 4_i64, 7_i64, 1_000_000_i64], |r| r.get("genera"))
+                .unwrap();
+            genera.split('|').any(|f| f == flag)
+        };
+        let yttrium = ["codex_ent_bacterial_01_yttrium"];
+        let polonium = ["codex_ent_bacterial_01_polonium"];
+        assert_eq!(["new", "sure"].map(|f| flagged("nickel", &polonium, f)), [true, true]);
+        assert_eq!(["new", "sure"].map(|f| flagged("nickel", &yttrium, f)), [false, false]);
+        assert_eq!(["new", "sure"].map(|f| flagged("polonium", &yttrium, f)), [true, false]);
     }
 
     #[test]

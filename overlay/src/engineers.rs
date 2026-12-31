@@ -1,44 +1,28 @@
-use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use crate::database::SiteRow;
 use crate::route::dist;
 
-const SOURCES: [(&str, &str, &str); 2] = [
-    ("assets/engineers.csv", include_str!("../assets/engineers.csv"), "G5 "),
-    ("assets/odyssey_engineers.csv", include_str!("../assets/odyssey_engineers.csv"), ""),
-];
+const FILE: &str = "assets/engineers.csv";
+const CSV: &str = include_str!("../assets/engineers.csv");
 const FIELDS: usize = 8;
 
 struct Engineer {
-    module: String,
-    engineer: String,
-    system: String,
-    station: String,
-    arrival_ls: f64,
+    module: &'static str,
+    engineer: &'static str,
+    system: &'static str,
+    station: &'static str,
     pos: [f64; 3],
 }
 
 fn parse() -> Vec<Engineer> {
-    SOURCES.iter().flat_map(|(file, csv, prefix)| parse_one(file, csv, prefix)).collect()
-}
-
-fn parse_one(file: &str, csv: &str, prefix: &str) -> Vec<Engineer> {
-    csv.lines()
+    CSV.lines()
         .skip(1)
         .filter(|l| !l.trim().is_empty())
         .map(|line| {
             let f: Vec<&str> = line.trim_end().split(',').collect();
-            assert_eq!(f.len(), FIELDS, "{file}: {line}");
-            let num = |s: &str| s.parse::<f64>().unwrap_or_else(|_| panic!("{file}: {line}"));
-            Engineer {
-                module: format!("{prefix}{}", f[0]),
-                engineer: f[1].to_string(),
-                system: f[2].to_string(),
-                station: f[3].to_string(),
-                arrival_ls: num(f[4]),
-                pos: [num(f[5]), num(f[6]), num(f[7])],
-            }
+            assert_eq!(f.len(), FIELDS, "{FILE}: {line}");
+            let num = |s: &str| s.parse::<f64>().unwrap_or_else(|_| panic!("{FILE}: {line}"));
+            Engineer { module: f[0], engineer: f[1], system: f[2], station: f[3], pos: [num(f[5]), num(f[6]), num(f[7])] }
         })
         .collect()
 }
@@ -48,23 +32,27 @@ fn engineers() -> &'static [Engineer] {
     ALL.get_or_init(parse)
 }
 
-pub fn nearest(pos: [f64; 3]) -> Vec<SiteRow> {
-    let mut best: BTreeMap<&str, (f64, &Engineer)> = BTreeMap::new();
-    for e in engineers() {
-        let d = dist(&e.pos, &pos);
-        if best.get(e.module.as_str()).is_none_or(|(old, _)| d < *old) {
-            best.insert(&e.module, (d, e));
-        }
-    }
-    best.into_values()
-        .map(|(d, e)| SiteRow {
-            kind: e.module.clone(),
-            system: e.system.clone(),
-            station: format!("{} ({})", e.engineer, e.station),
-            dist_ly: Some(d),
-            arrival_ls: e.arrival_ls,
-        })
-        .collect()
+#[derive(Clone, Debug, PartialEq)]
+pub struct Workshop {
+    pub engineer: &'static str,
+    pub system: &'static str,
+    pub station: &'static str,
+    pub dist_ly: Option<f64>,
+}
+
+pub fn workshops(module: &str, pos: Option<[f64; 3]>) -> Vec<Workshop> {
+    let mut all: Vec<Workshop> = engineers()
+        .iter()
+        .filter(|e| e.module == module)
+        .map(|e| Workshop { engineer: e.engineer, system: e.system, station: e.station, dist_ly: pos.map(|p| dist(&e.pos, &p)) })
+        .collect();
+    all.sort_by(|a, b| a.dist_ly.partial_cmp(&b.dist_ly).unwrap_or(std::cmp::Ordering::Equal));
+    all
+}
+
+#[cfg(test)]
+pub fn graded_modules() -> std::collections::BTreeSet<&'static str> {
+    engineers().iter().map(|e| e.module).collect()
 }
 
 #[cfg(test)]
@@ -72,18 +60,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_row_parses_and_each_module_gets_one_engineer() {
-        let all = engineers();
-        assert!(all.len() > 40);
-        let modules: std::collections::BTreeSet<&str> = all.iter().map(|e| e.module.as_str()).collect();
-        let rows = nearest([0.0, 0.0, 0.0]);
-        assert_eq!(rows.len(), modules.len());
-        let fsd = rows.iter().find(|r| r.kind == "G5 Frame shift drive").unwrap();
-        assert_eq!(fsd.system, "Deciat");
-        let colonia = nearest([-9530.5, -910.28125, 19808.125]);
-        let fsd = colonia.iter().find(|r| r.kind == "G5 Frame shift drive").unwrap();
-        assert_eq!(fsd.system, "Luchtaine");
-        assert!(rows.iter().any(|r| r.kind.starts_with("Suit: ")));
-        assert!(rows.iter().any(|r| r.kind.starts_with("Weapon: ")));
+    fn a_module_lists_all_its_engineers_nearest_first() {
+        let sol = workshops("Frame shift drive", Some([0.0, 0.0, 0.0]));
+        assert_eq!(sol.len(), 3);
+        assert_eq!((sol[0].engineer, sol[0].system), ("Felicity Farseer", "Deciat"));
+        assert!(sol.windows(2).all(|w| w[0].dist_ly <= w[1].dist_ly));
+        assert_eq!(workshops("Frame shift drive", Some([-9530.5, -910.28125, 19808.125]))[0].system, "Luchtaine");
+        assert!(workshops("Frame shift drive", None).iter().all(|w| w.dist_ly.is_none()));
+        assert!(workshops("Cargo rack", None).is_empty());
     }
 }

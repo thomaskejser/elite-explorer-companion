@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS station (
     has_refuel                  BOOLEAN NOT NULL,
     last_reported               TIMESTAMPTZ,
     is_listed                   BOOLEAN NOT NULL,
-    x DOUBLE, y DOUBLE, z DOUBLE
+    x DOUBLE, y DOUBLE, z DOUBLE,
+    is_deep_space               BOOLEAN
 );
 
 COMMENT ON TABLE station IS
@@ -42,3 +43,4 @@ COMMENT ON COLUMN station.is_listed IS 'FALSE once the latest dump no longer has
 COMMENT ON COLUMN station.x IS 'System x in ly at last_reported.';
 COMMENT ON COLUMN station.y IS 'System y in ly at last_reported.';
 COMMENT ON COLUMN station.z IS 'System z in ly at last_reported.';
+COMMENT ON COLUMN station.is_deep_space IS 'TRUE for a station, outpost or megaship the developers put more than 2,000 ly from Sol; of the systems within 100 ly of Colonia, only Colonia itself. The overlay''s maps mark them. Derived by schema/transform/station.sql: no source says who built a station, so it is read from the MarketID, which is below 3,700,000,000 for the developers'' own and above it for player colonies and for Odyssey settlements. Do not use it to count what the developers built: this table holds only stations with one of the three services.';

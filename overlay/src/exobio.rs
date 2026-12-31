@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::bands::{Family, Look};
 use crate::ggg;
 use crate::database::{ExoSystemRow, GenusOdds, SystemBodyRow, SystemMap};
-use crate::journal;
+use crate::game_api::journal::{self, SignalKind};
 use crate::jump::{WORLDS, World};
 use crate::lookup::KnownBody;
 use crate::table::light_years;
@@ -23,6 +23,7 @@ pub struct Body {
     pub name: String,
     pub cls: Option<String>,
     pub atmo: Option<String>,
+    pub air: Option<String>,
     pub look: Look,
     pub temp: Option<f64>,
     pub ls: Option<f64>,
@@ -141,6 +142,8 @@ pub struct Here {
     pub body_count: Option<i64>,
     pub non_body: Option<i64>,
     pub signals: BTreeSet<String>,
+    pub stations: BTreeSet<String>,
+    pub carriers: BTreeSet<String>,
     early_signals: Option<(i64, Vec<Value>)>,
     pub phenomena: bool,
     pub belt_clusters: BTreeSet<i64>,
@@ -193,7 +196,16 @@ impl Here {
 
     fn signal(&mut self, e: &Value) -> bool {
         self.phenomena |= journal::is_phenomena(e);
-        text(e, "SignalName").is_some_and(|name| self.signals.insert(name.to_string()))
+        let named = match journal::signal_kind(e) {
+            SignalKind::Carrier => &mut self.carriers,
+            SignalKind::Station => &mut self.stations,
+            SignalKind::Other => &mut self.signals,
+        };
+        text(e, "SignalName").is_some_and(|name| named.insert(name.to_string()))
+    }
+
+    pub fn non_body_unported(&self) -> Option<i64> {
+        self.non_body.map(|n| n - (self.stations.len() + self.carriers.len()) as i64)
     }
 
     pub fn fold(&mut self, e: &Value) -> bool {
@@ -247,6 +259,7 @@ impl Here {
                 let before = body.clone();
                 body.cls = text(e, "PlanetClass").map(String::from);
                 body.atmo = text(e, "Atmosphere").filter(|a| !a.is_empty()).map(String::from);
+                body.air = text(e, "Atmosphere").map(|a| air_words(a, text(e, "AtmosphereType")));
                 body.look = Look::of(family_of_class(body.cls.as_deref()), text(e, "AtmosphereType"), ringed(e));
                 body.temp = e.get("SurfaceTemperature").and_then(Value::as_f64);
                 body.ls = e.get("DistanceFromArrivalLS").and_then(Value::as_f64);
@@ -465,6 +478,10 @@ impl Here {
         self.bodies.values().filter(|b| b.all_named()).count()
     }
 
+    pub fn body_name(&self, (address, body): (i64, i64)) -> Option<&str> {
+        self.bodies.get(&body).filter(|_| self.address == Some(address)).map(|b| b.name.as_str())
+    }
+
     fn short<'a>(&self, name: &'a str) -> &'a str {
         self.system.as_deref().and_then(|s| name.strip_prefix(s)?.strip_prefix(' ')).unwrap_or(name)
     }
@@ -474,7 +491,7 @@ impl Here {
         for e in earlier.iter().chain(visit) {
             here.fold(e);
         }
-        Here { signals: self.signals.clone(), early_signals: self.early_signals.clone(), phenomena: self.phenomena || here.phenomena, sampling: self.sampling.clone(), pending: self.pending.clone(), ..here }
+        Here { signals: self.signals.clone(), stations: self.stations.clone(), carriers: self.carriers.clone(), early_signals: self.early_signals.clone(), phenomena: self.phenomena || here.phenomena, sampling: self.sampling.clone(), pending: self.pending.clone(), ..here }
     }
 
     pub fn seed(&mut self, known: &[KnownBody]) -> bool {
@@ -488,6 +505,7 @@ impl Here {
             if body.cls.is_none() {
                 body.cls = k.cls.clone();
                 body.atmo = k.atmo.clone();
+                body.air = k.air.clone();
                 body.look = k.look;
                 body.temp = k.temp;
                 body.landable = k.landable;
@@ -777,6 +795,59 @@ pub fn terrain_hints(here: &Here, body_name: &str, terrain: &HashMap<String, Str
         .collect()
 }
 
+const AIR_GRADES: [&str; 3] = ["hot", "thin", "thick"];
+
+pub fn air_words(atmosphere: &str, kind: Option<&str>) -> String {
+    let plain = atmosphere.to_lowercase().replace("-rich", " rich").replace("sulfur", "sulphur");
+    let mut words: Vec<String> = plain.split_whitespace().filter(|w| *w != "atmosphere" && *w != "no").map(String::from).collect();
+    if words.iter().all(|w| AIR_GRADES.contains(&w.as_str())) {
+        match kind {
+            None | Some("None") => {}
+            Some("EarthLike") => words.push("earth-like".into()),
+            Some(kind) => {
+                for c in kind.chars() {
+                    if c.is_uppercase() {
+                        words.push(String::new());
+                    }
+                    if let Some(word) = words.last_mut() {
+                        word.push(c.to_ascii_lowercase());
+                    }
+                }
+            }
+        }
+    }
+    words.join(" ")
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanetLine {
+    pub family: Family,
+    pub look: Look,
+    pub class: String,
+    pub air: Option<String>,
+}
+
+fn class_text(class: &str) -> String {
+    match class {
+        "Earthlike body" => "Earth-like world".into(),
+        "Metal rich body" => "Metal-rich body".into(),
+        _ => class.replace("Sudarsky class", "Class"),
+    }
+}
+
+fn air_text(air: &str) -> String {
+    let mut letters = air.chars();
+    letters.next().map_or("No atmosphere".into(), |first| format!("{}{} atmosphere", first.to_uppercase(), letters.as_str()))
+}
+
+pub fn planet_line(here: &Here, body_name: &str) -> Option<PlanetLine> {
+    let (_, body, _) = surface_body(here, body_name)?;
+    let class = body.cls.as_deref()?;
+    let family = family_of_class(Some(class));
+    let air = body.air.as_deref().filter(|_| family != Family::Gas).map(air_text);
+    Some(PlanetLine { family, look: body.look, class: class_text(class), air })
+}
+
 pub fn surface_line(
     here: &Here,
     body_name: &str,
@@ -788,9 +859,6 @@ pub fn surface_line(
 ) -> Option<SurfaceLine> {
     let (_, _, short) = surface_body(here, body_name)?;
     let items: Vec<SurfaceItem> = biology_items(here, body_name, map, at, colony).into_iter().chain(geology_item(here, body_name, geology)).collect();
-    if items.is_empty() {
-        return None;
-    }
     let system = here.system.clone().filter(|_| short != body_name);
     Some(SurfaceLine { system, body: short.to_string(), items, hints: terrain_hints(here, body_name, terrain) })
 }
@@ -1025,10 +1093,28 @@ mod tests {
     }
 
     #[test]
+    fn the_planet_being_mapped_is_named_with_its_type_and_its_atmosphere() {
+        let line = |class: &str, atmosphere: &str, kind: &str| {
+            let mut h = Here::at(7, "X");
+            h.fold(&json!({"event": "Scan", "BodyName": "X 1", "BodyID": 3, "SystemAddress": 7, "PlanetClass": class, "Atmosphere": atmosphere, "AtmosphereType": kind}));
+            assert_eq!((h.body_name((7, 3)), h.body_name((8, 3)), h.body_name((7, 4))), (Some("X 1"), None, None));
+            let p = planet_line(&h, "X 1").unwrap();
+            (p.family, p.look.air, p.class, p.air.unwrap_or_default())
+        };
+        let row = |family, air, class: &str, text: &str| (family, air, class.to_string(), text.to_string());
+        assert_eq!(line("Rocky body", "thin sulfur dioxide atmosphere", "SulphurDioxide"), row(Family::Rock, Some(Air::SulphurDioxide), "Rocky body", "Thin sulphur dioxide atmosphere"));
+        assert_eq!(line("High metal content body", "", "None"), row(Family::HighMetal, None, "High metal content body", "No atmosphere"));
+        assert_eq!(line("Water world", "thick  atmosphere", "AmmoniaOxygen"), row(Family::Water, Some(Air::Ammonia), "Water world", "Thick ammonia oxygen atmosphere"));
+        assert_eq!(line("Earthlike body", "", "EarthLike"), row(Family::EarthLike, Some(Air::EarthLike), "Earth-like world", "Earth-like atmosphere"));
+        assert_eq!(line("Sudarsky class III gas giant", "", ""), row(Family::Gas, None, "Class III gas giant", ""));
+        assert_eq!((air_words("Thick Argon-rich", None), air_words("No atmosphere", None)), ("thick argon rich".to_string(), String::new()));
+    }
+
+    #[test]
     fn the_surface_line_is_green_for_a_genus_new_to_the_codex_and_white_for_one_logged() {
         let mut h = Here::at(7, "X");
         h.fold(&ev(r#"{"event":"SAASignalsFound","BodyName":"X 1 a","BodyID":3,"SystemAddress":7,"Signals":[{"Type":"$SAA_SignalType_Biological;","Count":3}],"Genuses":[{"Genus":"$Codex_Ent_Bacterial_Genus_Name;","Genus_Localised":"Bacterium"},{"Genus":"$Codex_Ent_Stratum_Genus_Name;","Genus_Localised":"Stratum"},{"Genus":"$Codex_Ent_Tussocks_Genus_Name;","Genus_Localised":"Tussock"}]}"#));
-        let odds = |genus: &str, new: bool| GenusOdds { genus: genus.into(), chance: None, cr: Some(1_000_000.0), new, rare: genus == "Stratum" };
+        let odds = |genus: &str, new: bool| GenusOdds { genus: genus.into(), chance: None, cr: Some(1_000_000.0), new, sure: new, rare: genus == "Stratum" };
         let map = SystemMap {
             bodies: vec![SystemBodyRow { body: "1 a".into(), genera: vec![odds("Bacterium", false), odds("Stratum", true), odds("Tussock", true)], ..SystemBodyRow::default() }],
             pois: Vec::new(),
@@ -1262,6 +1348,23 @@ mod tests {
     }
 
     #[test]
+    fn carriers_and_stations_are_not_counted_as_signal_sources() {
+        let signal = |name: &str, kind: &str| ev(&format!(r#"{{"event":"FSSSignalDiscovered","SystemAddress":7,"SignalName":"{name}","SignalType":"{kind}"}}"#));
+        let mut h = Here::default();
+        h.fold(&signal("Early AAA-AAA", "FleetCarrier"));
+        h.fold(&ev(r#"{"event":"FSDJump","StarSystem":"X","SystemAddress":7}"#));
+        h.fold(&ev(r#"{"event":"FSSDiscoveryScan","SystemAddress":7,"BodyCount":12,"NonBodyCount":6}"#));
+        assert!(h.fold(&signal("Squad", "SquadronCarrier")));
+        assert!(!h.fold(&signal("Squad", "SquadronCarrier")));
+        assert!(h.fold(&signal("Port", "StationCoriolis")));
+        assert!(h.fold(&signal("Post", "Outpost")));
+        assert!(h.fold(&signal("Beacon", "NavBeacon")));
+        assert_eq!((h.carriers.len(), h.stations.len(), h.signals.len(), h.non_body_unported()), (2, 2, 1, Some(2)));
+        let back = h.recalled(&[], &[]);
+        assert_eq!((back.carriers.len(), back.stations.len(), back.signals.len()), (2, 2, 1));
+    }
+
+    #[test]
     fn the_honk_counts_bodies_in_this_system_only() {
         let mut h = Here::default();
         h.fold(&ev(r#"{"event":"FSDJump","StarSystem":"X","SystemAddress":7}"#));
@@ -1349,7 +1452,7 @@ mod tests {
         for (id, bio) in [(1, 2), (2, 1), (3, 2)] {
             h.fold(&signals(id, bio));
         }
-        let odds = |genus: &str, chance: Option<f64>| GenusOdds { genus: genus.into(), chance, cr: None, new: true, rare: false };
+        let odds = |genus: &str, chance: Option<f64>| GenusOdds { genus: genus.into(), chance, cr: None, new: true, sure: true, rare: false };
         let map = SystemMap { bodies: vec![SystemBodyRow { genera: vec![odds("Stratum", None)], ..target("1") }], pois: Vec::new() };
         let shown = |h: &Here| revealed_genera(h, &map).into_iter().map(|(g, n, new)| format!("{g} {n} {new}")).collect::<Vec<_>>();
         assert_eq!((h.signals().0, h.bio_named(), shown(&h).len()), (3, 0, 0));
@@ -1392,7 +1495,7 @@ mod tests {
 
     #[test]
     fn lists_each_body_with_its_genera_flag_geology_and_value() {
-        let g = |genus: &str, chance: Option<f64>, cr: Option<f64>| GenusOdds { genus: genus.into(), chance, cr, new: false, rare: false };
+        let g = |genus: &str, chance: Option<f64>, cr: Option<f64>| GenusOdds { genus: genus.into(), chance, cr, new: false, sure: false, rare: false };
         let new = |genus: &str, cr: f64| GenusOdds { new: true, ..g(genus, None, Some(cr)) };
         let map = SystemMap {
             bodies: vec![

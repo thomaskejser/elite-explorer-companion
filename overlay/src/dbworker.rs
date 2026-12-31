@@ -10,10 +10,12 @@ use crate::database::{
     self, AliasOutcome, CarrierView, Database, ExoSystemRow, MapGrid, MiniDensity, OutcomeRow, RegionExpected, RouteEnd, SectorView,
     Settled, Stats, SystemLocal, SystemMap,
 };
-use crate::journal::{Hop, Waypoint};
+use crate::game_api::journal::{self, Waypoint};
+use crate::game_api::navroute::Hop;
 use crate::neutron_route::ChainHop;
 use crate::row::Row;
 use crate::timing::Phases;
+use crate::unsold::{self, Unsold};
 
 #[derive(Clone, Debug)]
 pub enum Only {
@@ -53,11 +55,13 @@ pub enum Ask {
     MapConfirmed,
     GreenGiants,
     MapCarriers,
+    MapStations,
     ColonyDistances,
     TerrainHints,
     GeologyEntries,
     Stats,
     ExobioCodex { journal_dir: PathBuf },
+    Unsold { journal_dir: PathBuf },
     CodexKinds { catalogue: Catalogue, pos: Option<[f64; 3]>, journal_dir: PathBuf },
     CodexSites { catalogue: Catalogue, region: u8, journal_dir: PathBuf },
     SectorNames,
@@ -126,11 +130,13 @@ impl Ask {
             Ask::MapConfirmed => "map_confirmed",
             Ask::GreenGiants => "green_giants",
             Ask::MapCarriers => "map_carriers",
+            Ask::MapStations => "map_stations",
             Ask::ColonyDistances => "colony_distances",
             Ask::TerrainHints => "terrain_hints",
             Ask::GeologyEntries => "geology_entries",
             Ask::Stats => "stats",
             Ask::ExobioCodex { .. } => "exobio_codex",
+            Ask::Unsold { .. } => "unsold",
             Ask::CodexKinds { .. } => "codex_kinds",
             Ask::CodexSites { .. } => "codex_sites",
             Ask::SectorNames => "sector_names",
@@ -189,6 +195,7 @@ pub enum Answer {
     Outcomes(Vec<OutcomeRow>),
     Stats(Box<Stats>),
     ExobioCodex(Vec<crate::exobio_codex::Region>),
+    Unsold(Unsold),
     CodexKinds(Vec<codex_map::Region>),
     CodexSites(Vec<codex_map::Site>),
     GreenGiants(Vec<codex_map::GreenGiant>),
@@ -346,13 +353,18 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
             let (callsigns, pts) = db.map_carriers()?;
             Answer::Points(callsigns, pts)
         }
+        Ask::MapStations => {
+            let (pads, pts) = db.map_stations()?;
+            Answer::Points(pads, pts)
+        }
         Ask::ColonyDistances => Answer::Colony(db.colony_distances()?),
         Ask::TerrainHints => Answer::Terrain(db.terrain_hints()?),
         Ask::GeologyEntries => Answer::Geology(db.geology_entries()?),
         Ask::Stats => Answer::Stats(Box::new(db.stats()?)),
-        Ask::ExobioCodex { journal_dir } => Answer::ExobioCodex(db.exobio_codex(&crate::journal::read_codex(journal_dir))?),
-        Ask::CodexKinds { catalogue, pos, journal_dir } => Answer::CodexKinds(db.codex_kinds(*catalogue, *pos, &crate::journal::read_codex(journal_dir))?),
-        Ask::CodexSites { catalogue, region, journal_dir } => Answer::CodexSites(db.codex_sites(*catalogue, *region, &crate::journal::read_codex(journal_dir))?),
+        Ask::ExobioCodex { journal_dir } => Answer::ExobioCodex(db.exobio_codex(&journal::read_codex(journal_dir))?),
+        Ask::Unsold { journal_dir } => Answer::Unsold(unsold::read(journal_dir, &db.species_values()?)),
+        Ask::CodexKinds { catalogue, pos, journal_dir } => Answer::CodexKinds(db.codex_kinds(*catalogue, *pos, &journal::read_codex(journal_dir))?),
+        Ask::CodexSites { catalogue, region, journal_dir } => Answer::CodexSites(db.codex_sites(*catalogue, *region, &journal::read_codex(journal_dir))?),
         Ask::SectorNames => Answer::Names(db.sector_names()?),
         Ask::SectorCells => Answer::Cells(db.sector_cells()?),
         Ask::SectorView { sector, column, limit } => {
@@ -362,7 +374,7 @@ fn run(db: &mut Database, ask: &Ask, done: &Results) -> Result<Answer, String> {
         Ask::SystemLocal { stops } => Answer::Local(stops.iter().map(|(system, id64)| Ok((system.clone(), db.system_local(system, *id64)?))).collect::<database::DbResult<_>>()?),
         Ask::ExobioNearby { pos, limit } => Answer::ExoSystems(db.exobio_nearby(*pos, *limit)?),
         Ask::SystemMap { bodies, star, id64, system, sector, pos, journal_dir, dss_min } => {
-            let codex = crate::journal::read_codex(journal_dir);
+            let codex = journal::read_codex(journal_dir);
             let map = db.system_map(bodies, star.as_deref(), *id64, system.as_deref(), sector.as_deref(), *pos, &codex, *dss_min)?;
             Answer::SystemMap(Box::new(map))
         }

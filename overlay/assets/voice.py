@@ -17,6 +17,23 @@ PHRASES = {
     "rare_exobiology": "Rare exobiology signature on planet surface.",
     "green_giant": "Potential green giant signature.",
     "stellar_phenomena": "Notable stellar phenomena detected.",
+    "high_gravity": "High gravity world.",
+    "ringed_landable": "Landable world with rings.",
+    "large_landable": "Unusually large landable world.",
+    "small_world": "Unusually small world.",
+    "large_giant": "Unusually large gas giant.",
+    "fast_orbit": "Unusually fast orbit.",
+    "ringed_earthlike": "Earth-like world with rings.",
+    "earthlike_moon": "Earth-like world orbiting a planet.",
+    "ringed_water": "Water world with rings.",
+    "ringed_ammonia": "Ammonia world with rings.",
+    "helium_giant": "Helium gas giant.",
+    "helium_rich_giant": "Helium rich gas giant.",
+    "water_giant": "Water giant detected.",
+    "rare_atmosphere": "Rare atmosphere.",
+    "many_rings": "Unusual number of rings.",
+    "rare_volcanism": "Rare volcanism.",
+    "refuel": "Refuel at this star.",
 }
 PEAK = 0.6
 SILENCE = 0.01

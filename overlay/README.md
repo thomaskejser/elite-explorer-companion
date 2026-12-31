@@ -75,7 +75,7 @@ explorers-companion.exe --sector "Eol Prou" --trace
 ```
 
 - `explorers-companion.exe --help` lists every flag; they are for development: where the files are, a forced sector, tracing and timing.
-- Everything a player chooses is on the Settings tab, saved in the `setting` table: sounds, throttle lights, navigation keys, showing the HUD when Elite is not in front, dragging, HUD size and opacity, the DSS value from which the system map lists a body, and the FSS bar width.
+- Everything a player chooses is on the Settings tab, saved in the `setting` table: sounds, throttle lights, navigation keys, showing the HUD when Elite is not in front, where each HUD stands, HUD size and opacity, the DSS value from which the system map lists a body, and the FSS bar width.
   A new choice belongs there, not in a new flag.
 - The HUD sizes itself to the game window's height, 100% at 1440 px; see `DESIGN.md`, *Size follows the game*.
 - Launched from a terminal it prints to it as well as to the log; double-clicked it opens no console.
@@ -98,28 +98,33 @@ explorers-companion.exe --dump --state <copy of elite_mapping_current.duckdb> --
 | `dbworker.rs` | the database thread; `Ask` and `Answer` are the requests and replies |
 | `app.rs` | the event loop: journal, status, keys, repaints |
 | `theme.rs`, `table.rs`, `row.rs` | colours, widths and column order; placing text |
-| `journal.rs`, `ship.rs`, `route.rs`, `names.rs` | the journal and `NavRoute.json`, jump range, stored routes, procedural names |
+| `game_api/` | the files the game writes, one module each: the journal, `Status.json`, `NavRoute.json` and the key bindings |
+| `ship.rs`, `route.rs`, `names.rs` | jump range, stored routes, procedural names |
+| `refuel.rs`, `unusual.rs`, `unsold.rs` | where to refuel on the plotted route, which scanned bodies are unusual, what the unsold data is worth |
 | `neutron_route.rs`, `kdtree.rs` | fewest-jump neutron chains |
-| `voice.rs`, `assets/voice.py`, `assets/voice_check.py` | the spoken lines, for a black hole, neutron star or white dwarf ahead and for biology or a green gas giant found by the FSS or a surface scan, and the scripts that record and check the clips |
+| `notice.rs` | how the red notice of a spoken line blinks and fades |
+| `voice.rs`, `assets/voice.py`, `assets/voice_check.py` | the spoken lines, for a black hole, neutron star or white dwarf ahead for biology, a green gas giant or an unusual body found by a scan, and for the star to refuel at, and the scripts that record and check the clips |
 | `lights.rs`, `timing.rs`, `trace.rs`, `log.rs` | what the throttle LEDs mean, slow-read timing, tracing, the run log |
-| `win/overlay/` | the HUD window, drawn with GDI: `mod.rs` the window, one file per pane |
-| `win/main_window.rs` | the application window and its tabs: Log streams the run log |
-| `win/expected_table.rs` | the sortable expected-objects table: the Stars tab's list of a region's top sectors |
-| `win/sector_systems.rs` | the Stars tab's list of the systems tracked in one sector, click to copy |
-| `win/settings.rs` | the Settings tab's key buttons, which rebind the navigation keys, and its summary of predictions against the outcomes of visited systems; settings are saved in the `setting` table |
-| `win/sites.rs` | the table of the Engineers tab |
-| `win/stats.rs` | the Stats tab: finds visited and finds per day, one line per kind |
-| `win/legend.rs` | the Legend tab: every icon and what it means, drawn by the HUD's own code |
-| `win/carrier_card.rs`, `market.rs` | the Carrier tab's card, with the cheapest Tritium from Spansh |
+| `hud/` | the HUD, drawn with GDI: one file per pane, `mod.rs` their list, `shared/` the window and what panes share |
+| `win/main_window.rs` | the application window and its tab strip |
+| `win/tabs/` | one file per tab, `mod.rs` their order, `shared/` what tabs share |
+| `win/tabs/log.rs` | the Log tab: streams the run log |
+| `win/tabs/shared/expected_table.rs` | the sortable expected-objects table: the Stars tab's list of a region's top sectors |
+| `win/tabs/shared/sector_systems.rs` | the Stars tab's list of the systems tracked in one sector, click to copy |
+| `win/tabs/settings.rs` | the Settings tab: its controls, the key buttons, which rebind the navigation keys, and its summary of predictions against the outcomes of visited systems; settings are saved in the `setting` table |
+| `win/tabs/stats.rs` | the Stats tab: finds visited and finds per day, one line per kind |
+| `loadout.rs`, `modules.py`, `win/tabs/ship.rs`, `win/module_icon.rs` | the Ship tab: the ship's modules with an icon each, and its EDSY link; the pull that wrote the compiled-in `assets/modules.csv`, `assets/ships.csv` and `assets/blueprints.csv` |
+| `win/tabs/legend.rs` | the Legend tab: every icon and what it means, drawn by the HUD's own code |
+| `win/tabs/carrier.rs`, `market.rs` | the Carrier tab's card, with the cheapest Tritium from Spansh |
 | `publish.rs` | the Publish settings: discovered systems to EDSM on each sale, neutron stars to EDDN as they are scanned |
-| `carriers.rs` | the HUD's Nearest carrier: the nearest carrier anyone may dock at, searched live on Spansh |
+| `carriers.rs` | the HUD's Nearest carriers: the nearest carrier anyone may dock at for each service, searched live on Spansh |
 | `sirius.rs`, `sirius_brokers.py` | the nearest Sirius tech broker, from the compiled-in `assets/sirius_brokers.csv`, and the one-time pull that wrote it |
-| `engineers.rs`, `engineers.py`, `odyssey_engineers.py` | the Engineers tab: the nearest grade-5 engineer per module type and the nearest Odyssey engineer per suit or weapon modification, from the compiled-in `assets/engineers.csv` and `assets/odyssey_engineers.csv`, and the one-time pulls that wrote them |
-| `win/aliens_page.rs`, `alien.rs`, `alien_sites.py` | the Aliens tab: every Guardian and Thargoid site on the galaxy map by type, from the compiled-in `assets/alien_sites.csv`, and the extract from the model's Canonn codex that wrote it |
-| `win/canvas.rs` | the galaxy canvas every map tab shares |
-| `win/codex_page.rs`, `codex_map.rs`, `win/marks.rs` | the POI, Geology and Bodies tabs and the Stars tab's `Missing from my codex`: regions shaded by codex types not logged, and marks where each was reported |
-| `win/exobio_page.rs`, `exobio_codex.rs` | the Exobiology tab: regions shaded by species not logged or variants never reported, and what to look for |
-| `win/map.rs` | the Stars tab: regions shaded by expected objects, click for the region's top sectors, double-click to open the region's sector grid, click a sector for its systems, Zoom out back to the galaxy |
+| `engineers.rs`, `engineers.py` | the grade 5 engineers of each module type and their distance, from the compiled-in `assets/engineers.csv`, and the one-time pull that wrote it |
+| `win/tabs/aliens.rs`, `alien.rs`, `alien_sites.py` | the Aliens tab: every Guardian and Thargoid site on the galaxy map by type, from the compiled-in `assets/alien_sites.csv`, and the extract from the model's Canonn codex that wrote it |
+| `win/tabs/shared/canvas.rs` | the galaxy canvas every map tab shares |
+| `win/tabs/{poi,geology,bodies}.rs`, `win/tabs/shared/codex_page.rs`, `codex_map.rs`, `win/tabs/shared/marks.rs` | the POI, Geology and Bodies tabs and the Stars tab's `Missing from my codex`: regions shaded by codex types not logged, and marks where each was reported |
+| `win/tabs/exobiology.rs`, `exobio_codex.rs` | the Exobiology tab: regions shaded by species not logged or variants never reported, and what to look for |
+| `win/tabs/stars.rs`, `win/tabs/shared/map.rs` | the Stars tab: regions shaded by expected objects, click for the region's top sectors, double-click to open the region's sector grid, click a sector for its systems, Zoom out back to the galaxy |
 | `win/hotkeys.rs`, `win/clipboard.rs`, `win/focus.rs`, `win/notify.rs`, `win/vkb.rs` | a low-level keyboard hook, the clipboard, the focus gate, sounds, the VKB throttle |
 | `paths.rs` | where things live: the data directory, the journal, the seed, the log folder |
 | `dump.rs` | `--dump` |

@@ -1,0 +1,1233 @@
+symbol,name,mount,class,rating
+adder_armour_grade1,Lightweight Alloy,,1,I
+adder_armour_grade2,Reinforced Alloy,,1,I
+adder_armour_grade3,Military Grade Composite,,1,I
+adder_armour_mirrored,Mirrored Surface Composite,,1,I
+adder_armour_reactive,Reactive Surface Composite,,1,I
+anaconda_armour_grade1,Lightweight Alloy,,1,I
+anaconda_armour_grade2,Reinforced Alloy,,1,I
+anaconda_armour_grade3,Military Grade Composite,,1,I
+anaconda_armour_mirrored,Mirrored Surface Composite,,1,I
+anaconda_armour_reactive,Reactive Surface Composite,,1,I
+anacondamkii_armour_grade1,Mk II Ablative Lightweight Alloys,,1,C
+anacondamkii_armour_grade1_default,Lightweight Alloy,,1,C
+anacondamkii_armour_grade2,Mk II Ablative Reinforced Alloys,,1,B
+anacondamkii_armour_grade3,Mk II Ablative Military Grade Composite,,1,A
+anacondamkii_armour_mirrored,Mk II Ablative Mirrored Surface Composite,,1,A
+anacondamkii_armour_reactive,Mk II Ablative Reactive Surface Composite,,1,A
+asp_armour_grade1,Lightweight Alloy,,1,I
+asp_armour_grade2,Reinforced Alloy,,1,I
+asp_armour_grade3,Military Grade Composite,,1,I
+asp_armour_mirrored,Mirrored Surface Composite,,1,I
+asp_armour_reactive,Reactive Surface Composite,,1,I
+asp_scout_armour_grade1,Lightweight Alloy,,1,I
+asp_scout_armour_grade2,Reinforced Alloy,,1,I
+asp_scout_armour_grade3,Military Grade Composite,,1,I
+asp_scout_armour_mirrored,Mirrored Surface Composite,,1,I
+asp_scout_armour_reactive,Reactive Surface Composite,,1,I
+belugaliner_armour_grade1,Lightweight Alloy,,1,I
+belugaliner_armour_grade2,Reinforced Alloy,,1,I
+belugaliner_armour_grade3,Military Grade Composite,,1,I
+belugaliner_armour_mirrored,Mirrored Surface Composite,,1,I
+belugaliner_armour_reactive,Reactive Surface Composite,,1,I
+cobramkiii_armour_grade1,Lightweight Alloy,,1,I
+cobramkiii_armour_grade2,Reinforced Alloy,,1,I
+cobramkiii_armour_grade3,Military Grade Composite,,1,I
+cobramkiii_armour_mirrored,Mirrored Surface Composite,,1,I
+cobramkiii_armour_reactive,Reactive Surface Composite,,1,I
+cobramkiv_armour_grade1,Lightweight Alloy,,1,I
+cobramkiv_armour_grade2,Reinforced Alloy,,1,I
+cobramkiv_armour_grade3,Military Grade Composite,,1,I
+cobramkiv_armour_mirrored,Mirrored Surface Composite,,1,I
+cobramkiv_armour_reactive,Reactive Surface Composite,,1,I
+cobramkv_armour_grade1,Lightweight Alloy,,1,I
+cobramkv_armour_grade2,Reinforced Alloy,,1,I
+cobramkv_armour_grade3,Military Grade Composite,,1,I
+cobramkv_armour_mirrored,Mirrored Surface Composite,,1,I
+cobramkv_armour_reactive,Reactive Surface Composite,,1,I
+corsair_armour_grade1,Lightweight Alloy,,1,I
+corsair_armour_grade2,Reinforced Alloy,,1,I
+corsair_armour_grade3,Military Grade Composite,,1,I
+corsair_armour_mirrored,Mirrored Surface Composite,,1,I
+corsair_armour_reactive,Reactive Surface Composite,,1,I
+cutter_armour_grade1,Lightweight Alloy,,1,I
+cutter_armour_grade2,Reinforced Alloy,,1,I
+cutter_armour_grade3,Military Grade Composite,,1,I
+cutter_armour_mirrored,Mirrored Surface Composite,,1,I
+cutter_armour_reactive,Reactive Surface Composite,,1,I
+diamondback_armour_grade1,Lightweight Alloy,,1,I
+diamondback_armour_grade2,Reinforced Alloy,,1,I
+diamondback_armour_grade3,Military Grade Composite,,1,I
+diamondback_armour_mirrored,Mirrored Surface Composite,,1,I
+diamondback_armour_reactive,Reactive Surface Composite,,1,I
+diamondbackxl_armour_grade1,Lightweight Alloy,,1,I
+diamondbackxl_armour_grade2,Reinforced Alloy,,1,I
+diamondbackxl_armour_grade3,Military Grade Composite,,1,I
+diamondbackxl_armour_mirrored,Mirrored Surface Composite,,1,I
+diamondbackxl_armour_reactive,Reactive Surface Composite,,1,I
+dolphin_armour_grade1,Lightweight Alloy,,1,I
+dolphin_armour_grade2,Reinforced Alloy,,1,I
+dolphin_armour_grade3,Military Grade Composite,,1,I
+dolphin_armour_mirrored,Mirrored Surface Composite,,1,I
+dolphin_armour_reactive,Reactive Surface Composite,,1,I
+eagle_armour_grade1,Lightweight Alloy,,1,I
+eagle_armour_grade2,Reinforced Alloy,,1,I
+eagle_armour_grade3,Military Grade Composite,,1,I
+eagle_armour_mirrored,Mirrored Surface Composite,,1,I
+eagle_armour_reactive,Reactive Surface Composite,,1,I
+empire_courier_armour_grade1,Lightweight Alloy,,1,I
+empire_courier_armour_grade2,Reinforced Alloy,,1,I
+empire_courier_armour_grade3,Military Grade Composite,,1,I
+empire_courier_armour_mirrored,Mirrored Surface Composite,,1,I
+empire_courier_armour_reactive,Reactive Surface Composite,,1,I
+empire_eagle_armour_grade1,Lightweight Alloy,,1,I
+empire_eagle_armour_grade2,Reinforced Alloy,,1,I
+empire_eagle_armour_grade3,Military Grade Composite,,1,I
+empire_eagle_armour_mirrored,Mirrored Surface Composite,,1,I
+empire_eagle_armour_reactive,Reactive Surface Composite,,1,I
+empire_trader_armour_grade1,Lightweight Alloy,,1,I
+empire_trader_armour_grade2,Reinforced Alloy,,1,I
+empire_trader_armour_grade3,Military Grade Composite,,1,I
+empire_trader_armour_mirrored,Mirrored Surface Composite,,1,I
+empire_trader_armour_reactive,Reactive Surface Composite,,1,I
+explorer_nx_armour_grade1,Mk II Ablative Lightweight Alloys,,1,C
+explorer_nx_armour_grade1_default,Lightweight Alloy,,1,C
+explorer_nx_armour_grade2,Mk II Ablative Reinforced Alloys,,1,B
+explorer_nx_armour_grade3,Mk II Ablative Military Grade Composite,,1,A
+explorer_nx_armour_mirrored,Mk II Ablative Mirrored Surface Composite,,1,A
+explorer_nx_armour_reactive,Mk II Ablative Reactive Surface Composite,,1,A
+federation_corvette_armour_grade1,Lightweight Alloy,,1,I
+federation_corvette_armour_grade2,Reinforced Alloy,,1,I
+federation_corvette_armour_grade3,Military Grade Composite,,1,I
+federation_corvette_armour_mirrored,Mirrored Surface Composite,,1,I
+federation_corvette_armour_reactive,Reactive Surface Composite,,1,I
+federation_dropship_armour_grade1,Lightweight Alloy,,1,I
+federation_dropship_armour_grade2,Reinforced Alloy,,1,I
+federation_dropship_armour_grade3,Military Grade Composite,,1,I
+federation_dropship_armour_mirrored,Mirrored Surface Composite,,1,I
+federation_dropship_armour_reactive,Reactive Surface Composite,,1,I
+federation_dropship_mkii_armour_grade1,Lightweight Alloy,,1,I
+federation_dropship_mkii_armour_grade2,Reinforced Alloy,,1,I
+federation_dropship_mkii_armour_grade3,Military Grade Composite,,1,I
+federation_dropship_mkii_armour_mirrored,Mirrored Surface Composite,,1,I
+federation_dropship_mkii_armour_reactive,Reactive Surface Composite,,1,I
+federation_gunship_armour_grade1,Lightweight Alloy,,1,I
+federation_gunship_armour_grade2,Reinforced Alloy,,1,I
+federation_gunship_armour_grade3,Military Grade Composite,,1,I
+federation_gunship_armour_mirrored,Mirrored Surface Composite,,1,I
+federation_gunship_armour_reactive,Reactive Surface Composite,,1,I
+ferdelance_armour_grade1,Lightweight Alloy,,1,I
+ferdelance_armour_grade2,Reinforced Alloy,,1,I
+ferdelance_armour_grade3,Military Grade Composite,,1,I
+ferdelance_armour_mirrored,Mirrored Surface Composite,,1,I
+ferdelance_armour_reactive,Reactive Surface Composite,,1,I
+hauler_armour_grade1,Lightweight Alloy,,1,I
+hauler_armour_grade2,Reinforced Alloy,,1,I
+hauler_armour_grade3,Military Grade Composite,,1,I
+hauler_armour_mirrored,Mirrored Surface Composite,,1,I
+hauler_armour_reactive,Reactive Surface Composite,,1,I
+hpt_advancedtorppylon_fixed_large,Torpedo Pylon,Fixed,3,I
+hpt_advancedtorppylon_fixed_medium,Torpedo Pylon,Fixed,2,I
+hpt_advancedtorppylon_fixed_small,Torpedo Pylon,Fixed,1,I
+hpt_antiunknownshutdown_tiny,Shutdown Field Neutraliser,,0,F
+hpt_antiunknownshutdown_tiny_v2,Thargoid Pulse Neutraliser,,0,E
+hpt_atdumbfiremissile_fixed_large,AX Missile Rack,Fixed,3,A
+hpt_atdumbfiremissile_fixed_large_v2,Enhanced AX Missile Rack,Fixed,3,B
+hpt_atdumbfiremissile_fixed_medium,AX Missile Rack,Fixed,2,B
+hpt_atdumbfiremissile_fixed_medium_v2,Enhanced AX Missile Rack,Fixed,2,D
+hpt_atdumbfiremissile_turret_large,AX Missile Rack,Turreted,3,A
+hpt_atdumbfiremissile_turret_large_v2,Enhanced AX Missile Rack,Turreted,3,D
+hpt_atdumbfiremissile_turret_medium,AX Missile Rack,Turreted,2,B
+hpt_atdumbfiremissile_turret_medium_v2,Enhanced AX Missile Rack,Turreted,2,E
+hpt_atmulticannon_fixed_large,AX Multi-Cannon,Fixed,3,C
+hpt_atmulticannon_fixed_large_v2,Enhanced AX Multi-Cannon,Fixed,3,B
+hpt_atmulticannon_fixed_medium,AX Multi-Cannon,Fixed,2,E
+hpt_atmulticannon_fixed_medium_v2,Enhanced AX Multi-Cannon,Fixed,2,D
+hpt_atmulticannon_gimbal_large,Enhanced AX Multi-Cannon,Gimballed,3,C
+hpt_atmulticannon_gimbal_medium,Enhanced AX Multi-Cannon,Gimballed,2,E
+hpt_atmulticannon_turret_large,AX Multi-Cannon,Turreted,3,E
+hpt_atmulticannon_turret_large_v2,Enhanced AX Multi-Cannon,Turreted,3,D
+hpt_atmulticannon_turret_medium,AX Multi-Cannon,Turreted,2,F
+hpt_atmulticannon_turret_medium_v2,Enhanced AX Multi-Cannon,Turreted,2,E
+hpt_atventdisruptorpylon_fixed_large,Guardian Nanite Torpedo Pylon,Fixed,3,I
+hpt_atventdisruptorpylon_fixed_medium,Guardian Nanite Torpedo Pylon,Fixed,2,I
+hpt_basicmissilerack_fixed_large,Seeker Missile Rack,Fixed,3,A
+hpt_basicmissilerack_fixed_medium,Seeker Missile Rack,Fixed,2,B
+hpt_basicmissilerack_fixed_small,Seeker Missile Rack,Fixed,1,B
+hpt_beamlaser_fixed_huge,Beam Laser,Fixed,4,A
+hpt_beamlaser_fixed_large,Beam Laser,Fixed,3,C
+hpt_beamlaser_fixed_medium,Beam Laser,Fixed,2,D
+hpt_beamlaser_fixed_small,Beam Laser,Fixed,1,E
+hpt_beamlaser_fixed_small_heat,Retributor Beam Laser,Fixed,1,E
+hpt_beamlaser_gimbal_huge,Beam Laser,Gimballed,4,A
+hpt_beamlaser_gimbal_large,Beam Laser,Gimballed,3,C
+hpt_beamlaser_gimbal_medium,Beam Laser,Gimballed,2,D
+hpt_beamlaser_gimbal_small,Beam Laser,Gimballed,1,E
+hpt_beamlaser_turret_large,Beam Laser,Turreted,3,D
+hpt_beamlaser_turret_medium,Beam Laser,Turreted,2,E
+hpt_beamlaser_turret_small,Beam Laser,Turreted,1,F
+hpt_cannon_fixed_huge,Cannon,Fixed,4,B
+hpt_cannon_fixed_large,Cannon,Fixed,3,C
+hpt_cannon_fixed_medium,Cannon,Fixed,2,D
+hpt_cannon_fixed_small,Cannon,Fixed,1,D
+hpt_cannon_gimbal_huge,Cannon,Gimballed,4,B
+hpt_cannon_gimbal_large,Cannon,Gimballed,3,C
+hpt_cannon_gimbal_medium,Cannon,Gimballed,2,D
+hpt_cannon_gimbal_medium_burst,Concord Cannon,Gimballed,2,D
+hpt_cannon_gimbal_small,Cannon,Gimballed,1,E
+hpt_cannon_turret_large,Cannon,Turreted,3,D
+hpt_cannon_turret_medium,Cannon,Turreted,2,E
+hpt_cannon_turret_small,Cannon,Turreted,1,F
+hpt_cargoscanner_size0_class1,Cargo Scanner,,0,E
+hpt_cargoscanner_size0_class2,Cargo Scanner,,0,D
+hpt_cargoscanner_size0_class3,Cargo Scanner,,0,C
+hpt_cargoscanner_size0_class4,Cargo Scanner,,0,B
+hpt_cargoscanner_size0_class5,Cargo Scanner,,0,A
+hpt_causticmissile_fixed_medium,Enzyme Missile Rack,Fixed,2,B
+hpt_causticsinklauncher_turret_tiny,Caustic Sink Launcher,,0,I
+hpt_chafflauncher_tiny,Chaff Launcher,,0,I
+hpt_cloudscanner_size0_class1,Frame Shift Wake Scanner,,0,E
+hpt_cloudscanner_size0_class2,Frame Shift Wake Scanner,,0,D
+hpt_cloudscanner_size0_class3,Frame Shift Wake Scanner,,0,C
+hpt_cloudscanner_size0_class4,Frame Shift Wake Scanner,,0,B
+hpt_cloudscanner_size0_class5,Frame Shift Wake Scanner,,0,A
+hpt_crimescanner_size0_class1,Kill Warrant Scanner,,0,E
+hpt_crimescanner_size0_class2,Kill Warrant Scanner,,0,D
+hpt_crimescanner_size0_class3,Kill Warrant Scanner,,0,C
+hpt_crimescanner_size0_class4,Kill Warrant Scanner,,0,B
+hpt_crimescanner_size0_class5,Kill Warrant Scanner,,0,A
+hpt_drunkmissilerack_fixed_medium,Pack-Hound Missile Rack,Fixed,2,B
+hpt_dumbfiremissilerack_fixed_large,Missile Rack,Fixed,3,A
+hpt_dumbfiremissilerack_fixed_medium,Missile Rack,Fixed,2,B
+hpt_dumbfiremissilerack_fixed_medium_advanced,Advanced Missile Rack,Fixed,2,B
+hpt_dumbfiremissilerack_fixed_medium_lasso,Rocket Propelled FSD Disruptor,Fixed,2,B
+hpt_dumbfiremissilerack_fixed_small,Missile Rack,Fixed,1,B
+hpt_dumbfiremissilerack_fixed_small_advanced,Advanced Missile Rack,Fixed,1,B
+hpt_electroniccountermeasure_tiny,Electronic Countermeasure,,0,F
+hpt_flakmortar_fixed_medium,Remote Release Flak Launcher,Fixed,2,B
+hpt_flakmortar_turret_medium,Remote Release Flak Launcher,Turreted,2,B
+hpt_flechettelauncher_fixed_medium,Remote Release Flechette Launcher,Fixed,2,B
+hpt_flechettelauncher_turret_medium,Remote Release Flechette Launcher,Turreted,2,B
+hpt_fsddestabiliserminelauncher_fixed_large,FSD Destabiliser Mine Launcher,Fixed,3,I
+hpt_fsddestabiliserminelauncher_fixed_medium,FSD Destabiliser Mine Launcher,Fixed,2,I
+hpt_fsddestabiliserminelauncher_fixed_small,FSD Destabiliser Mine Launcher,Fixed,1,I
+hpt_guardian_gausscannon_fixed_medium,Guardian Gauss Cannon,Fixed,2,B
+hpt_guardian_gausscannon_fixed_small,Guardian Gauss Cannon,Fixed,1,D
+hpt_guardian_plasmalauncher_fixed_large,Guardian Plasma Charger,Fixed,3,C
+hpt_guardian_plasmalauncher_fixed_medium,Guardian Plasma Charger,Fixed,2,B
+hpt_guardian_plasmalauncher_fixed_small,Guardian Plasma Charger,Fixed,1,D
+hpt_guardian_plasmalauncher_turret_large,Guardian Plasma Charger,Turreted,3,D
+hpt_guardian_plasmalauncher_turret_medium,Guardian Plasma Charger,Turreted,2,E
+hpt_guardian_plasmalauncher_turret_small,Guardian Plasma Charger,Turreted,1,F
+hpt_guardian_shardcannon_fixed_large,Guardian Shard Cannon,Fixed,3,C
+hpt_guardian_shardcannon_fixed_medium,Guardian Shard Cannon,Fixed,2,A
+hpt_guardian_shardcannon_fixed_small,Guardian Shard Cannon,Fixed,1,D
+hpt_guardian_shardcannon_turret_large,Guardian Shard Cannon,Turreted,3,D
+hpt_guardian_shardcannon_turret_medium,Guardian Shard Cannon,Turreted,2,D
+hpt_guardian_shardcannon_turret_small,Guardian Shard Cannon,Turreted,1,F
+hpt_heatsinklauncher_turret_tiny,Heat Sink Launcher,,0,I
+hpt_human_extraction_fixed_medium,Sub-Surface Extraction Missile,Fixed,2,B
+hpt_manifestscanneutraliser,Manifest Scan Neutraliser,,0,E
+hpt_minelauncher_fixed_medium,Mine Launcher,Fixed,2,I
+hpt_minelauncher_fixed_small,Mine Launcher,Fixed,1,I
+hpt_minelauncher_fixed_small_impulse,Shock Mine Launcher,Fixed,1,I
+hpt_mining_abrblstr_fixed_small,Abrasion Blaster,Fixed,1,D
+hpt_mining_abrblstr_turret_small,Abrasion Blaster,Turreted,1,D
+hpt_mining_seismchrgwarhd_fixed_medium,Seismic Charge Launcher,Fixed,2,B
+hpt_mining_seismchrgwarhd_turret_medium,Seismic Charge Launcher,Turreted,2,B
+hpt_mining_subsurfdispmisle_fixed_medium,Sub-Surface Displacement Missile,Fixed,2,B
+hpt_mining_subsurfdispmisle_fixed_small,Sub-Surface Displacement Missile,Fixed,1,B
+hpt_mining_subsurfdispmisle_turret_medium,Sub-Surface Displacement Missile,Turreted,2,B
+hpt_mining_subsurfdispmisle_turret_small,Sub-Surface Displacement Missile,Turreted,1,B
+hpt_mininglaser_fixed_medium,Mining Laser,Fixed,2,D
+hpt_mininglaser_fixed_small,Mining Laser,Fixed,1,D
+hpt_mininglaser_fixed_small_advanced,Mining Lance,Fixed,1,D
+hpt_mininglaser_turret_medium,Mining Laser,Turreted,2,D
+hpt_mininglaser_turret_small,Mining Laser,Turreted,1,D
+hpt_miningtoolv2_fixed_large,Mining Volley Repeater,Fixed,3,C
+hpt_mkiiplasmashockautocannon_fixed_large,Mk II Plasma Shock Accelerator,Fixed,3,B
+hpt_mrascanner_size0_class1,Pulse Wave Analyser,,0,E
+hpt_mrascanner_size0_class2,Pulse Wave Analyser,,0,D
+hpt_mrascanner_size0_class3,Pulse Wave Analyser,,0,C
+hpt_mrascanner_size0_class4,Pulse Wave Analyser,,0,B
+hpt_mrascanner_size0_class5,Pulse Wave Analyser,,0,A
+hpt_multicannon_fixed_huge,Multi-Cannon,Fixed,4,A
+hpt_multicannon_fixed_large,Multi-Cannon,Fixed,3,C
+hpt_multicannon_fixed_medium,Multi-Cannon,Fixed,2,E
+hpt_multicannon_fixed_medium_advanced,Advanced Multi-Cannon,Fixed,2,E
+hpt_multicannon_fixed_small,Multi-Cannon,Fixed,1,F
+hpt_multicannon_fixed_small_advanced,Advanced Multi-Cannon,Fixed,1,F
+hpt_multicannon_fixed_small_strong,Enforcer Cannon,Fixed,1,F
+hpt_multicannon_gimbal_huge,Multi-Cannon,Gimballed,4,A
+hpt_multicannon_gimbal_large,Multi-Cannon,Gimballed,3,C
+hpt_multicannon_gimbal_medium,Multi-Cannon,Gimballed,2,F
+hpt_multicannon_gimbal_small,Multi-Cannon,Gimballed,1,G
+hpt_multicannon_turret_large,Multi-Cannon,Turreted,3,E
+hpt_multicannon_turret_medium,Multi-Cannon,Turreted,2,F
+hpt_multicannon_turret_small,Multi-Cannon,Turreted,1,G
+hpt_plasmaaccelerator_fixed_huge,Plasma Accelerator,Fixed,4,A
+hpt_plasmaaccelerator_fixed_large,Plasma Accelerator,Fixed,3,B
+hpt_plasmaaccelerator_fixed_large_advanced,Advanced Plasma Accelerator,Fixed,3,B
+hpt_plasmaaccelerator_fixed_medium,Plasma Accelerator,Fixed,2,C
+hpt_plasmapointdefence_turret_tiny,Point Defence,,0,I
+hpt_plasmashockcannon_fixed_large,Shock Cannon,Fixed,3,C
+hpt_plasmashockcannon_fixed_medium,Shock Cannon,Fixed,2,D
+hpt_plasmashockcannon_fixed_small,Shock Cannon,Fixed,1,D
+hpt_plasmashockcannon_gimbal_large,Shock Cannon,Gimballed,3,C
+hpt_plasmashockcannon_gimbal_medium,Shock Cannon,Gimballed,2,D
+hpt_plasmashockcannon_gimbal_small,Shock Cannon,Gimballed,1,E
+hpt_plasmashockcannon_turret_large,Shock Cannon,Turreted,3,D
+hpt_plasmashockcannon_turret_medium,Shock Cannon,Turreted,2,E
+hpt_plasmashockcannon_turret_small,Shock Cannon,Turreted,1,F
+hpt_pulselaser_fixed_huge,Pulse Laser,Fixed,4,A
+hpt_pulselaser_fixed_large,Pulse Laser,Fixed,3,D
+hpt_pulselaser_fixed_medium,Pulse Laser,Fixed,2,E
+hpt_pulselaser_fixed_medium_disruptor,Pulse Disruptor Laser,Fixed,2,E
+hpt_pulselaser_fixed_small,Pulse Laser,Fixed,1,F
+hpt_pulselaser_gimbal_huge,Pulse Laser,Gimballed,4,A
+hpt_pulselaser_gimbal_large,Pulse Laser,Gimballed,3,E
+hpt_pulselaser_gimbal_medium,Pulse Laser,Gimballed,2,F
+hpt_pulselaser_gimbal_small,Pulse Laser,Gimballed,1,G
+hpt_pulselaser_turret_large,Pulse Laser,Turreted,3,F
+hpt_pulselaser_turret_medium,Pulse Laser,Turreted,2,F
+hpt_pulselaser_turret_small,Pulse Laser,Turreted,1,G
+hpt_pulselaserburst_fixed_huge,Burst Laser,Fixed,4,E
+hpt_pulselaserburst_fixed_large,Burst Laser,Fixed,3,D
+hpt_pulselaserburst_fixed_medium,Burst Laser,Fixed,2,E
+hpt_pulselaserburst_fixed_small,Burst Laser,Fixed,1,F
+hpt_pulselaserburst_fixed_small_scatter,Cytoscrambler Burst Laser,Fixed,1,F
+hpt_pulselaserburst_gimbal_huge,Burst Laser,Gimballed,4,E
+hpt_pulselaserburst_gimbal_large,Burst Laser,Gimballed,3,E
+hpt_pulselaserburst_gimbal_medium,Burst Laser,Gimballed,2,F
+hpt_pulselaserburst_gimbal_small,Burst Laser,Gimballed,1,G
+hpt_pulselaserburst_turret_large,Burst Laser,Turreted,3,E
+hpt_pulselaserburst_turret_medium,Burst Laser,Turreted,2,F
+hpt_pulselaserburst_turret_small,Burst Laser,Turreted,1,G
+hpt_railgun_fixed_medium,Rail Gun,Fixed,2,B
+hpt_railgun_fixed_medium_burst,Imperial Hammer Rail Gun,Fixed,2,B
+hpt_railgun_fixed_small,Rail Gun,Fixed,1,D
+hpt_scanjammer,Scanner Scrambler,,0,F
+hpt_shieldbooster_size0_class1,Shield Booster,,0,E
+hpt_shieldbooster_size0_class2,Shield Booster,,0,D
+hpt_shieldbooster_size0_class3,Shield Booster,,0,C
+hpt_shieldbooster_size0_class4,Shield Booster,,0,B
+hpt_shieldbooster_size0_class5,Shield Booster,,0,A
+hpt_slugshot_fixed_large,Fragment Cannon,Fixed,3,C
+hpt_slugshot_fixed_large_range,Pacifier Frag-Cannon,Fixed,3,C
+hpt_slugshot_fixed_medium,Fragment Cannon,Fixed,2,A
+hpt_slugshot_fixed_small,Fragment Cannon,Fixed,1,E
+hpt_slugshot_gimbal_large,Fragment Cannon,Gimballed,3,C
+hpt_slugshot_gimbal_medium,Fragment Cannon,Gimballed,2,D
+hpt_slugshot_gimbal_small,Fragment Cannon,Gimballed,1,E
+hpt_slugshot_turret_large,Fragment Cannon,Turreted,3,C
+hpt_slugshot_turret_medium,Fragment Cannon,Turreted,2,D
+hpt_slugshot_turret_small,Fragment Cannon,Turreted,1,E
+hpt_xenoscanner_advanced_tiny,Pulse Wave Xeno Scanner,,0,C
+hpt_xenoscanner_basic_tiny,Xeno Scanner,,0,E
+hpt_xenoscannermk2_basic_tiny,Enhanced Xeno Scanner,,0,C
+independant_trader_armour_grade1,Lightweight Alloy,,1,I
+independant_trader_armour_grade2,Reinforced Alloy,,1,I
+independant_trader_armour_grade3,Military Grade Composite,,1,I
+independant_trader_armour_mirrored,Mirrored Surface Composite,,1,I
+independant_trader_armour_reactive,Reactive Surface Composite,,1,I
+int_buggybay_size2_class1,Planetary Vehicle Hangar,,2,H
+int_buggybay_size2_class2,Planetary Vehicle Hangar,,2,G
+int_buggybay_size4_class1,Planetary Vehicle Hangar,,4,H
+int_buggybay_size4_class2,Planetary Vehicle Hangar,,4,G
+int_buggybay_size6_class1,Planetary Vehicle Hangar,,6,H
+int_buggybay_size6_class2,Planetary Vehicle Hangar,,6,G
+int_cargorack_size1_class1,Cargo Rack,,1,E
+int_cargorack_size2_class1,Cargo Rack,,2,E
+int_cargorack_size2_class1_free,Cargo Rack,,2,E
+int_cargorack_size3_class1,Cargo Rack,,3,E
+int_cargorack_size4_class1,Cargo Rack,,4,E
+int_cargorack_size5_class1,Cargo Rack,,5,E
+int_cargorack_size6_class1,Cargo Rack,,6,E
+int_cargorack_size7_class1,Cargo Rack,,7,E
+int_cargorack_size8_class1,Cargo Rack,,8,E
+int_corrosionproofcargorack_size1_class1,Corrosion Resistant Cargo Rack,,1,E
+int_corrosionproofcargorack_size1_class2,Corrosion Resistant Cargo Rack,,1,F
+int_corrosionproofcargorack_size4_class1,Corrosion Resistant Cargo Rack,,4,E
+int_corrosionproofcargorack_size5_class1,Corrosion Resistant Cargo Rack,,5,E
+int_corrosionproofcargorack_size6_class1,Corrosion Resistant Cargo Rack,,6,E
+int_detailedsurfacescanner_tiny,Detailed Surface Scanner,,1,I
+int_dockingcomputer_advanced,Advanced Docking Computer,,1,E
+int_dockingcomputer_standard,Standard Docking Computer,,1,E
+int_dronecontrol_collection_size1_class1,Collector Limpet Controller,,1,E
+int_dronecontrol_collection_size1_class2,Collector Limpet Controller,,1,D
+int_dronecontrol_collection_size1_class3,Collector Limpet Controller,,1,C
+int_dronecontrol_collection_size1_class4,Collector Limpet Controller,,1,B
+int_dronecontrol_collection_size1_class5,Collector Limpet Controller,,1,A
+int_dronecontrol_collection_size3_class1,Collector Limpet Controller,,3,E
+int_dronecontrol_collection_size3_class2,Collector Limpet Controller,,3,D
+int_dronecontrol_collection_size3_class3,Collector Limpet Controller,,3,C
+int_dronecontrol_collection_size3_class4,Collector Limpet Controller,,3,B
+int_dronecontrol_collection_size3_class5,Collector Limpet Controller,,3,A
+int_dronecontrol_collection_size5_class1,Collector Limpet Controller,,5,E
+int_dronecontrol_collection_size5_class2,Collector Limpet Controller,,5,D
+int_dronecontrol_collection_size5_class3,Collector Limpet Controller,,5,C
+int_dronecontrol_collection_size5_class4,Collector Limpet Controller,,5,B
+int_dronecontrol_collection_size5_class5,Collector Limpet Controller,,5,A
+int_dronecontrol_collection_size7_class1,Collector Limpet Controller,,7,E
+int_dronecontrol_collection_size7_class2,Collector Limpet Controller,,7,D
+int_dronecontrol_collection_size7_class3,Collector Limpet Controller,,7,C
+int_dronecontrol_collection_size7_class4,Collector Limpet Controller,,7,B
+int_dronecontrol_collection_size7_class5,Collector Limpet Controller,,7,A
+int_dronecontrol_decontamination_size1_class1,Decontamination Limpet Controller,,1,E
+int_dronecontrol_decontamination_size3_class1,Decontamination Limpet Controller,,3,E
+int_dronecontrol_decontamination_size5_class1,Decontamination Limpet Controller,,5,E
+int_dronecontrol_decontamination_size7_class1,Decontamination Limpet Controller,,7,E
+int_dronecontrol_fueltransfer_size1_class1,Fuel Transfer Limpet Controller,,1,E
+int_dronecontrol_fueltransfer_size1_class2,Fuel Transfer Limpet Controller,,1,D
+int_dronecontrol_fueltransfer_size1_class3,Fuel Transfer Limpet Controller,,1,C
+int_dronecontrol_fueltransfer_size1_class4,Fuel Transfer Limpet Controller,,1,B
+int_dronecontrol_fueltransfer_size1_class5,Fuel Transfer Limpet Controller,,1,A
+int_dronecontrol_fueltransfer_size3_class1,Fuel Transfer Limpet Controller,,3,E
+int_dronecontrol_fueltransfer_size3_class2,Fuel Transfer Limpet Controller,,3,D
+int_dronecontrol_fueltransfer_size3_class3,Fuel Transfer Limpet Controller,,3,C
+int_dronecontrol_fueltransfer_size3_class4,Fuel Transfer Limpet Controller,,3,B
+int_dronecontrol_fueltransfer_size3_class5,Fuel Transfer Limpet Controller,,3,A
+int_dronecontrol_fueltransfer_size5_class1,Fuel Transfer Limpet Controller,,5,E
+int_dronecontrol_fueltransfer_size5_class2,Fuel Transfer Limpet Controller,,5,D
+int_dronecontrol_fueltransfer_size5_class3,Fuel Transfer Limpet Controller,,5,C
+int_dronecontrol_fueltransfer_size5_class4,Fuel Transfer Limpet Controller,,5,B
+int_dronecontrol_fueltransfer_size5_class5,Fuel Transfer Limpet Controller,,5,A
+int_dronecontrol_fueltransfer_size7_class1,Fuel Transfer Limpet Controller,,7,E
+int_dronecontrol_fueltransfer_size7_class2,Fuel Transfer Limpet Controller,,7,D
+int_dronecontrol_fueltransfer_size7_class3,Fuel Transfer Limpet Controller,,7,C
+int_dronecontrol_fueltransfer_size7_class4,Fuel Transfer Limpet Controller,,7,B
+int_dronecontrol_fueltransfer_size7_class5,Fuel Transfer Limpet Controller,,7,A
+int_dronecontrol_prospector_size1_class1,Prospector Limpet Controller,,1,E
+int_dronecontrol_prospector_size1_class2,Prospector Limpet Controller,,1,D
+int_dronecontrol_prospector_size1_class3,Prospector Limpet Controller,,1,C
+int_dronecontrol_prospector_size1_class4,Prospector Limpet Controller,,1,B
+int_dronecontrol_prospector_size1_class5,Prospector Limpet Controller,,1,A
+int_dronecontrol_prospector_size3_class1,Prospector Limpet Controller,,3,E
+int_dronecontrol_prospector_size3_class2,Prospector Limpet Controller,,3,D
+int_dronecontrol_prospector_size3_class3,Prospector Limpet Controller,,3,C
+int_dronecontrol_prospector_size3_class4,Prospector Limpet Controller,,3,B
+int_dronecontrol_prospector_size3_class5,Prospector Limpet Controller,,3,A
+int_dronecontrol_prospector_size5_class1,Prospector Limpet Controller,,5,E
+int_dronecontrol_prospector_size5_class2,Prospector Limpet Controller,,5,D
+int_dronecontrol_prospector_size5_class3,Prospector Limpet Controller,,5,C
+int_dronecontrol_prospector_size5_class4,Prospector Limpet Controller,,5,B
+int_dronecontrol_prospector_size5_class5,Prospector Limpet Controller,,5,A
+int_dronecontrol_prospector_size7_class1,Prospector Limpet Controller,,7,E
+int_dronecontrol_prospector_size7_class2,Prospector Limpet Controller,,7,D
+int_dronecontrol_prospector_size7_class3,Prospector Limpet Controller,,7,C
+int_dronecontrol_prospector_size7_class4,Prospector Limpet Controller,,7,B
+int_dronecontrol_prospector_size7_class5,Prospector Limpet Controller,,7,A
+int_dronecontrol_recon_size1_class1,Recon Limpet Controller,,1,E
+int_dronecontrol_recon_size3_class1,Recon Limpet Controller,,3,E
+int_dronecontrol_recon_size5_class1,Recon Limpet Controller,,5,E
+int_dronecontrol_recon_size7_class1,Recon Limpet Controller,,7,E
+int_dronecontrol_repair_size1_class1,Repair Limpet Controller,,1,E
+int_dronecontrol_repair_size1_class2,Repair Limpet Controller,,1,D
+int_dronecontrol_repair_size1_class3,Repair Limpet Controller,,1,C
+int_dronecontrol_repair_size1_class4,Repair Limpet Controller,,1,B
+int_dronecontrol_repair_size1_class5,Repair Limpet Controller,,1,A
+int_dronecontrol_repair_size3_class1,Repair Limpet Controller,,3,E
+int_dronecontrol_repair_size3_class2,Repair Limpet Controller,,3,D
+int_dronecontrol_repair_size3_class3,Repair Limpet Controller,,3,C
+int_dronecontrol_repair_size3_class4,Repair Limpet Controller,,3,B
+int_dronecontrol_repair_size3_class5,Repair Limpet Controller,,3,A
+int_dronecontrol_repair_size5_class1,Repair Limpet Controller,,5,E
+int_dronecontrol_repair_size5_class2,Repair Limpet Controller,,5,D
+int_dronecontrol_repair_size5_class3,Repair Limpet Controller,,5,C
+int_dronecontrol_repair_size5_class4,Repair Limpet Controller,,5,B
+int_dronecontrol_repair_size5_class5,Repair Limpet Controller,,5,A
+int_dronecontrol_repair_size7_class1,Repair Limpet Controller,,7,E
+int_dronecontrol_repair_size7_class2,Repair Limpet Controller,,7,D
+int_dronecontrol_repair_size7_class3,Repair Limpet Controller,,7,C
+int_dronecontrol_repair_size7_class4,Repair Limpet Controller,,7,B
+int_dronecontrol_repair_size7_class5,Repair Limpet Controller,,7,A
+int_dronecontrol_resourcesiphon,Hatch Breaker Limpet Controller,,1,I
+int_dronecontrol_resourcesiphon_size1_class1,Hatch Breaker Limpet Controller,,1,E
+int_dronecontrol_resourcesiphon_size1_class2,Hatch Breaker Limpet Controller,,1,D
+int_dronecontrol_resourcesiphon_size1_class3,Hatch Breaker Limpet Controller,,1,C
+int_dronecontrol_resourcesiphon_size1_class4,Hatch Breaker Limpet Controller,,1,B
+int_dronecontrol_resourcesiphon_size1_class5,Hatch Breaker Limpet Controller,,1,A
+int_dronecontrol_resourcesiphon_size3_class1,Hatch Breaker Limpet Controller,,3,E
+int_dronecontrol_resourcesiphon_size3_class2,Hatch Breaker Limpet Controller,,3,D
+int_dronecontrol_resourcesiphon_size3_class3,Hatch Breaker Limpet Controller,,3,C
+int_dronecontrol_resourcesiphon_size3_class4,Hatch Breaker Limpet Controller,,3,B
+int_dronecontrol_resourcesiphon_size3_class5,Hatch Breaker Limpet Controller,,3,A
+int_dronecontrol_resourcesiphon_size5_class1,Hatch Breaker Limpet Controller,,5,E
+int_dronecontrol_resourcesiphon_size5_class2,Hatch Breaker Limpet Controller,,5,D
+int_dronecontrol_resourcesiphon_size5_class3,Hatch Breaker Limpet Controller,,5,C
+int_dronecontrol_resourcesiphon_size5_class4,Hatch Breaker Limpet Controller,,5,B
+int_dronecontrol_resourcesiphon_size5_class5,Hatch Breaker Limpet Controller,,5,A
+int_dronecontrol_resourcesiphon_size7_class1,Hatch Breaker Limpet Controller,,7,E
+int_dronecontrol_resourcesiphon_size7_class2,Hatch Breaker Limpet Controller,,7,D
+int_dronecontrol_resourcesiphon_size7_class3,Hatch Breaker Limpet Controller,,7,C
+int_dronecontrol_resourcesiphon_size7_class4,Hatch Breaker Limpet Controller,,7,B
+int_dronecontrol_resourcesiphon_size7_class5,Hatch Breaker Limpet Controller,,7,A
+int_dronecontrol_unkvesselresearch,Research Limpet Controller,,1,E
+int_engine_size2_class1,Thrusters,,2,E
+int_engine_size2_class1_free,Thrusters,,2,E
+int_engine_size2_class2,Thrusters,,2,D
+int_engine_size2_class3,Thrusters,,2,C
+int_engine_size2_class4,Thrusters,,2,B
+int_engine_size2_class5,Thrusters,,2,A
+int_engine_size2_class5_fast,Enhanced Performance Thrusters,,2,A
+int_engine_size3_class1,Thrusters,,3,E
+int_engine_size3_class2,Thrusters,,3,D
+int_engine_size3_class3,Thrusters,,3,C
+int_engine_size3_class4,Thrusters,,3,B
+int_engine_size3_class5,Thrusters,,3,A
+int_engine_size3_class5_fast,Enhanced Performance Thrusters,,3,A
+int_engine_size4_class1,Thrusters,,4,E
+int_engine_size4_class2,Thrusters,,4,D
+int_engine_size4_class3,Thrusters,,4,C
+int_engine_size4_class4,Thrusters,,4,B
+int_engine_size4_class5,Thrusters,,4,A
+int_engine_size5_class1,Thrusters,,5,E
+int_engine_size5_class2,Thrusters,,5,D
+int_engine_size5_class3,Thrusters,,5,C
+int_engine_size5_class4,Thrusters,,5,B
+int_engine_size5_class5,Thrusters,,5,A
+int_engine_size6_class1,Thrusters,,6,E
+int_engine_size6_class2,Thrusters,,6,D
+int_engine_size6_class3,Thrusters,,6,C
+int_engine_size6_class4,Thrusters,,6,B
+int_engine_size6_class5,Thrusters,,6,A
+int_engine_size7_class1,Thrusters,,7,E
+int_engine_size7_class2,Thrusters,,7,D
+int_engine_size7_class3,Thrusters,,7,C
+int_engine_size7_class4,Thrusters,,7,B
+int_engine_size7_class5,Thrusters,,7,A
+int_engine_size7_class5_gravityoptimised_mkii,Mk II Gravity Optimised Thrusters,,7,A
+int_engine_size8_class1,Thrusters,,8,E
+int_engine_size8_class2,Thrusters,,8,D
+int_engine_size8_class3,Thrusters,,8,C
+int_engine_size8_class4,Thrusters,,8,B
+int_engine_size8_class5,Thrusters,,8,A
+int_expmodulestabiliser_size3_class3,Experimental Weapon Stabiliser,,3,F
+int_expmodulestabiliser_size5_class3,Experimental Weapon Stabiliser,,5,F
+int_fighterbay_size5_class1,Vessel Hangar,,5,D
+int_fighterbay_size5_class1_free,Vessel Hangar,,5,D
+int_fighterbay_size6_class1,Vessel Hangar,,6,D
+int_fighterbay_size6_class1_free,Vessel Hangar,,6,D
+int_fighterbay_size7_class1,Vessel Hangar,,7,D
+int_fighterbay_size7_class1_free,Vessel Hangar,,7,D
+int_fighterbaymk2_size5_class1,Mk II Vessel Hangar,,5,D
+int_fighterbaymk2_size5_class1_free,Mk II Vessel Hangar,,5,D
+int_fighterbaymk2_size6_class1,Mk II Vessel Hangar,,6,D
+int_fighterbaymk2_size6_class1_free,Mk II Vessel Hangar,,6,D
+int_fighterbaymk2_size7_class1,Mk II Vessel Hangar,,7,D
+int_fighterbaymk2_size7_class1_free,Mk II Vessel Hangar,,7,D
+int_fsdinterdictor_size1_class1,Frame Shift Drive Interdictor,,1,E
+int_fsdinterdictor_size1_class2,Frame Shift Drive Interdictor,,1,D
+int_fsdinterdictor_size1_class3,Frame Shift Drive Interdictor,,1,C
+int_fsdinterdictor_size1_class4,Frame Shift Drive Interdictor,,1,B
+int_fsdinterdictor_size1_class5,Frame Shift Drive Interdictor,,1,A
+int_fsdinterdictor_size2_class1,Frame Shift Drive Interdictor,,2,E
+int_fsdinterdictor_size2_class2,Frame Shift Drive Interdictor,,2,D
+int_fsdinterdictor_size2_class3,Frame Shift Drive Interdictor,,2,C
+int_fsdinterdictor_size2_class4,Frame Shift Drive Interdictor,,2,B
+int_fsdinterdictor_size2_class5,Frame Shift Drive Interdictor,,2,A
+int_fsdinterdictor_size3_class1,Frame Shift Drive Interdictor,,3,E
+int_fsdinterdictor_size3_class2,Frame Shift Drive Interdictor,,3,D
+int_fsdinterdictor_size3_class3,Frame Shift Drive Interdictor,,3,C
+int_fsdinterdictor_size3_class4,Frame Shift Drive Interdictor,,3,B
+int_fsdinterdictor_size3_class5,Frame Shift Drive Interdictor,,3,A
+int_fsdinterdictor_size4_class1,Frame Shift Drive Interdictor,,4,E
+int_fsdinterdictor_size4_class2,Frame Shift Drive Interdictor,,4,D
+int_fsdinterdictor_size4_class3,Frame Shift Drive Interdictor,,4,C
+int_fsdinterdictor_size4_class4,Frame Shift Drive Interdictor,,4,B
+int_fsdinterdictor_size4_class5,Frame Shift Drive Interdictor,,4,A
+int_fuelscoop_size1_class1,Fuel Scoop,,1,E
+int_fuelscoop_size1_class2,Fuel Scoop,,1,D
+int_fuelscoop_size1_class3,Fuel Scoop,,1,C
+int_fuelscoop_size1_class4,Fuel Scoop,,1,B
+int_fuelscoop_size1_class5,Fuel Scoop,,1,A
+int_fuelscoop_size2_class1,Fuel Scoop,,2,E
+int_fuelscoop_size2_class2,Fuel Scoop,,2,D
+int_fuelscoop_size2_class3,Fuel Scoop,,2,C
+int_fuelscoop_size2_class4,Fuel Scoop,,2,B
+int_fuelscoop_size2_class5,Fuel Scoop,,2,A
+int_fuelscoop_size3_class1,Fuel Scoop,,3,E
+int_fuelscoop_size3_class2,Fuel Scoop,,3,D
+int_fuelscoop_size3_class3,Fuel Scoop,,3,C
+int_fuelscoop_size3_class4,Fuel Scoop,,3,B
+int_fuelscoop_size3_class5,Fuel Scoop,,3,A
+int_fuelscoop_size4_class1,Fuel Scoop,,4,E
+int_fuelscoop_size4_class2,Fuel Scoop,,4,D
+int_fuelscoop_size4_class3,Fuel Scoop,,4,C
+int_fuelscoop_size4_class4,Fuel Scoop,,4,B
+int_fuelscoop_size4_class5,Fuel Scoop,,4,A
+int_fuelscoop_size5_class1,Fuel Scoop,,5,E
+int_fuelscoop_size5_class2,Fuel Scoop,,5,D
+int_fuelscoop_size5_class3,Fuel Scoop,,5,C
+int_fuelscoop_size5_class4,Fuel Scoop,,5,B
+int_fuelscoop_size5_class5,Fuel Scoop,,5,A
+int_fuelscoop_size6_class1,Fuel Scoop,,6,E
+int_fuelscoop_size6_class2,Fuel Scoop,,6,D
+int_fuelscoop_size6_class3,Fuel Scoop,,6,C
+int_fuelscoop_size6_class4,Fuel Scoop,,6,B
+int_fuelscoop_size6_class5,Fuel Scoop,,6,A
+int_fuelscoop_size7_class1,Fuel Scoop,,7,E
+int_fuelscoop_size7_class2,Fuel Scoop,,7,D
+int_fuelscoop_size7_class3,Fuel Scoop,,7,C
+int_fuelscoop_size7_class4,Fuel Scoop,,7,B
+int_fuelscoop_size7_class5,Fuel Scoop,,7,A
+int_fuelscoop_size8_class1,Fuel Scoop,,8,E
+int_fuelscoop_size8_class2,Fuel Scoop,,8,D
+int_fuelscoop_size8_class3,Fuel Scoop,,8,C
+int_fuelscoop_size8_class4,Fuel Scoop,,8,B
+int_fuelscoop_size8_class5,Fuel Scoop,,8,A
+int_fueltank_size1_class3,Fuel Tank,,1,C
+int_fueltank_size1_class3_free,Fuel Tank,,1,C
+int_fueltank_size2_class3,Fuel Tank,,2,C
+int_fueltank_size3_class3,Fuel Tank,,3,C
+int_fueltank_size4_class3,Fuel Tank,,4,C
+int_fueltank_size5_class3,Fuel Tank,,5,C
+int_fueltank_size6_class3,Fuel Tank,,6,C
+int_fueltank_size7_class3,Fuel Tank,,7,C
+int_fueltank_size8_class3,Fuel Tank,,8,C
+int_guardianfsdbooster_size1,Guardian FSD Booster,,1,H
+int_guardianfsdbooster_size2,Guardian FSD Booster,,2,H
+int_guardianfsdbooster_size3,Guardian FSD Booster,,3,H
+int_guardianfsdbooster_size4,Guardian FSD Booster,,4,H
+int_guardianfsdbooster_size5,Guardian FSD Booster,,5,H
+int_guardianhullreinforcement_size1_class1,Guardian Hull Reinforcement,,1,E
+int_guardianhullreinforcement_size1_class2,Guardian Hull Reinforcement,,1,D
+int_guardianhullreinforcement_size2_class1,Guardian Hull Reinforcement,,2,E
+int_guardianhullreinforcement_size2_class2,Guardian Hull Reinforcement,,2,D
+int_guardianhullreinforcement_size3_class1,Guardian Hull Reinforcement,,3,E
+int_guardianhullreinforcement_size3_class2,Guardian Hull Reinforcement,,3,D
+int_guardianhullreinforcement_size4_class1,Guardian Hull Reinforcement,,4,E
+int_guardianhullreinforcement_size4_class2,Guardian Hull Reinforcement,,4,D
+int_guardianhullreinforcement_size5_class1,Guardian Hull Reinforcement,,5,E
+int_guardianhullreinforcement_size5_class2,Guardian Hull Reinforcement,,5,D
+int_guardianmodulereinforcement_size1_class1,Guardian Module Reinforcement,,1,E
+int_guardianmodulereinforcement_size1_class2,Guardian Module Reinforcement,,1,D
+int_guardianmodulereinforcement_size2_class1,Guardian Module Reinforcement,,2,E
+int_guardianmodulereinforcement_size2_class2,Guardian Module Reinforcement,,2,D
+int_guardianmodulereinforcement_size3_class1,Guardian Module Reinforcement,,3,E
+int_guardianmodulereinforcement_size3_class2,Guardian Module Reinforcement,,3,D
+int_guardianmodulereinforcement_size4_class1,Guardian Module Reinforcement,,4,E
+int_guardianmodulereinforcement_size4_class2,Guardian Module Reinforcement,,4,D
+int_guardianmodulereinforcement_size5_class1,Guardian Module Reinforcement,,5,E
+int_guardianmodulereinforcement_size5_class2,Guardian Module Reinforcement,,5,D
+int_guardianpowerdistributor_size1,Guardian Hybrid Power Distributor,,1,A
+int_guardianpowerdistributor_size2,Guardian Hybrid Power Distributor,,2,A
+int_guardianpowerdistributor_size3,Guardian Hybrid Power Distributor,,3,A
+int_guardianpowerdistributor_size4,Guardian Hybrid Power Distributor,,4,A
+int_guardianpowerdistributor_size5,Guardian Hybrid Power Distributor,,5,A
+int_guardianpowerdistributor_size6,Guardian Hybrid Power Distributor,,6,A
+int_guardianpowerdistributor_size7,Guardian Hybrid Power Distributor,,7,A
+int_guardianpowerdistributor_size8,Guardian Hybrid Power Distributor,,8,A
+int_guardianpowerplant_size2,Guardian Hybrid Power Plant,,2,A
+int_guardianpowerplant_size3,Guardian Hybrid Power Plant,,3,A
+int_guardianpowerplant_size4,Guardian Hybrid Power Plant,,4,A
+int_guardianpowerplant_size5,Guardian Hybrid Power Plant,,5,A
+int_guardianpowerplant_size6,Guardian Hybrid Power Plant,,6,A
+int_guardianpowerplant_size7,Guardian Hybrid Power Plant,,7,A
+int_guardianpowerplant_size8,Guardian Hybrid Power Plant,,8,A
+int_guardianshieldreinforcement_size1_class1,Guardian Shield Reinforcement,,1,E
+int_guardianshieldreinforcement_size1_class2,Guardian Shield Reinforcement,,1,D
+int_guardianshieldreinforcement_size2_class1,Guardian Shield Reinforcement,,2,E
+int_guardianshieldreinforcement_size2_class2,Guardian Shield Reinforcement,,2,D
+int_guardianshieldreinforcement_size3_class1,Guardian Shield Reinforcement,,3,E
+int_guardianshieldreinforcement_size3_class2,Guardian Shield Reinforcement,,3,D
+int_guardianshieldreinforcement_size4_class1,Guardian Shield Reinforcement,,4,E
+int_guardianshieldreinforcement_size4_class2,Guardian Shield Reinforcement,,4,D
+int_guardianshieldreinforcement_size5_class1,Guardian Shield Reinforcement,,5,E
+int_guardianshieldreinforcement_size5_class2,Guardian Shield Reinforcement,,5,D
+int_hullreinforcement_size1_class1,Hull Reinforcement Package,,1,E
+int_hullreinforcement_size1_class2,Hull Reinforcement Package,,1,D
+int_hullreinforcement_size2_class1,Hull Reinforcement Package,,2,E
+int_hullreinforcement_size2_class2,Hull Reinforcement Package,,2,D
+int_hullreinforcement_size3_class1,Hull Reinforcement Package,,3,E
+int_hullreinforcement_size3_class2,Hull Reinforcement Package,,3,D
+int_hullreinforcement_size4_class1,Hull Reinforcement Package,,4,E
+int_hullreinforcement_size4_class2,Hull Reinforcement Package,,4,D
+int_hullreinforcement_size5_class1,Hull Reinforcement Package,,5,E
+int_hullreinforcement_size5_class2,Hull Reinforcement Package,,5,D
+int_hyperdrive_overcharge_size2_class1,Frame Shift Drive (SCO),,2,E
+int_hyperdrive_overcharge_size2_class2,Frame Shift Drive (SCO),,2,D
+int_hyperdrive_overcharge_size2_class3,Frame Shift Drive (SCO),,2,C
+int_hyperdrive_overcharge_size2_class4,Frame Shift Drive (SCO),,2,B
+int_hyperdrive_overcharge_size2_class5,Frame Shift Drive (SCO),,2,A
+int_hyperdrive_overcharge_size3_class1,Frame Shift Drive (SCO),,3,E
+int_hyperdrive_overcharge_size3_class2,Frame Shift Drive (SCO),,3,D
+int_hyperdrive_overcharge_size3_class3,Frame Shift Drive (SCO),,3,C
+int_hyperdrive_overcharge_size3_class4,Frame Shift Drive (SCO),,3,B
+int_hyperdrive_overcharge_size3_class5,Frame Shift Drive (SCO),,3,A
+int_hyperdrive_overcharge_size4_class1,Frame Shift Drive (SCO),,4,E
+int_hyperdrive_overcharge_size4_class2,Frame Shift Drive (SCO),,4,D
+int_hyperdrive_overcharge_size4_class3,Frame Shift Drive (SCO),,4,C
+int_hyperdrive_overcharge_size4_class4,Frame Shift Drive (SCO),,4,B
+int_hyperdrive_overcharge_size4_class5,Frame Shift Drive (SCO),,4,A
+int_hyperdrive_overcharge_size5_class1,Frame Shift Drive (SCO),,5,E
+int_hyperdrive_overcharge_size5_class2,Frame Shift Drive (SCO),,5,D
+int_hyperdrive_overcharge_size5_class3,Frame Shift Drive (SCO),,5,C
+int_hyperdrive_overcharge_size5_class4,Frame Shift Drive (SCO),,5,B
+int_hyperdrive_overcharge_size5_class5,Frame Shift Drive (SCO),,5,A
+int_hyperdrive_overcharge_size6_class1,Frame Shift Drive (SCO),,6,E
+int_hyperdrive_overcharge_size6_class2,Frame Shift Drive (SCO),,6,D
+int_hyperdrive_overcharge_size6_class3,Frame Shift Drive (SCO),,6,C
+int_hyperdrive_overcharge_size6_class4,Frame Shift Drive (SCO),,6,B
+int_hyperdrive_overcharge_size6_class5,Frame Shift Drive (SCO),,6,A
+int_hyperdrive_overcharge_size7_class1,Frame Shift Drive (SCO),,7,E
+int_hyperdrive_overcharge_size7_class2,Frame Shift Drive (SCO),,7,D
+int_hyperdrive_overcharge_size7_class3,Frame Shift Drive (SCO),,7,C
+int_hyperdrive_overcharge_size7_class4,Frame Shift Drive (SCO),,7,B
+int_hyperdrive_overcharge_size7_class5,Frame Shift Drive (SCO),,7,A
+int_hyperdrive_overcharge_size8_class1,Frame Shift Drive (SCO),,8,E
+int_hyperdrive_overcharge_size8_class2,Frame Shift Drive (SCO),,8,D
+int_hyperdrive_overcharge_size8_class3,Frame Shift Drive (SCO),,8,C
+int_hyperdrive_overcharge_size8_class4,Frame Shift Drive (SCO),,8,B
+int_hyperdrive_overcharge_size8_class5,Frame Shift Drive (SCO),,8,A
+int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii,Mk II Supercharge Optimised Frame Shift Drive (SCO),,8,A
+int_hyperdrive_size2_class1,Frame Shift Drive,,2,E
+int_hyperdrive_size2_class1_free,Frame Shift Drive,,2,E
+int_hyperdrive_size2_class2,Frame Shift Drive,,2,D
+int_hyperdrive_size2_class3,Frame Shift Drive,,2,C
+int_hyperdrive_size2_class4,Frame Shift Drive,,2,B
+int_hyperdrive_size2_class5,Frame Shift Drive,,2,A
+int_hyperdrive_size3_class1,Frame Shift Drive,,3,E
+int_hyperdrive_size3_class2,Frame Shift Drive,,3,D
+int_hyperdrive_size3_class3,Frame Shift Drive,,3,C
+int_hyperdrive_size3_class4,Frame Shift Drive,,3,B
+int_hyperdrive_size3_class5,Frame Shift Drive,,3,A
+int_hyperdrive_size4_class1,Frame Shift Drive,,4,E
+int_hyperdrive_size4_class2,Frame Shift Drive,,4,D
+int_hyperdrive_size4_class3,Frame Shift Drive,,4,C
+int_hyperdrive_size4_class4,Frame Shift Drive,,4,B
+int_hyperdrive_size4_class5,Frame Shift Drive,,4,A
+int_hyperdrive_size5_class1,Frame Shift Drive,,5,E
+int_hyperdrive_size5_class2,Frame Shift Drive,,5,D
+int_hyperdrive_size5_class3,Frame Shift Drive,,5,C
+int_hyperdrive_size5_class4,Frame Shift Drive,,5,B
+int_hyperdrive_size5_class5,Frame Shift Drive,,5,A
+int_hyperdrive_size6_class1,Frame Shift Drive,,6,E
+int_hyperdrive_size6_class2,Frame Shift Drive,,6,D
+int_hyperdrive_size6_class3,Frame Shift Drive,,6,C
+int_hyperdrive_size6_class4,Frame Shift Drive,,6,B
+int_hyperdrive_size6_class5,Frame Shift Drive,,6,A
+int_hyperdrive_size7_class1,Frame Shift Drive,,7,E
+int_hyperdrive_size7_class2,Frame Shift Drive,,7,D
+int_hyperdrive_size7_class3,Frame Shift Drive,,7,C
+int_hyperdrive_size7_class4,Frame Shift Drive,,7,B
+int_hyperdrive_size7_class5,Frame Shift Drive,,7,A
+int_hyperdrive_size8_class1,Frame Shift Drive,,8,E
+int_hyperdrive_size8_class2,Frame Shift Drive,,8,D
+int_hyperdrive_size8_class3,Frame Shift Drive,,8,C
+int_hyperdrive_size8_class4,Frame Shift Drive,,8,B
+int_hyperdrive_size8_class5,Frame Shift Drive,,8,A
+int_largebuggybay_size2_class3,Large Planetary Vehicle Hangar,,2,F
+int_largebuggybay_size2_class3_free,Large Planetary Vehicle Hangar,,2,F
+int_largebuggybay_size4_class3,Large Planetary Vehicle Hangar,,4,F
+int_largebuggybay_size4_class3_free,Large Planetary Vehicle Hangar,,4,F
+int_largebuggybay_size6_class3,Large Planetary Vehicle Hangar,,6,F
+int_largebuggybay_size6_class3_free,Large Planetary Vehicle Hangar,,6,F
+int_largecargorack_size5_class1,Mk II Cargo Rack,,5,D
+int_largecargorack_size6_class1,Mk II Cargo Rack,,6,D
+int_largecargorack_size7_class1,Mk II Cargo Rack,,7,D
+int_largecargorack_size8_class1,Mk II Cargo Rack,,8,D
+int_lifesupport_size1_class1,Life Support,,1,E
+int_lifesupport_size1_class1_free,Life Support,,1,E
+int_lifesupport_size1_class2,Life Support,,1,D
+int_lifesupport_size1_class3,Life Support,,1,C
+int_lifesupport_size1_class4,Life Support,,1,B
+int_lifesupport_size1_class5,Life Support,,1,A
+int_lifesupport_size2_class1,Life Support,,2,E
+int_lifesupport_size2_class2,Life Support,,2,D
+int_lifesupport_size2_class3,Life Support,,2,C
+int_lifesupport_size2_class4,Life Support,,2,B
+int_lifesupport_size2_class5,Life Support,,2,A
+int_lifesupport_size3_class1,Life Support,,3,E
+int_lifesupport_size3_class2,Life Support,,3,D
+int_lifesupport_size3_class3,Life Support,,3,C
+int_lifesupport_size3_class4,Life Support,,3,B
+int_lifesupport_size3_class5,Life Support,,3,A
+int_lifesupport_size4_class1,Life Support,,4,E
+int_lifesupport_size4_class2,Life Support,,4,D
+int_lifesupport_size4_class3,Life Support,,4,C
+int_lifesupport_size4_class4,Life Support,,4,B
+int_lifesupport_size4_class5,Life Support,,4,A
+int_lifesupport_size5_class1,Life Support,,5,E
+int_lifesupport_size5_class2,Life Support,,5,D
+int_lifesupport_size5_class3,Life Support,,5,C
+int_lifesupport_size5_class4,Life Support,,5,B
+int_lifesupport_size5_class5,Life Support,,5,A
+int_lifesupport_size6_class1,Life Support,,6,E
+int_lifesupport_size6_class2,Life Support,,6,D
+int_lifesupport_size6_class3,Life Support,,6,C
+int_lifesupport_size6_class4,Life Support,,6,B
+int_lifesupport_size6_class5,Life Support,,6,A
+int_lifesupport_size7_class1,Life Support,,7,E
+int_lifesupport_size7_class2,Life Support,,7,D
+int_lifesupport_size7_class3,Life Support,,7,C
+int_lifesupport_size7_class4,Life Support,,7,B
+int_lifesupport_size7_class5,Life Support,,7,A
+int_lifesupport_size8_class1,Life Support,,8,E
+int_lifesupport_size8_class2,Life Support,,8,D
+int_lifesupport_size8_class3,Life Support,,8,C
+int_lifesupport_size8_class4,Life Support,,8,B
+int_lifesupport_size8_class5,Life Support,,8,A
+int_metaalloyhullreinforcement_size1_class1,Meta Alloy Hull Reinforcement,,1,E
+int_metaalloyhullreinforcement_size1_class2,Meta Alloy Hull Reinforcement,,1,D
+int_metaalloyhullreinforcement_size2_class1,Meta Alloy Hull Reinforcement,,2,E
+int_metaalloyhullreinforcement_size2_class2,Meta Alloy Hull Reinforcement,,2,D
+int_metaalloyhullreinforcement_size3_class1,Meta Alloy Hull Reinforcement,,3,E
+int_metaalloyhullreinforcement_size3_class2,Meta Alloy Hull Reinforcement,,3,D
+int_metaalloyhullreinforcement_size4_class1,Meta Alloy Hull Reinforcement,,4,E
+int_metaalloyhullreinforcement_size4_class2,Meta Alloy Hull Reinforcement,,4,D
+int_metaalloyhullreinforcement_size5_class1,Meta Alloy Hull Reinforcement,,5,E
+int_metaalloyhullreinforcement_size5_class2,Meta Alloy Hull Reinforcement,,5,D
+int_mkii_passengercabin_size2_class1,MkII Economy Class Passenger Cabin,,2,D
+int_mkii_passengercabin_size3_class1,MkII Economy Class Passenger Cabin,,3,D
+int_mkii_passengercabin_size3_class2,MkII Business Class Passenger Cabin,,3,C
+int_mkii_passengercabin_size4_class1,MkII Economy Class Passenger Cabin,,4,D
+int_mkii_passengercabin_size4_class2,MkII Business Class Passenger Cabin,,4,C
+int_mkii_passengercabin_size5_class1,MkII Economy Class Passenger Cabin,,5,D
+int_mkii_passengercabin_size5_class2,MkII Business Class Passenger Cabin,,5,C
+int_mkii_passengercabin_size6_class1,MkII Economy Class Passenger Cabin,,6,D
+int_mkii_passengercabin_size6_class2,MkII Business Class Passenger Cabin,,6,C
+int_mkiiagileboost_engine_size5_class5,Mk II Agile Boost Thrusters,mount,5,A
+int_mkiilargebuggybay_size2_class3,Mk II Large Planetary Vehicle Hangar,,2,F
+int_mkiilargebuggybay_size2_class3_free,Mk II Large Planetary Vehicle Hangar,,2,F
+int_mkiilargebuggybay_size4_class3,Mk II Large Planetary Vehicle Hangar,,4,F
+int_mkiilargebuggybay_size4_class3_free,Mk II Large Planetary Vehicle Hangar,,4,F
+int_mkiilargebuggybay_size6_class3,Mk II Large Planetary Vehicle Hangar,,6,F
+int_mkiilargebuggybay_size6_class3_free,Mk II Large Planetary Vehicle Hangar,,6,F
+int_modulereinforcement_size1_class1,Module Reinforcement Package,,1,E
+int_modulereinforcement_size1_class2,Module Reinforcement Package,,1,D
+int_modulereinforcement_size2_class1,Module Reinforcement Package,,2,E
+int_modulereinforcement_size2_class2,Module Reinforcement Package,,2,D
+int_modulereinforcement_size3_class1,Module Reinforcement Package,,3,E
+int_modulereinforcement_size3_class2,Module Reinforcement Package,,3,D
+int_modulereinforcement_size4_class1,Module Reinforcement Package,,4,E
+int_modulereinforcement_size4_class2,Module Reinforcement Package,,4,D
+int_modulereinforcement_size5_class1,Module Reinforcement Package,,5,E
+int_modulereinforcement_size5_class2,Module Reinforcement Package,,5,D
+int_multidronecontrol_mining_size3_class1,Mining Multi Limpet Controller,,3,E
+int_multidronecontrol_mining_size3_class3,Mining Multi Limpet Controller,,3,C
+int_multidronecontrol_miningv2_size5_class5,Mk II Mining Multi-Limpet Controller,,5,A
+int_multidronecontrol_operations_size3_class3,Operations Multi Limpet Controller,,3,C
+int_multidronecontrol_operations_size3_class4,Operations Multi Limpet Controller,,3,B
+int_multidronecontrol_rescue_size3_class2,Rescue Multi Limpet Controller,,3,D
+int_multidronecontrol_rescue_size3_class3,Rescue Multi Limpet Controller,,3,C
+int_multidronecontrol_universal_size7_class3,Universal Multi Limpet Controller,,7,C
+int_multidronecontrol_universal_size7_class5,Universal Multi Limpet Controller,,7,A
+int_multidronecontrol_xeno_size3_class3,Xeno Multi Limpet Controller,,3,C
+int_multidronecontrol_xeno_size3_class4,Xeno Multi Limpet Controller,,3,B
+int_passengercabin_size2_class1,Economy Class Passenger Cabin,,2,E
+int_passengercabin_size3_class1,Economy Class Passenger Cabin,,3,E
+int_passengercabin_size3_class2,Business Class Passenger Cabin,,3,D
+int_passengercabin_size4_class1,Economy Class Passenger Cabin,,4,E
+int_passengercabin_size4_class2,Business Class Passenger Cabin,,4,D
+int_passengercabin_size4_class3,First Class Passenger Cabin,,4,C
+int_passengercabin_size5_class1,Economy Class Passenger Cabin,,5,E
+int_passengercabin_size5_class2,Business Class Passenger Cabin,,5,D
+int_passengercabin_size5_class3,First Class Passenger Cabin,,5,C
+int_passengercabin_size5_class4,Luxury Class Passenger Cabin,,5,B
+int_passengercabin_size6_class1,Economy Class Passenger Cabin,,6,E
+int_passengercabin_size6_class2,Business Class Passenger Cabin,,6,D
+int_passengercabin_size6_class3,First Class Passenger Cabin,,6,C
+int_passengercabin_size6_class4,Luxury Class Passenger Cabin,,6,B
+int_planetapproachsuite,Planetary Approach Suite,,1,I
+int_planetapproachsuite_advanced,Advanced Planetary Approach Suite,,1,I
+int_powerdistributor_size1_class1,Power Distributor,,1,E
+int_powerdistributor_size1_class1_free,Power Distributor,,1,E
+int_powerdistributor_size1_class2,Power Distributor,,1,D
+int_powerdistributor_size1_class3,Power Distributor,,1,C
+int_powerdistributor_size1_class4,Power Distributor,,1,B
+int_powerdistributor_size1_class5,Power Distributor,,1,A
+int_powerdistributor_size2_class1,Power Distributor,,2,E
+int_powerdistributor_size2_class2,Power Distributor,,2,D
+int_powerdistributor_size2_class3,Power Distributor,,2,C
+int_powerdistributor_size2_class4,Power Distributor,,2,B
+int_powerdistributor_size2_class5,Power Distributor,,2,A
+int_powerdistributor_size3_class1,Power Distributor,,3,E
+int_powerdistributor_size3_class2,Power Distributor,,3,D
+int_powerdistributor_size3_class3,Power Distributor,,3,C
+int_powerdistributor_size3_class4,Power Distributor,,3,B
+int_powerdistributor_size3_class5,Power Distributor,,3,A
+int_powerdistributor_size4_class1,Power Distributor,,4,E
+int_powerdistributor_size4_class2,Power Distributor,,4,D
+int_powerdistributor_size4_class3,Power Distributor,,4,C
+int_powerdistributor_size4_class4,Power Distributor,,4,B
+int_powerdistributor_size4_class5,Power Distributor,,4,A
+int_powerdistributor_size5_class1,Power Distributor,,5,E
+int_powerdistributor_size5_class2,Power Distributor,,5,D
+int_powerdistributor_size5_class3,Power Distributor,,5,C
+int_powerdistributor_size5_class4,Power Distributor,,5,B
+int_powerdistributor_size5_class5,Power Distributor,,5,A
+int_powerdistributor_size6_class1,Power Distributor,,6,E
+int_powerdistributor_size6_class2,Power Distributor,,6,D
+int_powerdistributor_size6_class3,Power Distributor,,6,C
+int_powerdistributor_size6_class4,Power Distributor,,6,B
+int_powerdistributor_size6_class5,Power Distributor,,6,A
+int_powerdistributor_size7_class1,Power Distributor,,7,E
+int_powerdistributor_size7_class2,Power Distributor,,7,D
+int_powerdistributor_size7_class3,Power Distributor,,7,C
+int_powerdistributor_size7_class4,Power Distributor,,7,B
+int_powerdistributor_size7_class5,Power Distributor,,7,A
+int_powerdistributor_size8_class1,Power Distributor,,8,E
+int_powerdistributor_size8_class2,Power Distributor,,8,D
+int_powerdistributor_size8_class3,Power Distributor,,8,C
+int_powerdistributor_size8_class4,Power Distributor,,8,B
+int_powerdistributor_size8_class5,Power Distributor,,8,A
+int_powerplant_size2_class1,Power Plant,,2,E
+int_powerplant_size2_class1_free,Power Plant,,2,E
+int_powerplant_size2_class2,Power Plant,,2,D
+int_powerplant_size2_class3,Power Plant,,2,C
+int_powerplant_size2_class4,Power Plant,,2,B
+int_powerplant_size2_class5,Power Plant,,2,A
+int_powerplant_size3_class1,Power Plant,,3,E
+int_powerplant_size3_class2,Power Plant,,3,D
+int_powerplant_size3_class3,Power Plant,,3,C
+int_powerplant_size3_class4,Power Plant,,3,B
+int_powerplant_size3_class5,Power Plant,,3,A
+int_powerplant_size4_class1,Power Plant,,4,E
+int_powerplant_size4_class2,Power Plant,,4,D
+int_powerplant_size4_class3,Power Plant,,4,C
+int_powerplant_size4_class4,Power Plant,,4,B
+int_powerplant_size4_class5,Power Plant,,4,A
+int_powerplant_size5_class1,Power Plant,,5,E
+int_powerplant_size5_class2,Power Plant,,5,D
+int_powerplant_size5_class3,Power Plant,,5,C
+int_powerplant_size5_class4,Power Plant,,5,B
+int_powerplant_size5_class5,Power Plant,,5,A
+int_powerplant_size6_class1,Power Plant,,6,E
+int_powerplant_size6_class2,Power Plant,,6,D
+int_powerplant_size6_class3,Power Plant,,6,C
+int_powerplant_size6_class4,Power Plant,,6,B
+int_powerplant_size6_class5,Power Plant,,6,A
+int_powerplant_size7_class1,Power Plant,,7,E
+int_powerplant_size7_class2,Power Plant,,7,D
+int_powerplant_size7_class3,Power Plant,,7,C
+int_powerplant_size7_class4,Power Plant,,7,B
+int_powerplant_size7_class5,Power Plant,,7,A
+int_powerplant_size8_class1,Power Plant,,8,E
+int_powerplant_size8_class2,Power Plant,,8,D
+int_powerplant_size8_class3,Power Plant,,8,C
+int_powerplant_size8_class4,Power Plant,,8,B
+int_powerplant_size8_class5,Power Plant,,8,A
+int_refinery_size1_class1,Refinery,,1,E
+int_refinery_size1_class2,Refinery,,1,D
+int_refinery_size1_class3,Refinery,,1,C
+int_refinery_size1_class4,Refinery,,1,B
+int_refinery_size1_class5,Refinery,,1,A
+int_refinery_size2_class1,Refinery,,2,E
+int_refinery_size2_class2,Refinery,,2,D
+int_refinery_size2_class3,Refinery,,2,C
+int_refinery_size2_class4,Refinery,,2,B
+int_refinery_size2_class5,Refinery,,2,A
+int_refinery_size3_class1,Refinery,,3,E
+int_refinery_size3_class2,Refinery,,3,D
+int_refinery_size3_class3,Refinery,,3,C
+int_refinery_size3_class4,Refinery,,3,B
+int_refinery_size3_class5,Refinery,,3,A
+int_refinery_size4_class1,Refinery,,4,E
+int_refinery_size4_class2,Refinery,,4,D
+int_refinery_size4_class3,Refinery,,4,C
+int_refinery_size4_class4,Refinery,,4,B
+int_refinery_size4_class5,Refinery,,4,A
+int_repairer_size1_class1,Auto Field-Maintenance Unit,,1,E
+int_repairer_size1_class2,Auto Field-Maintenance Unit,,1,D
+int_repairer_size1_class3,Auto Field-Maintenance Unit,,1,C
+int_repairer_size1_class4,Auto Field-Maintenance Unit,,1,B
+int_repairer_size1_class5,Auto Field-Maintenance Unit,,1,A
+int_repairer_size2_class1,Auto Field-Maintenance Unit,,2,E
+int_repairer_size2_class2,Auto Field-Maintenance Unit,,2,D
+int_repairer_size2_class3,Auto Field-Maintenance Unit,,2,C
+int_repairer_size2_class4,Auto Field-Maintenance Unit,,2,B
+int_repairer_size2_class5,Auto Field-Maintenance Unit,,2,A
+int_repairer_size3_class1,Auto Field-Maintenance Unit,,3,E
+int_repairer_size3_class2,Auto Field-Maintenance Unit,,3,D
+int_repairer_size3_class3,Auto Field-Maintenance Unit,,3,C
+int_repairer_size3_class4,Auto Field-Maintenance Unit,,3,B
+int_repairer_size3_class5,Auto Field-Maintenance Unit,,3,A
+int_repairer_size4_class1,Auto Field-Maintenance Unit,,4,E
+int_repairer_size4_class2,Auto Field-Maintenance Unit,,4,D
+int_repairer_size4_class3,Auto Field-Maintenance Unit,,4,C
+int_repairer_size4_class4,Auto Field-Maintenance Unit,,4,B
+int_repairer_size4_class5,Auto Field-Maintenance Unit,,4,A
+int_repairer_size5_class1,Auto Field-Maintenance Unit,,5,E
+int_repairer_size5_class2,Auto Field-Maintenance Unit,,5,D
+int_repairer_size5_class3,Auto Field-Maintenance Unit,,5,C
+int_repairer_size5_class4,Auto Field-Maintenance Unit,,5,B
+int_repairer_size5_class5,Auto Field-Maintenance Unit,,5,A
+int_repairer_size6_class1,Auto Field-Maintenance Unit,,6,E
+int_repairer_size6_class2,Auto Field-Maintenance Unit,,6,D
+int_repairer_size6_class3,Auto Field-Maintenance Unit,,6,C
+int_repairer_size6_class4,Auto Field-Maintenance Unit,,6,B
+int_repairer_size6_class5,Auto Field-Maintenance Unit,,6,A
+int_repairer_size7_class1,Auto Field-Maintenance Unit,,7,E
+int_repairer_size7_class2,Auto Field-Maintenance Unit,,7,D
+int_repairer_size7_class3,Auto Field-Maintenance Unit,,7,C
+int_repairer_size7_class4,Auto Field-Maintenance Unit,,7,B
+int_repairer_size7_class5,Auto Field-Maintenance Unit,,7,A
+int_repairer_size8_class1,Auto Field-Maintenance Unit,,8,E
+int_repairer_size8_class2,Auto Field-Maintenance Unit,,8,D
+int_repairer_size8_class3,Auto Field-Maintenance Unit,,8,C
+int_repairer_size8_class4,Auto Field-Maintenance Unit,,8,B
+int_repairer_size8_class5,Auto Field-Maintenance Unit,,8,A
+int_sensors_size1_class1,Sensors,,1,E
+int_sensors_size1_class1_free,Sensors,,1,E
+int_sensors_size1_class2,Sensors,,1,D
+int_sensors_size1_class3,Sensors,,1,C
+int_sensors_size1_class4,Sensors,,1,B
+int_sensors_size1_class5,Sensors,,1,A
+int_sensors_size2_class1,Sensors,,2,E
+int_sensors_size2_class2,Sensors,,2,D
+int_sensors_size2_class3,Sensors,,2,C
+int_sensors_size2_class4,Sensors,,2,B
+int_sensors_size2_class5,Sensors,,2,A
+int_sensors_size3_class1,Sensors,,3,E
+int_sensors_size3_class2,Sensors,,3,D
+int_sensors_size3_class3,Sensors,,3,C
+int_sensors_size3_class4,Sensors,,3,B
+int_sensors_size3_class5,Sensors,,3,A
+int_sensors_size4_class1,Sensors,,4,E
+int_sensors_size4_class2,Sensors,,4,D
+int_sensors_size4_class3,Sensors,,4,C
+int_sensors_size4_class4,Sensors,,4,B
+int_sensors_size4_class5,Sensors,,4,A
+int_sensors_size5_class1,Sensors,,5,E
+int_sensors_size5_class2,Sensors,,5,D
+int_sensors_size5_class3,Sensors,,5,C
+int_sensors_size5_class4,Sensors,,5,B
+int_sensors_size5_class5,Sensors,,5,A
+int_sensors_size6_class1,Sensors,,6,E
+int_sensors_size6_class2,Sensors,,6,D
+int_sensors_size6_class3,Sensors,,6,C
+int_sensors_size6_class4,Sensors,,6,B
+int_sensors_size6_class5,Sensors,,6,A
+int_sensors_size7_class1,Sensors,,7,E
+int_sensors_size7_class2,Sensors,,7,D
+int_sensors_size7_class3,Sensors,,7,C
+int_sensors_size7_class4,Sensors,,7,B
+int_sensors_size7_class5,Sensors,,7,A
+int_sensors_size8_class1,Sensors,,8,E
+int_sensors_size8_class2,Sensors,,8,D
+int_sensors_size8_class3,Sensors,,8,C
+int_sensors_size8_class4,Sensors,,8,B
+int_sensors_size8_class5,Sensors,,8,A
+int_shieldcellbank_size1_class1,Shield Cell Bank,,1,E
+int_shieldcellbank_size1_class2,Shield Cell Bank,,1,D
+int_shieldcellbank_size1_class3,Shield Cell Bank,,1,C
+int_shieldcellbank_size1_class4,Shield Cell Bank,,1,B
+int_shieldcellbank_size1_class5,Shield Cell Bank,,1,A
+int_shieldcellbank_size2_class1,Shield Cell Bank,,2,E
+int_shieldcellbank_size2_class2,Shield Cell Bank,,2,D
+int_shieldcellbank_size2_class3,Shield Cell Bank,,2,C
+int_shieldcellbank_size2_class4,Shield Cell Bank,,2,B
+int_shieldcellbank_size2_class5,Shield Cell Bank,,2,A
+int_shieldcellbank_size3_class1,Shield Cell Bank,,3,E
+int_shieldcellbank_size3_class2,Shield Cell Bank,,3,D
+int_shieldcellbank_size3_class3,Shield Cell Bank,,3,C
+int_shieldcellbank_size3_class4,Shield Cell Bank,,3,B
+int_shieldcellbank_size3_class5,Shield Cell Bank,,3,A
+int_shieldcellbank_size4_class1,Shield Cell Bank,,4,E
+int_shieldcellbank_size4_class2,Shield Cell Bank,,4,D
+int_shieldcellbank_size4_class3,Shield Cell Bank,,4,C
+int_shieldcellbank_size4_class4,Shield Cell Bank,,4,B
+int_shieldcellbank_size4_class5,Shield Cell Bank,,4,A
+int_shieldcellbank_size5_class1,Shield Cell Bank,,5,E
+int_shieldcellbank_size5_class2,Shield Cell Bank,,5,D
+int_shieldcellbank_size5_class3,Shield Cell Bank,,5,C
+int_shieldcellbank_size5_class4,Shield Cell Bank,,5,B
+int_shieldcellbank_size5_class5,Shield Cell Bank,,5,A
+int_shieldcellbank_size6_class1,Shield Cell Bank,,6,E
+int_shieldcellbank_size6_class2,Shield Cell Bank,,6,D
+int_shieldcellbank_size6_class3,Shield Cell Bank,,6,C
+int_shieldcellbank_size6_class4,Shield Cell Bank,,6,B
+int_shieldcellbank_size6_class5,Shield Cell Bank,,6,A
+int_shieldcellbank_size7_class1,Shield Cell Bank,,7,E
+int_shieldcellbank_size7_class2,Shield Cell Bank,,7,D
+int_shieldcellbank_size7_class3,Shield Cell Bank,,7,C
+int_shieldcellbank_size7_class4,Shield Cell Bank,,7,B
+int_shieldcellbank_size7_class5,Shield Cell Bank,,7,A
+int_shieldcellbank_size8_class1,Shield Cell Bank,,8,E
+int_shieldcellbank_size8_class2,Shield Cell Bank,,8,D
+int_shieldcellbank_size8_class3,Shield Cell Bank,,8,C
+int_shieldcellbank_size8_class4,Shield Cell Bank,,8,B
+int_shieldcellbank_size8_class5,Shield Cell Bank,,8,A
+int_shieldgenerator_size1_class1,Shield Generator,,1,E
+int_shieldgenerator_size1_class2,Shield Generator,,1,D
+int_shieldgenerator_size1_class3,Shield Generator,,1,C
+int_shieldgenerator_size1_class3_fast,Bi-Weave Shield Generator,,1,C
+int_shieldgenerator_size1_class5,Shield Generator,,1,A
+int_shieldgenerator_size1_class5_strong,Prismatic Shield Generator,,1,A
+int_shieldgenerator_size2_class1,Shield Generator,,2,E
+int_shieldgenerator_size2_class1_free,Shield Generator,,2,E
+int_shieldgenerator_size2_class2,Shield Generator,,2,D
+int_shieldgenerator_size2_class3,Shield Generator,,2,C
+int_shieldgenerator_size2_class3_fast,Bi-Weave Shield Generator,,2,C
+int_shieldgenerator_size2_class4,Shield Generator,,2,B
+int_shieldgenerator_size2_class5,Shield Generator,,2,A
+int_shieldgenerator_size2_class5_strong,Prismatic Shield Generator,,2,A
+int_shieldgenerator_size3_class1,Shield Generator,,3,E
+int_shieldgenerator_size3_class2,Shield Generator,,3,D
+int_shieldgenerator_size3_class3,Shield Generator,,3,C
+int_shieldgenerator_size3_class3_fast,Bi-Weave Shield Generator,,3,C
+int_shieldgenerator_size3_class4,Shield Generator,,3,B
+int_shieldgenerator_size3_class5,Shield Generator,,3,A
+int_shieldgenerator_size3_class5_strong,Prismatic Shield Generator,,3,A
+int_shieldgenerator_size4_class1,Shield Generator,,4,E
+int_shieldgenerator_size4_class2,Shield Generator,,4,D
+int_shieldgenerator_size4_class3,Shield Generator,,4,C
+int_shieldgenerator_size4_class3_fast,Bi-Weave Shield Generator,,4,C
+int_shieldgenerator_size4_class4,Shield Generator,,4,B
+int_shieldgenerator_size4_class5,Shield Generator,,4,A
+int_shieldgenerator_size4_class5_strong,Prismatic Shield Generator,,4,A
+int_shieldgenerator_size5_class1,Shield Generator,,5,E
+int_shieldgenerator_size5_class2,Shield Generator,,5,D
+int_shieldgenerator_size5_class3,Shield Generator,,5,C
+int_shieldgenerator_size5_class3_fast,Bi-Weave Shield Generator,,5,C
+int_shieldgenerator_size5_class4,Shield Generator,,5,B
+int_shieldgenerator_size5_class5,Shield Generator,,5,A
+int_shieldgenerator_size5_class5_strong,Prismatic Shield Generator,,5,A
+int_shieldgenerator_size6_class1,Shield Generator,,6,E
+int_shieldgenerator_size6_class2,Shield Generator,,6,D
+int_shieldgenerator_size6_class3,Shield Generator,,6,C
+int_shieldgenerator_size6_class3_fast,Bi-Weave Shield Generator,,6,C
+int_shieldgenerator_size6_class4,Shield Generator,,6,B
+int_shieldgenerator_size6_class5,Shield Generator,,6,A
+int_shieldgenerator_size6_class5_strong,Prismatic Shield Generator,,6,A
+int_shieldgenerator_size7_class1,Shield Generator,,7,E
+int_shieldgenerator_size7_class2,Shield Generator,,7,D
+int_shieldgenerator_size7_class3,Shield Generator,,7,C
+int_shieldgenerator_size7_class3_fast,Bi-Weave Shield Generator,,7,C
+int_shieldgenerator_size7_class4,Shield Generator,,7,B
+int_shieldgenerator_size7_class5,Shield Generator,,7,A
+int_shieldgenerator_size7_class5_strong,Prismatic Shield Generator,,7,A
+int_shieldgenerator_size8_class1,Shield Generator,,8,E
+int_shieldgenerator_size8_class2,Shield Generator,,8,D
+int_shieldgenerator_size8_class3,Shield Generator,,8,C
+int_shieldgenerator_size8_class3_fast,Bi-Weave Shield Generator,,8,C
+int_shieldgenerator_size8_class4,Shield Generator,,8,B
+int_shieldgenerator_size8_class5,Shield Generator,,8,A
+int_shieldgenerator_size8_class5_strong,Prismatic Shield Generator,,8,A
+int_silentrunning_mkii_size2_class3,Emissions Sink Stabiliser,,2,F
+int_stellarbodydiscoveryscanner_advanced,Advanced Discovery Scanner,,1,C
+int_stellarbodydiscoveryscanner_intermediate,Intermediate Discovery Scanner,,1,D
+int_stellarbodydiscoveryscanner_standard,Basic Discovery Scanner,,1,E
+int_stellarbodydiscoveryscanner_standard_free,Basic Discovery Scanner,,1,E
+int_supercruiseassist,Supercruise Assist,,1,E
+krait_light_armour_grade1,Lightweight Alloy,,1,I
+krait_light_armour_grade2,Reinforced Alloy,,1,I
+krait_light_armour_grade3,Military Grade Composite,,1,I
+krait_light_armour_mirrored,Mirrored Surface Composite,,1,I
+krait_light_armour_reactive,Reactive Surface Composite,,1,I
+krait_mkii_armour_grade1,Lightweight Alloy,,1,I
+krait_mkii_armour_grade2,Reinforced Alloy,,1,I
+krait_mkii_armour_grade3,Military Grade Composite,,1,I
+krait_mkii_armour_mirrored,Mirrored Surface Composite,,1,I
+krait_mkii_armour_reactive,Reactive Surface Composite,,1,I
+lakonminer_armour_grade1,Lightweight Alloy,,1,I
+lakonminer_armour_grade2,Reinforced Alloy,,1,I
+lakonminer_armour_grade3,Military Grade Composite,,1,I
+lakonminer_armour_mirrored,Mirrored Surface Composite,,1,I
+lakonminer_armour_reactive,Reactive Surface Composite,,1,I
+mamba_armour_grade1,Lightweight Alloy,,1,I
+mamba_armour_grade2,Reinforced Alloy,,1,I
+mamba_armour_grade3,Military Grade Composite,,1,I
+mamba_armour_mirrored,Mirrored Surface Composite,,1,I
+mamba_armour_reactive,Reactive Surface Composite,,1,I
+mandalay_armour_grade1,Lightweight Alloy,,1,I
+mandalay_armour_grade2,Reinforced Alloy,,1,I
+mandalay_armour_grade3,Military Grade Composite,,1,I
+mandalay_armour_mirrored,Mirrored Surface Composite,,1,I
+mandalay_armour_reactive,Reactive Surface Composite,,1,I
+mediumsmuggler01_armour_grade1,Lightweight Alloy,,1,C
+mediumsmuggler01_armour_grade2,Reinforced Alloy,,1,B
+mediumsmuggler01_armour_grade3,Military Grade Composite,,1,A
+mediumsmuggler01_armour_mirrored,Mirrored Surface Composite,,1,A
+mediumsmuggler01_armour_reactive,Reactive Surface Composite,,1,A
+mediumtransport01_armour_grade1,Lightweight Alloy,,1,C
+mediumtransport01_armour_grade2,Reinforced Alloy,,1,B
+mediumtransport01_armour_grade3,Military Grade Composite,,1,A
+mediumtransport01_armour_mirrored,Mirrored Surface Composite,,1,A
+mediumtransport01_armour_reactive,Reactive Surface Composite,,1,A
+orca_armour_grade1,Lightweight Alloy,,1,I
+orca_armour_grade2,Reinforced Alloy,,1,I
+orca_armour_grade3,Military Grade Composite,,1,I
+orca_armour_mirrored,Mirrored Surface Composite,,1,I
+orca_armour_reactive,Reactive Surface Composite,,1,I
+panthermkii_armour_grade1,Lightweight Alloy,,1,I
+panthermkii_armour_grade2,Reinforced Alloy,,1,I
+panthermkii_armour_grade3,Military Grade Composite,,1,I
+panthermkii_armour_mirrored,Mirrored Surface Composite,,1,I
+panthermkii_armour_reactive,Reactive Surface Composite,,1,I
+python_armour_grade1,Lightweight Alloy,,1,I
+python_armour_grade2,Reinforced Alloy,,1,I
+python_armour_grade3,Military Grade Composite,,1,I
+python_armour_mirrored,Mirrored Surface Composite,,1,I
+python_armour_reactive,Reactive Surface Composite,,1,I
+python_nx_armour_grade1,Lightweight Alloy,,1,I
+python_nx_armour_grade2,Reinforced Alloy,,1,I
+python_nx_armour_grade3,Military Grade Composite,,1,I
+python_nx_armour_mirrored,Mirrored Surface Composite,,1,I
+python_nx_armour_reactive,Reactive Surface Composite,,1,I
+sidewinder_armour_grade1,Lightweight Alloy,,1,I
+sidewinder_armour_grade2,Reinforced Alloy,,1,I
+sidewinder_armour_grade3,Military Grade Composite,,1,I
+sidewinder_armour_mirrored,Mirrored Surface Composite,,1,I
+sidewinder_armour_reactive,Reactive Surface Composite,,1,I
+smallcombat01_nx_armour_grade1,Lightweight Alloy,,1,C
+smallcombat01_nx_armour_grade2,Reinforced Alloy,,1,B
+smallcombat01_nx_armour_grade3,Military Grade Composite,,1,A
+smallcombat01_nx_armour_mirrored,Mirrored Surface Composite,,1,A
+smallcombat01_nx_armour_reactive,Reactive Surface Composite,,1,A
+type6_armour_grade1,Lightweight Alloy,,1,I
+type6_armour_grade2,Reinforced Alloy,,1,I
+type6_armour_grade3,Military Grade Composite,,1,I
+type6_armour_mirrored,Mirrored Surface Composite,,1,I
+type6_armour_reactive,Reactive Surface Composite,,1,I
+type7_armour_grade1,Lightweight Alloy,,1,I
+type7_armour_grade2,Reinforced Alloy,,1,I
+type7_armour_grade3,Military Grade Composite,,1,I
+type7_armour_mirrored,Mirrored Surface Composite,,1,I
+type7_armour_reactive,Reactive Surface Composite,,1,I
+type8_armour_grade1,Lightweight Alloy,,1,I
+type8_armour_grade2,Reinforced Alloy,,1,I
+type8_armour_grade3,Military Grade Composite,,1,I
+type8_armour_mirrored,Mirrored Surface Composite,,1,I
+type8_armour_reactive,Reactive Surface Composite,,1,I
+type9_armour_grade1,Lightweight Alloy,,1,I
+type9_armour_grade2,Reinforced Alloy,,1,I
+type9_armour_grade3,Military Grade Composite,,1,I
+type9_armour_mirrored,Mirrored Surface Composite,,1,I
+type9_armour_reactive,Reactive Surface Composite,,1,I
+type9_military_armour_grade1,Lightweight Alloy,,1,I
+type9_military_armour_grade2,Reinforced Alloy,,1,I
+type9_military_armour_grade3,Military Grade Composite,,1,I
+type9_military_armour_mirrored,Mirrored Surface Composite,,1,I
+type9_military_armour_reactive,Reactive Surface Composite,,1,I
+typex_2_armour_grade1,Lightweight Alloy,,1,I
+typex_2_armour_grade2,Reinforced Alloy,,1,I
+typex_2_armour_grade3,Military Grade Composite,,1,I
+typex_2_armour_mirrored,Mirrored Surface Composite,,1,I
+typex_2_armour_reactive,Reactive Surface Composite,,1,I
+typex_3_armour_grade1,Lightweight Alloy,,1,I
+typex_3_armour_grade2,Reinforced Alloy,,1,I
+typex_3_armour_grade3,Military Grade Composite,,1,I
+typex_3_armour_mirrored,Mirrored Surface Composite,,1,I
+typex_3_armour_reactive,Reactive Surface Composite,,1,I
+typex_armour_grade1,Lightweight Alloy,,1,I
+typex_armour_grade2,Reinforced Alloy,,1,I
+typex_armour_grade3,Military Grade Composite,,1,I
+typex_armour_mirrored,Mirrored Surface Composite,,1,I
+typex_armour_reactive,Reactive Surface Composite,,1,I
+viper_armour_grade1,Lightweight Alloy,,1,I
+viper_armour_grade2,Reinforced Alloy,,1,I
+viper_armour_grade3,Military Grade Composite,,1,I
+viper_armour_mirrored,Mirrored Surface Composite,,1,I
+viper_armour_reactive,Reactive Surface Composite,,1,I
+viper_mkiv_armour_grade1,Lightweight Alloy,,1,I
+viper_mkiv_armour_grade2,Reinforced Alloy,,1,I
+viper_mkiv_armour_grade3,Military Grade Composite,,1,I
+viper_mkiv_armour_mirrored,Mirrored Surface Composite,,1,I
+viper_mkiv_armour_reactive,Reactive Surface Composite,,1,I
+vulture_armour_grade1,Lightweight Alloy,,1,I
+vulture_armour_grade2,Reinforced Alloy,,1,I
+vulture_armour_grade3,Military Grade Composite,,1,I
+vulture_armour_mirrored,Mirrored Surface Composite,,1,I
+vulture_armour_reactive,Reactive Surface Composite,,1,I

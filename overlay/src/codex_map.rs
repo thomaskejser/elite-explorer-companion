@@ -8,8 +8,6 @@ pub enum Catalogue {
     Stars,
 }
 
-pub const CATALOGUES: [Catalogue; 4] = [Catalogue::Poi, Catalogue::Geology, Catalogue::Bodies, Catalogue::Stars];
-
 #[derive(Clone, Debug)]
 pub struct Kind {
     pub codex: String,

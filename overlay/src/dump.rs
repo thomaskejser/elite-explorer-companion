@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::args::Args;
 use crate::database::{Database, SystemMap};
 use crate::exobio::{self, Here};
-use crate::journal::JournalReader;
+use crate::game_api::journal::JournalReader;
 use crate::kinds::KINDS;
 use crate::row::Row;
 use crate::table::{cell_colour, cell_text};
@@ -46,7 +46,7 @@ fn system_map_json(here: &Here, map: &SystemMap) -> Value {
         .iter()
         .map(|b| {
             json!({"body": b.body, "kind": b.kind, "ls": b.ls, "bio": b.bio, "logged": b.logged, "geo": b.geo,
-                   "first_footfall": b.first_footfall, "chance": b.chance, "cr": b.cr, "genera": b.genera.iter().map(|g| json!([g.genus, g.chance, g.cr, g.new, g.rare])).collect::<Vec<_>>(), "geo_new": b.geo_new, "pois": b.pois})
+                   "first_footfall": b.first_footfall, "chance": b.chance, "cr": b.cr, "genera": b.genera.iter().map(|g| json!([g.genus, g.chance, g.cr, g.new, g.sure, g.rare])).collect::<Vec<_>>(), "geo_new": b.geo_new, "pois": b.pois})
         })
         .collect();
     let list = exobio::body_list(here, map).map(|l| {
@@ -143,7 +143,7 @@ pub fn run(args: &Args, state: &Path) -> Result<(), String> {
     }
     let here = here_of(args)?;
     if here.system.is_some() {
-        let codex = crate::journal::read_codex(&args.journal_dir);
+        let codex = crate::game_api::journal::read_codex(&args.journal_dir);
         let map = db.system_map(&here.json(), here.star.as_deref(), here.address, here.system.as_deref(), sector.as_deref(), pos, &codex, crate::prefs::get().dss_min_cr())?;
         out.insert("system_map".into(), system_map_json(&here, &map));
     }

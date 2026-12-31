@@ -16,7 +16,9 @@ WITH flagged AS (
     FROM staging.spansh_galaxy_station s
     WHERE s.id IS NOT NULL AND s.system_id64 IS NOT NULL AND s.name IS NOT NULL AND s.x IS NOT NULL
 )
-SELECT * FROM flagged
+SELECT *, NOT is_carrier AND market_id < 3700000000 AND sqrt(x * x + y * y + z * z) > 2000
+          AND (system = 'Colonia' OR sqrt(pow(x + 9530.5, 2) + pow(y + 910.28125, 2) + pow(z - 19808.125, 2)) > 100) AS is_deep_space
+FROM flagged
 WHERE has_universal_cartographics OR has_vista_genomics
    OR (has_repair AND has_restock AND coalesce(large_pads, 0) > 0)
 QUALIFY row_number() OVER (PARTITION BY market_id ORDER BY last_reported DESC NULLS LAST) = 1;

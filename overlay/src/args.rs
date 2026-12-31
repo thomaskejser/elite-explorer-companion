@@ -5,7 +5,7 @@ use clap::Parser;
 #[derive(Parser, Clone, Debug)]
 #[command(name = "explorers-companion", about = "Top-10 rare-object predictions in the CURRENT SECTOR.")]
 pub struct Args {
-    #[arg(long, default_value_os_t = crate::paths::journal_dir(), help = "Elite's saved-games directory")]
+    #[arg(long, default_value_os_t = crate::game_api::dir(), help = "Elite's saved-games directory")]
     pub journal_dir: PathBuf,
     #[arg(long, default_value_t = 2.0, help = "seconds between journal polls")]
     pub poll: f64,

@@ -7,33 +7,40 @@ use crate::codex_map::Catalogue;
 use crate::args::Args;
 use crate::database::{self, AliasOutcome, CarrierHop, CarrierStop, CarrierView, ExoSystemRow, MiniDensity, SystemLocal, SystemMap};
 use crate::dbworker::{Answer, Ask, DbWorker, Only, Results};
-use crate::exobio::{self, BodyList, Here, Sheet, Surface, SurfaceLine};
-use crate::journal::{self, Gated, Hop, JournalReader};
+use crate::exobio::{self, BodyList, Here, Sheet, Surface, PlanetLine, SurfaceLine};
+use crate::game_api::bindings;
+use crate::game_api::journal::{self, JournalReader};
+use crate::game_api::navroute::{self, Hop};
+use crate::game_api::status::{self, Flag, GUI_COCKPIT, GUI_DSS, GUI_FSS, GUI_GALAXY_MAP, GUI_STATION, GUI_SYSTEM_MAP, Status};
 use crate::kinds::{self, KINDS};
+use crate::loadout::Loadout;
 use crate::lights::{self, Lights};
 use crate::carriers::{CARRIER_ROWS, Carriers};
 use crate::market::{Market, Quotes, Tritium};
 use crate::names;
 use crate::nearest;
 use crate::neutron_route::ChainHop;
+use crate::refuel::{self, Refuel};
 use crate::route::{self, dist};
 use crate::tour;
 use crate::row::*;
 use crate::say;
-use crate::ship;
+use crate::ship::{self, Drive};
 use crate::table::{TargetTable, light_years, thousands_i};
 use crate::theme::{self, FLASH_CONFIRM, FLASH_COPIED, Role};
 use crate::timing::Phases;
 use crate::trace;
-use crate::voice::Voice;
-use crate::win::canvas::CarrierMark;
+use crate::unsold::{self, Unsold};
+use crate::notice::Notice;
+use crate::voice::{Line, Voice};
+use crate::win::tabs::shared::canvas::CarrierMark;
 use crate::win::hotkeys::{self, Action};
 use crate::jump::{self, HereLine, Panel, RoutePopup};
 use crate::lookup::{Locate, Lookup, SystemInfo, Visits};
-use crate::win::overlay::{FLASH_TIMER, HYPER_TIMER, Overlay, PLAN_TIMER, PULSE_TIMER, Scene, Style, pulse_radius, standby_glow};
+use crate::hud::{FLASH_TIMER, HYPER_TIMER, MOVABLE, Overlay, NOTICE_TIMER, PLAN_TIMER, PULSE_TIMER, Pane, Scene, Style, pulse_radius, standby_glow};
 use crate::prefs::{self, Prefs};
 use crate::win::screen;
-use crate::win::carrier_card::{Field, Section, ly_cell, tons_cell};
+use crate::win::tabs::carrier::{Field, Section, ly_cell, tons_cell};
 use crate::win::main_window::{self, UiAsk};
 use crate::win::{clipboard, focus, notify};
 
@@ -56,14 +63,9 @@ const BOOSTED_LY: f64 = 500.0;
 const CHAIN_SLACK: f64 = 1.0;
 pub const UNFOUND_ROWS: i64 = 3;
 const SECTOR_ROWS: usize = 27;
-const FSD_CHARGING: u64 = 1 << 17;
+const SLIDER_LINGER: Duration = Duration::from_secs(1);
 const ROUTE_POPUP: Duration = Duration::from_millis(2000);
 const ROUTE_PLAN_MAX: Duration = Duration::from_secs(60);
-const GUI_STATION: u64 = 5;
-const GUI_GALAXY_MAP: u64 = 6;
-const GUI_SYSTEM_MAP: u64 = 7;
-const GUI_FSS: u64 = 9;
-const GUI_DSS: u64 = 10;
 const GUI_HIDES_TOP: [u64; 5] = [GUI_STATION, GUI_GALAXY_MAP, GUI_SYSTEM_MAP, GUI_FSS, GUI_DSS];
 const GUI_SHOWS_PLANNING: [u64; 1] = [GUI_GALAXY_MAP];
 const REGION_ROWS: usize = 1;
@@ -130,6 +132,7 @@ pub enum Then {
     MapConfirmed,
     GreenGiants,
     MapCarriers,
+    MapStations,
     ConfirmedKind,
     Colony,
     Terrain,
@@ -138,6 +141,7 @@ pub enum Then {
     CodexKinds(Catalogue),
     CodexSites(Catalogue, u8),
     ExobioCodex,
+    Unsold,
     SectorNames,
     SectorCells,
     SectorView { sector: String, locate: bool },
@@ -166,6 +170,7 @@ macro_rules! scene {
             plan_nearest: &$s.tables[PLAN_NEAR],
             tour: &$s.tables[TOUR],
             tour_line: $s.tour_line.as_deref(),
+            refuel: $s.refuel.as_ref().filter(|_| $s.range_shown()),
             clock: &$s.clock_text,
             range: $s.range_text.as_ref().filter(|_| $s.range_shown()),
             pace: &$s.pace,
@@ -178,13 +183,17 @@ macro_rules! scene {
             system_sheets: &$s.system_sheets,
             coord_sheets: &$s.coord_sheets,
             surface: $s.surface_line.as_ref(),
+            planet: $s.planet_line.as_ref(),
+            unsold: $s.unsold.as_ref(),
             system_list: $s.system_list.as_ref(),
             popup: $s.route_popup.as_ref().map(|(p, _)| p),
+            notice: $s.notice.as_ref().and_then(|n| Some((n.words, n.glow()?))),
             sectors: &$s.rows[SECT],
             density: $s.mini_density.as_ref(),
             route: jump::map_route(&$s.route_hops, $s.system.as_deref(), $s.loadout.as_ref().and_then(ship::unboosted_ceiling)),
             lit: $s.tables[SECT].selected.and_then(|i| $s.rows[SECT].get(i)).and_then(|r| r.cube),
             dots: &$s.mini_confirmed,
+            stations: &$s.mini_stations,
             carriers: &$s.mini_carriers,
             nearest_carriers: &$s.nearest_carriers,
             carrier_path: &$s.carrier_path,
@@ -195,6 +204,12 @@ macro_rules! scene {
             hyper_to: $s.hyper_to.as_ref().filter(|_| $s.hyper_glow.is_some()).map(|(n, c)| (n.as_str(), c.as_deref())),
         }
     };
+}
+
+#[derive(Clone, Copy)]
+struct Sliding {
+    pane: Pane,
+    let_go: Option<Instant>,
 }
 
 pub struct App {
@@ -226,7 +241,11 @@ pub struct App {
     pub range_pane: Overlay,
     pub nearest_pane: Overlay,
     pub status_pane: Overlay,
+    pub notice_pane: Overlay,
+    pub planet_pane: Overlay,
+    pub unsold_pane: Overlay,
     route_popup: Option<(RoutePopup, Instant)>,
+    sliding: Option<Sliding>,
     route_planning: bool,
     here: Here,
     system_local: HashMap<String, SystemLocal>,
@@ -238,6 +257,8 @@ pub struct App {
     system_list: Option<BodyList>,
     coord_sheets: Vec<Sheet>,
     surface_line: Option<SurfaceLine>,
+    unsold: Option<Unsold>,
+    planet_line: Option<PlanetLine>,
     colony: HashMap<String, f64>,
     terrain: HashMap<String, String>,
     geology: Vec<(String, String)>,
@@ -265,6 +286,7 @@ pub struct App {
     confirmed_rows: Vec<Row>,
     mini_density: Option<MiniDensity>,
     mini_confirmed: Vec<(String, [f64; 3])>,
+    mini_stations: Vec<([f64; 3], bool)>,
     mini_carriers: Vec<[f64; 3]>,
     nearest_carriers: Vec<[f64; 3]>,
     active: usize,
@@ -302,6 +324,7 @@ pub struct App {
     neutron_plot: Option<String>,
     tour: Option<Vec<Row>>,
     tour_line: Option<String>,
+    refuel: Option<Refuel>,
     jump_range: Option<f64>,
     lights: Lights,
     loadout: Option<Value>,
@@ -310,7 +333,7 @@ pub struct App {
     last_poll: Option<Instant>,
     navroute_mtime: Option<SystemTime>,
     status_mtime: Option<SystemTime>,
-    status: Option<Value>,
+    status: Option<Status>,
     flash_running: bool,
     pulse_running: bool,
     pulse_epoch: Instant,
@@ -319,11 +342,12 @@ pub struct App {
     hyper_to: Option<(String, Option<String>)>,
     hyper_glow: Option<f64>,
     voice: Voice,
+    notice: Option<Notice>,
 }
 
 impl App {
-    pub fn new(args: Args, worker: DbWorker, game_h: i32, panes: [Overlay; 15]) -> App {
-        let [ui, top, map, plan, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane] = panes;
+    pub fn new(args: Args, worker: DbWorker, game_h: i32, panes: [Overlay; 18]) -> App {
+        let [ui, top, map, plan, carrier_pane, popup, marks_pane, system_pane, coords_pane, surface_pane, terrain_pane, clock_pane, range_pane, nearest_pane, status_pane, notice_pane, planet_pane, unsold_pane] = panes;
         let tables = [
             TargetTable::new(
                 theme::nearest_columns(),
@@ -384,7 +408,11 @@ impl App {
             range_pane,
             nearest_pane,
             status_pane,
+            notice_pane,
+            planet_pane,
+            unsold_pane,
             route_popup: None,
+            sliding: None,
             route_planning: false,
             here: Here::default(),
             system_local: HashMap::new(),
@@ -396,6 +424,8 @@ impl App {
             system_list: None,
             coord_sheets: Vec::new(),
             surface_line: None,
+            unsold: None,
+            planet_line: None,
             colony: HashMap::new(),
             terrain: HashMap::new(),
             geology: Vec::new(),
@@ -422,6 +452,7 @@ impl App {
             confirmed_rows: Vec::new(),
             mini_density: None,
             mini_confirmed: Vec::new(),
+            mini_stations: Vec::new(),
             mini_carriers: Vec::new(),
             nearest_carriers: Vec::new(),
             active: 0,
@@ -460,6 +491,7 @@ impl App {
             neutron_plot: None,
             tour: None,
             tour_line: None,
+            refuel: None,
             jump_range: None,
             loadout: None,
             next_jump: None,
@@ -476,6 +508,7 @@ impl App {
             hyper_to: None,
             hyper_glow: None,
             voice: Voice::default(),
+            notice: None,
         };
         app
     }
@@ -488,11 +521,11 @@ impl App {
         scene!(self)
     }
 
-    fn panes(&self) -> [&Overlay; 15] {
-        [&self.ui, &self.top, &self.map, &self.plan, &self.carrier_pane, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.surface_pane, &self.terrain_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane]
+    fn panes(&self) -> [&Overlay; 18] {
+        [&self.ui, &self.top, &self.map, &self.plan, &self.carrier_pane, &self.popup, &self.marks_pane, &self.system_pane, &self.coords_pane, &self.surface_pane, &self.terrain_pane, &self.clock_pane, &self.range_pane, &self.nearest_pane, &self.status_pane, &self.notice_pane, &self.planet_pane, &self.unsold_pane]
     }
 
-    fn panes_mut(&mut self) -> [&mut Overlay; 15] {
+    fn panes_mut(&mut self) -> [&mut Overlay; 18] {
         [
             &mut self.ui,
             &mut self.top,
@@ -509,28 +542,14 @@ impl App {
             &mut self.range_pane,
             &mut self.nearest_pane,
             &mut self.status_pane,
+            &mut self.notice_pane,
+            &mut self.planet_pane,
+            &mut self.unsold_pane,
         ]
     }
 
     pub fn pane(&self, hwnd: windows::Win32::Foundation::HWND) -> &Overlay {
         self.panes().into_iter().find(|p| p.hwnd == hwnd).unwrap_or(&self.ui)
-    }
-
-    pub fn pane_mut(&mut self, hwnd: windows::Win32::Foundation::HWND) -> &mut Overlay {
-        let at = self.panes().iter().position(|p| p.hwnd == hwnd).unwrap_or(0);
-        self.panes_mut().into_iter().nth(at).expect("pane_mut looks up a pane that panes() lists")
-    }
-
-    pub fn dropped(&mut self, hwnd: windows::Win32::Foundation::HWND) {
-        let Some(place) = self.pane_mut(hwnd).mouse_up() else { return };
-        if hwnd == self.nearest_pane.hwnd {
-            self.plan.anchor();
-            self.redraw();
-        } else if hwnd == self.plan.hwnd {
-            self.nearest_pane.anchor();
-            self.redraw();
-        }
-        self.ask(vec![Ask::SetSettings { pairs: vec![place] }], Then::Saved, true, None);
     }
 
     fn redraw(&mut self) {
@@ -544,7 +563,10 @@ impl App {
         self.system_pane.refresh(&scene);
         self.coords_pane.refresh(&scene);
         self.surface_pane.refresh(&scene);
+        self.planet_pane.place_under(&self.surface_pane);
+        self.planet_pane.refresh(&scene);
         self.terrain_pane.refresh(&scene);
+        self.unsold_pane.refresh(&scene);
         self.clock_pane.refresh(&scene);
         self.range_pane.refresh(&scene);
         self.nearest_pane.refresh(&scene);
@@ -552,7 +574,7 @@ impl App {
         if scene.popup.is_some() {
             self.popup.refresh(&scene);
         }
-        if self.fss_open {
+        if self.fss_open || self.is_sliding(Pane::Fss) {
             self.marks_pane.refresh(&scene);
         }
         let flashing = self.tables.iter().any(TargetTable::flashing);
@@ -578,7 +600,7 @@ impl App {
             return;
         }
         self.game_h = h;
-        say!("hud: the game is {h} px high, scale {:.2}", crate::win::overlay::hud_scale(h, prefs::get().size));
+        say!("hud: the game is {h} px high, scale {:.2}", crate::hud::hud_scale(h, prefs::get().size));
         self.restyle();
     }
 
@@ -605,11 +627,92 @@ impl App {
         }
     }
 
+    fn is_sliding(&self, pane: Pane) -> bool {
+        self.sliding.is_some_and(|s| s.pane == pane)
+    }
+
+    fn slide(&mut self, pane: Pane, save: bool) {
+        self.sliding = Some(Sliding { pane, let_go: save.then(Instant::now) });
+        self.sync_sample();
+    }
+
+    fn sync_sample(&mut self) {
+        let sliding = self.sliding.map(|s| s.pane);
+        let empty = sliding.filter(|p| !self.has_content(*p));
+        let title = empty.and_then(|p| MOVABLE.iter().find(|(m, _)| *m == p)).map(|(_, t)| *t);
+        for pane in self.panes_mut() {
+            pane.show_sample(title.filter(|_| Some(pane.pane) == empty));
+        }
+    }
+
+    fn has_content(&self, pane: Pane) -> bool {
+        match pane {
+            Pane::Travel => self.jump.is_some(),
+            Pane::Nearest => self.tables[NEAR].visible,
+            Pane::Status => self.jump.as_ref().is_some_and(|p| p.here.is_some()),
+            Pane::Carrier => self.tables[CARR].visible,
+            Pane::System => self.system_list.is_some() || !self.system_sheets.is_empty(),
+            Pane::Coords => !self.coord_sheets.is_empty(),
+            Pane::Surface => self.surface_line.is_some(),
+            Pane::Planet => self.planet_line.is_some(),
+            Pane::Terrain => self.surface_line.as_ref().is_some_and(|l| !l.hints.is_empty()),
+            Pane::Unsold => self.unsold.as_ref().is_some_and(|u| !u.lots.is_empty()),
+            Pane::Clock => !self.clock_text.is_empty(),
+            Pane::Range => self.range_shown() || self.has_errands(),
+            Pane::Popup => self.route_popup.is_some(),
+            Pane::Notice => self.notice.is_some(),
+            Pane::Sector | Pane::Minimap | Pane::Plan | Pane::Fss => true,
+        }
+    }
+
+    fn has_errands(&self) -> bool {
+        !self.carrier_state.is_empty() || self.neutron_plot.is_some() || self.tour_line.is_some()
+    }
+
+    fn overlay(&self, pane: Pane) -> &Overlay {
+        self.panes().into_iter().find(|p| p.pane == pane).expect("panes() lists every pane")
+    }
+
+    fn set_hud_place(&mut self, pane: Pane, share: (u32, u32), save: bool) {
+        self.slide(pane, save);
+        self.redraw();
+        let point = self.overlay(pane).point_at(share);
+        let row = prefs::set_place(pane.place(), point);
+        self.anchor(pane);
+        if save {
+            say!("settings: {pane:?} placed at {},{}", point.0, point.1);
+            self.ask(vec![Ask::SetSettings { pairs: vec![row] }], Then::Saved, true, None);
+        }
+    }
+
+    fn reset_hud_place(&mut self, pane: Pane) {
+        self.slide(pane, true);
+        let row = prefs::clear_place(pane.place());
+        self.anchor(pane);
+        self.show_hud_places();
+        say!("settings: {pane:?} back at its default place");
+        self.ask(vec![Ask::SetSettings { pairs: vec![row] }], Then::Saved, true, None);
+    }
+
+    fn anchor(&mut self, moved: Pane) {
+        for pane in self.panes_mut().into_iter().filter(|p| p.pane.place() == moved.place()) {
+            pane.anchor();
+        }
+        self.redraw();
+    }
+
+    fn show_hud_places(&self) {
+        main_window::show_hud_places(&MOVABLE.map(|(pane, _)| self.overlay(pane).share()));
+    }
+
     fn set_fss_width(&mut self, permille: u32, save: bool) {
+        self.slide(Pane::Fss, save);
         let chosen = Prefs { fss_width: permille, ..prefs::get() };
         if chosen != prefs::get() {
             prefs::set(chosen);
             self.restyle();
+        } else {
+            self.redraw();
         }
         if save {
             say!("settings: FSS bar {}", prefs::share_of_height(permille));
@@ -680,6 +783,24 @@ impl App {
         let scene = scene!(self);
         self.top.refresh(&scene);
         self.status_pane.refresh(&scene);
+    }
+
+    fn notify(&mut self, line: Line) {
+        self.notice = Some(Notice::of(line));
+        self.notice_pane.start_timer(NOTICE_TIMER, theme::NOTICE_STEP_MS);
+        self.step_notice();
+    }
+
+    pub fn step_notice(&mut self) {
+        if self.notice.as_ref().is_none_or(|n| n.glow().is_none()) {
+            self.notice = None;
+            self.notice_pane.stop_timer(NOTICE_TIMER);
+            self.notice_pane.set_visible(false);
+            return;
+        }
+        self.notice_pane.place_below_all(&[&self.top, &self.planet_pane, &self.system_pane, &self.surface_pane, &self.status_pane, &self.range_pane, &self.clock_pane, &self.nearest_pane, &self.carrier_pane, &self.coords_pane, &self.terrain_pane, &self.unsold_pane]);
+        let scene = scene!(self);
+        self.notice_pane.refresh(&scene);
     }
 
     fn ask(&mut self, asks: Vec<Ask>, then: Then, write: bool, key: Option<&str>) {
@@ -865,9 +986,25 @@ impl App {
                     self.redraw();
                 }
             }
+            Then::MapStations => {
+                if let Some(Answer::Points(pads, pts)) = r.remove("map_stations") {
+                    self.mini_stations = pts.into_iter().zip(pads.iter().map(|p| p == "large")).collect();
+                    main_window::show_map_stations(&self.mini_stations);
+                    self.redraw();
+                }
+            }
             Then::Stats => {
                 if let Some(Answer::Stats(stats)) = r.remove("stats") {
                     main_window::show_stats(*stats);
+                }
+            }
+            Then::Unsold => {
+                if let Some(Answer::Unsold(unsold)) = r.remove("unsold") {
+                    if self.unsold.as_ref() != Some(&unsold) {
+                        main_window::show_unsold(&unsold);
+                        self.unsold = Some(unsold);
+                        self.redraw();
+                    }
                 }
             }
             Then::ExobioCodex => {
@@ -895,7 +1032,7 @@ impl App {
         let moved = p.xyz.is_some() && p.xyz != self.pos;
         if moved {
             self.pos = p.xyz;
-            self.show_engineers();
+            self.show_ship();
         }
         if record {
             self.advance_route(&system);
@@ -1127,13 +1264,31 @@ impl App {
         say!("{text}");
     }
 
-    fn update_range(&mut self, status: &Value) {
+    fn update_range(&mut self, status: &Status) {
         let range = self.loadout.as_ref().and_then(|l| ship::current_range(l, status).map(|r| (r, r * ship::neutron_boost(Some(l)))));
         let text = range.map(|(jump, boosted)| (format!("{jump:.1} Ly"), format!("{} Ly", light_years(boosted))));
         if text != self.range_text {
             self.range_text = text;
             self.redraw();
         }
+    }
+
+    fn update_refuel(&mut self, status: &Status) {
+        if self.in_hyperspace() || !status.has(Flag::InMainShip) {
+            return;
+        }
+        let drive = self.loadout.as_ref().and_then(Drive::of);
+        let plan = drive.zip(status.fuel.as_ref()).zip(self.system.as_ref()).and_then(|((drive, fuel), here)| {
+            refuel::plan(&drive, ship::neutron_boost(self.loadout.as_ref()), fuel.main, status.cargo, &self.route_hops, here)
+        });
+        if plan == self.refuel {
+            return;
+        }
+        if matches!(plan, Some(Refuel::Here { .. })) {
+            self.voice.refuel();
+        }
+        self.refuel = plan;
+        self.redraw();
     }
 
     fn update_clock(&mut self) {
@@ -1410,9 +1565,8 @@ impl App {
         self.ask(vec![ask], Then::ConfirmedKind, false, Some("confirmed_kind"));
     }
 
-    fn show_engineers(&self) {
+    fn show_ship(&self) {
         if let Some(pos) = self.pos {
-            main_window::show_engineers(crate::engineers::nearest(pos));
             main_window::show_ship(pos);
         }
     }
@@ -1611,10 +1765,9 @@ impl App {
     }
 
 
-    fn targeted_class(&self, status: &Value) -> Option<String> {
+    fn targeted_class(&self, status: &Status) -> Option<String> {
         let (name, star_class) = self.next_jump.as_ref()?;
-        let dest = status.get("Destination").and_then(|d| d.get("Name")).and_then(Value::as_str);
-        if dest != Some(name.as_str()) || Some(name) == self.system.as_ref() {
+        if status.destination.as_deref() != Some(name.as_str()) || Some(name) == self.system.as_ref() {
             return None;
         }
         star_class.clone()
@@ -1945,7 +2098,7 @@ impl App {
     }
 
     fn poll_navroute(&mut self) {
-        if let Gated::Changed(hops) = journal::read_navroute(&self.args.journal_dir, &mut self.navroute_mtime) {
+        if let Some(hops) = navroute::read(&self.args.journal_dir, &mut self.navroute_mtime) {
             self.plotted = Self::dest_of(&hops);
             self.route_hops = hops.clone();
             if !hops.is_empty() {
@@ -2353,7 +2506,7 @@ impl App {
     }
 
     fn gui(&self) -> u64 {
-        self.status.as_ref().and_then(|s| s.get("GuiFocus")).and_then(Value::as_u64).unwrap_or(0)
+        self.status.as_ref().map_or(GUI_COCKPIT, |s| s.gui_focus)
     }
 
     fn update_coords(&mut self) {
@@ -2367,59 +2520,81 @@ impl App {
     }
 
     fn surface_body(&self) -> Option<&str> {
-        let status = self.status.as_ref();
-        let near = journal::flag(status, "HasLatLong") == Some(true) && journal::flag(status, "Supercruise") == Some(false);
-        status.filter(|_| near)?.get("BodyName").and_then(Value::as_str).filter(|b| !b.is_empty())
+        let near = |s: &&Status| s.has(Flag::HasLatLong) && !s.has(Flag::Supercruise);
+        self.status.as_ref().filter(near)?.body.as_deref()
+    }
+
+    fn mapping(&self) -> bool {
+        self.gui() == GUI_DSS
+    }
+
+    fn mapped_body(&self) -> Option<&str> {
+        let status = self.status.as_ref().filter(|_| self.mapping())?;
+        status.body.as_deref().or_else(|| self.here.body_name(status.destination_body?))
     }
 
     fn surface_at(&self) -> Option<Surface> {
         self.surface_body()?;
         let status = self.status.as_ref()?;
-        let num = |k: &str| status.get(k).and_then(Value::as_f64);
-        Some(Surface { lat: num("Latitude")?, lon: num("Longitude")?, radius: num("PlanetRadius")?, heading: num("Heading") })
+        Some(Surface { lat: status.latitude?, lon: status.longitude?, radius: status.planet_radius?, heading: status.heading })
     }
 
     fn update_surface(&mut self) {
         let at = self.surface_at();
-        let line = self.surface_body().and_then(|b| exobio::surface_line(&self.here, b, &self.system_map, &self.geology, at, &self.colony, &self.terrain));
-        if line != self.surface_line {
+        let mapped = self.mapped_body();
+        let planet = mapped.and_then(|b| exobio::planet_line(&self.here, b));
+        let line = mapped
+            .or_else(|| self.surface_body())
+            .and_then(|b| exobio::surface_line(&self.here, b, &self.system_map, &self.geology, at, &self.colony, &self.terrain))
+            .filter(|l| mapped.is_some() || !l.items.is_empty());
+        if line != self.surface_line || planet != self.planet_line {
             self.surface_line = line;
+            self.planet_line = planet;
             self.redraw();
         }
     }
 
     fn check_focus(&mut self) {
         self.update_surface();
+        if self.sliding.and_then(|s| s.let_go).is_some_and(|at| at.elapsed() >= SLIDER_LINGER) {
+            self.sliding = None;
+            self.sync_sample();
+            self.redraw();
+        }
         let gui = self.gui();
-        if gui != 0 {
+        if gui != GUI_COCKPIT {
             hotkeys::leave_camera();
         }
         let focused = prefs::get().always_visible || focus::is_foreground();
         let shown = focused && !hotkeys::in_camera();
         self.set_planning(GUI_SHOWS_PLANNING.contains(&gui));
-        self.ui.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
+        let planning = shown && GUI_SHOWS_PLANNING.contains(&gui);
+        self.ui.set_visible(planning || self.is_sliding(Pane::Sector));
         let cockpit = shown && !GUI_HIDES_TOP.contains(&gui);
         let bars = cockpit || (shown && gui == GUI_FSS);
         let planetside = self.surface_body().is_some();
-        self.top.set_visible(cockpit && self.jump.is_some() && !planetside);
-        self.nearest_pane.set_visible(cockpit && self.tables[NEAR].visible && !planetside);
-        self.status_pane.set_visible(bars && !planetside && self.jump.as_ref().is_some_and(|p| p.here.is_some()));
-        self.map.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
-        self.plan.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui));
-        self.carrier_pane.set_visible(shown && GUI_SHOWS_PLANNING.contains(&gui) && self.tables[CARR].visible);
-        self.system_pane.set_visible(shown && gui == GUI_SYSTEM_MAP && (self.system_list.is_some() || !self.system_sheets.is_empty()));
-        self.coords_pane.set_visible(shown && gui == GUI_GALAXY_MAP && !self.coord_sheets.is_empty());
-        self.surface_pane.set_visible(cockpit && self.surface_line.is_some());
-        self.terrain_pane.set_visible(cockpit && self.surface_line.as_ref().is_some_and(|l| !l.hints.is_empty()));
-        self.clock_pane.set_visible(focused && !self.clock_text.is_empty());
+        self.top.set_visible((cockpit && !planetside && self.has_content(Pane::Travel)) || self.is_sliding(Pane::Travel));
+        self.nearest_pane.set_visible((cockpit && !planetside && self.has_content(Pane::Nearest)) || self.is_sliding(Pane::Nearest));
+        self.status_pane.set_visible((bars && !planetside && self.has_content(Pane::Status)) || self.is_sliding(Pane::Status));
+        self.map.set_visible(planning || self.is_sliding(Pane::Sector));
+        self.plan.set_visible(planning && !self.is_sliding(Pane::Nearest));
+        self.carrier_pane.set_visible((planning && self.has_content(Pane::Carrier)) || self.is_sliding(Pane::Carrier));
+        self.system_pane.set_visible((shown && gui == GUI_SYSTEM_MAP && self.has_content(Pane::System)) || self.is_sliding(Pane::System));
+        self.coords_pane.set_visible((shown && gui == GUI_GALAXY_MAP && self.has_content(Pane::Coords)) || self.is_sliding(Pane::Coords));
+        let mapping = shown && self.mapping();
+        self.planet_pane.set_visible(mapping && self.has_content(Pane::Planet));
+        self.surface_pane.set_visible(((cockpit || mapping) && self.has_content(Pane::Surface)) || self.is_sliding(Pane::Surface));
+        self.terrain_pane.set_visible((cockpit && self.has_content(Pane::Terrain)) || self.is_sliding(Pane::Terrain));
+        self.unsold_pane.set_visible((cockpit && !planetside && self.has_content(Pane::Unsold)) || self.is_sliding(Pane::Unsold));
+        self.clock_pane.set_visible((focused && self.has_content(Pane::Clock)) || self.is_sliding(Pane::Clock));
         let range = self.range_shown();
-        let errands = !self.carrier_state.is_empty() || self.neutron_plot.is_some() || self.tour_line.is_some();
-        self.range_pane.set_visible(shown && (range || (bars && errands)));
+        self.range_pane.set_visible((shown && (range || (bars && self.has_errands()))) || self.is_sliding(Pane::Range));
         if self.route_popup.as_ref().is_some_and(|(_, until)| Instant::now() >= *until) {
             self.route_popup = None;
         }
         self.popup.set_visible(shown && self.route_popup.is_some());
-        self.marks_pane.set_visible(shown && gui == GUI_FSS);
+        self.notice_pane.set_visible(shown && self.has_content(Pane::Notice));
+        self.marks_pane.set_visible((shown && gui == GUI_FSS) || self.is_sliding(Pane::Fss));
         self.sync_pulse();
     }
 
@@ -2441,7 +2616,7 @@ impl App {
         match self.carriers.drain() {
             Some(Ok(rows)) => {
                 if rows.is_empty() {
-                    self.note("no carrier open to all with cartographics or Vista Genomics in Spansh's recent reports");
+                    self.note("no carrier open to all with cartographics, Vista Genomics or a redemption office in Spansh's recent reports");
                 }
                 self.carrier_rows = Some(rows);
                 self.solve_chains();
@@ -2472,6 +2647,7 @@ impl App {
                 }
                 UiAsk::GreenGiants => self.ask(vec![Ask::GreenGiants], Then::GreenGiants, false, Some("green_giants")),
                 UiAsk::MapCarriers => self.ask(vec![Ask::MapCarriers], Then::MapCarriers, false, Some("map_carriers")),
+                UiAsk::MapStations => self.ask(vec![Ask::MapStations], Then::MapStations, false, Some("map_stations")),
                 UiAsk::Stats => self.ask(vec![Ask::Stats], Then::Stats, false, Some("stats")),
                 UiAsk::ExobioCodex => {
                     let ask = Ask::ExobioCodex { journal_dir: self.args.journal_dir.clone() };
@@ -2493,7 +2669,6 @@ impl App {
                     false,
                     Some("sector_view"),
                 ),
-                UiAsk::Engineers => self.show_engineers(),
                 UiAsk::Carrier => self.refresh_carrier(),
                 UiAsk::CarrierRoute { destination: target } => {
                     say!("carrier destination set to {target}: the Carrier tab has the next jump");
@@ -2512,6 +2687,9 @@ impl App {
                     }
                 }
                 UiAsk::FssWidth { permille, save } => self.set_fss_width(permille, save),
+                UiAsk::HudPlace { pane, share, save } => self.set_hud_place(pane, share, save),
+                UiAsk::HudDefault(pane) => self.reset_hud_place(pane),
+                UiAsk::HudPlaces => self.show_hud_places(),
                 UiAsk::SectorBest { sector, column, kind } => self.ask(
                     vec![Ask::SectorBest { sector: sector.clone(), column }],
                     Then::Picked { sector, kind },
@@ -2568,7 +2746,7 @@ impl App {
         let mut note = None;
         {
             let _p = self.timing.phase("navroute");
-            if let Gated::Changed(hops) = journal::read_navroute(&self.args.journal_dir, &mut self.navroute_mtime) {
+            if let Some(hops) = navroute::read(&self.args.journal_dir, &mut self.navroute_mtime) {
                 self.plotted = Self::dest_of(&hops);
                 self.route_hops = hops.clone();
                 crate::trace!(
@@ -2659,13 +2837,16 @@ impl App {
             outcome_asks.push(Ask::Outcomes);
             self.ask(outcome_asks, Then::Outcomes, true, None);
         }
+        if events.iter().any(|e| unsold::changes(e)) {
+            self.ask_unsold();
+        }
         if events.iter().any(|e| journal::CARRIER_EVENTS.contains(&journal::event_name(e))) {
             self.refresh_carrier();
         }
         {
             let _p = self.timing.phase("lights");
-            if let Gated::Changed(status) = journal::read_status(&self.args.journal_dir, &mut self.status_mtime) {
-                let open = status.get("GuiFocus").and_then(Value::as_u64) == Some(GUI_FSS);
+            if let Some(status) = status::read(&self.args.journal_dir, &mut self.status_mtime) {
+                let open = status.gui_focus == GUI_FSS;
                 let opened = open && !self.fss_open;
                 self.fss_open = open;
                 self.status = Some(status);
@@ -2673,8 +2854,9 @@ impl App {
                     self.redraw();
                 }
             }
-            if let Some(clip) = self.voice.take(self.status.as_ref()) {
-                notify::speak(clip, prefs::get().sound);
+            if let Some(line) = self.voice.take(self.status.as_ref()) {
+                notify::speak(line.wav, prefs::get().sound);
+                self.notify(line);
             }
             if let Some(status) = self.status.clone() {
                 self.lights.fuel(lights::fuel_fraction(Some(&status), self.loadout.as_ref()));
@@ -2682,13 +2864,14 @@ impl App {
                 self.lights.target(class.as_deref());
                 self.lights.ship(Some(&status), self.loadout.as_ref());
                 self.update_range(&status);
+                self.update_refuel(&status);
             }
         }
         self.update_jump();
     }
 
     fn charging(&self) -> bool {
-        self.status.as_ref().and_then(|s| s.get("Flags")).and_then(Value::as_u64).is_some_and(|f| f & FSD_CHARGING != 0)
+        self.status.as_ref().is_some_and(|s| s.has(Flag::FsdCharging))
     }
 
     fn update_jump(&mut self) {
@@ -2754,7 +2937,7 @@ impl App {
     }
 
     fn range_shown(&self) -> bool {
-        self.gui() == 0 && journal::flag(self.status.as_ref(), "InMainShip") == Some(true) && self.range_text.is_some()
+        self.gui() == GUI_COCKPIT && self.status.as_ref().is_some_and(|s| s.has(Flag::InMainShip)) && self.range_text.is_some()
     }
 
     fn here_line(&self) -> HereLine {
@@ -2765,8 +2948,8 @@ impl App {
             bio_bodies: bio_bodies.max(known.bio_bodies),
             bio_named: self.here.bio_named(),
             geo: (geo.max(0) as usize).max(known.geo),
-            stations: known.stations,
-            carriers: known.carriers,
+            stations: known.stations.max(self.here.stations.len()),
+            carriers: known.carriers.max(self.here.carriers.len()),
         };
         let geo_new = self.system_map.bodies.iter().any(|b| b.geo_new == Some(true));
         let bio_new = exobio::unnamed_bio_new(&self.here, &self.system_map);
@@ -2776,8 +2959,8 @@ impl App {
         let bodies_done = self.here.complete || (self.here.body_count.is_some() && !bodies_new);
         let green = jump::green_giants(self.here.green_giants());
         let pois = jump::poi_count(self.system_map.pois.len(), self.here.phenomena);
-        let carriers_shut = jump::carriers_shut(&known);
-        HereLine { bodies_left: self.here.bodies_left(), bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(&self.system_map), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(&known.worlds, &self.here.worlds(), self.here.complete, self.here.non_body, self.here.signals.len(), self.here.belt_clusters.len())) }
+        let carriers_shut = jump::carriers_shut(&known, self.here.carriers.len());
+        HereLine { bodies_left: self.here.bodies_left(), bio_new, geo_new, genera, star_discovered, bodies_new, bodies_done, bodies_first: self.here.first, green, pois, carriers_shut, survey: self.here.survey(&self.system_map), surveyed: self.here.all_scanned(), ..jump::here_line(counts, jump::worlds(&known.worlds, &self.here.worlds(), self.here.complete, self.here.non_body_unported(), self.here.signals.len(), self.here.belt_clusters.len())) }
     }
 
     fn fold_here(&mut self, e: &Value) -> bool {
@@ -2841,6 +3024,10 @@ impl App {
         self.ask(vec![ask], Then::Exobio, false, Some("system_map"));
     }
 
+    fn ask_unsold(&mut self) {
+        self.ask(vec![Ask::Unsold { journal_dir: self.args.journal_dir.clone() }], Then::Unsold, false, Some("unsold"));
+    }
+
     fn ask_exobio_nearby(&mut self) {
         if let Some(pos) = self.pos {
             self.ask(vec![Ask::ExobioNearby { pos, limit: exobio::NEARBY_ROWS }], Then::Exobio, false, Some("exobio_nearby"));
@@ -2875,6 +3062,7 @@ impl App {
         self.ask(vec![Ask::ColonyDistances], Then::Colony, false, Some("colony_distances"));
         self.ask(vec![Ask::TerrainHints], Then::Terrain, false, Some("terrain_hints"));
         self.ask(vec![Ask::GeologyEntries], Then::Geology, false, Some("geology_entries"));
+        self.ask_unsold();
         if let Some(sector) = self.args.sector.clone() {
             self.sector = Some(sector.clone());
             self.system = Some(format!("(forced: {sector})"));
@@ -2979,6 +3167,7 @@ impl App {
 
     fn take_loadout(&mut self, loadout: Option<Value>) {
         let Some(loadout) = loadout else { return };
+        main_window::show_loadout(Loadout::of(&loadout));
         let was = self.jump_range;
         self.jump_range = ship::jump_range(&loadout);
         let text = ship::summary(&loadout);
@@ -3007,11 +3196,11 @@ impl App {
                 for (_, action) in hotkeys::BINDINGS {
                     say!("hotkeys: {} -> {}", hotkeys::binding(action), hotkeys::description(action));
                 }
-                let binds = crate::paths::game_bindings();
-                let camera = binds.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|t: String| hotkeys::load_game_bindings(&t)).unwrap_or_default();
+                let binds = bindings::read();
+                let camera = binds.as_ref().map(hotkeys::load_game_bindings).unwrap_or_default();
                 match &binds {
-                    Some(p) if !camera.is_empty() => say!("camera: {} from {}", camera.join(", "), p.display()),
-                    Some(p) => say!("camera: no keyboard key for the camera suite in {}, so the HUD stays up in camera mode", p.display()),
+                    Some(b) if !camera.is_empty() => say!("camera: {} from {}", camera.join(", "), b.path.display()),
+                    Some(b) => say!("camera: no keyboard key for the camera suite in {}, so the HUD stays up in camera mode", b.path.display()),
                     None => say!("camera: the game's bindings file was not found, so the HUD stays up in camera mode"),
                 }
             }

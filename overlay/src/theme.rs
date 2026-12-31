@@ -66,7 +66,7 @@ pub const STAR_G_TYPE: Rgb = Rgb::hex(0xffff92);
 pub const STAR_K_TYPE: Rgb = Rgb::hex(0xff7c44);
 pub const STAR_M_TYPE: Rgb = Rgb::hex(0xf43715);
 pub const STAR_L_TYPE: Rgb = Rgb::hex(0xf32d00);
-pub const STAR_T_TYPE: Rgb = Rgb::hex(0xc41e1e);
+pub const STAR_T_TYPE: Rgb = Rgb::hex(0xed3b89);
 pub const STAR_Y_TYPE: Rgb = Rgb::hex(0xf50100);
 pub const STAR_CARBON: Rgb = Rgb::hex(0xffff92);
 pub const STAR_NEUTRON: Rgb = Rgb::hex(0x2f9bff);
@@ -192,6 +192,8 @@ pub const PLOTTED_BG: Rgb = Rgb::hex(0x2c1a4a);
 pub const PLOTTED_EDGE: i32 = 3;
 pub const NEUTRON_ICON_CORE: Rgb = Rgb::hex(0xf2f8ff);
 pub const TOUR_RGB: Rgb = Rgb::hex(0x00ff5f);
+pub const REFUEL_RGB: Rgb = Rgb::hex(0xffe600);
+pub const DRY_RGB: Rgb = Rgb::hex(0xff4d4d);
 
 pub const FONT_FAMILY: &str = "Consolas";
 
@@ -411,6 +413,19 @@ pub const MINIMAP_REGION_BORDER: Rgb = Rgb::hex(0x9a7a50);
 pub const MINIMAP_REGION_ALPHA: f64 = 0.7;
 pub const MINIMAP_STRETCH: [f64; 2] = [0.02, 0.99];
 pub const MINIMAP_SAMPLE_STEP: usize = 7;
+pub const NOTICE_RGB: Rgb = Rgb::hex(0xff3030);
+pub const NOTICE_GLOW: Rgb = Rgb::hex(0x8b0000);
+pub const NOTICE_REACH: i32 = 3;
+pub const NOTICE_FONT_RISE: i32 = 7;
+pub const NOTICE_DROP: i32 = 100;
+pub const NOTICE_PAD_X: i32 = 36;
+pub const NOTICE_PAD_Y: i32 = 6;
+pub const NOTICE_BLINKS: f64 = 2.0;
+pub const NOTICE_BLINK_MS: f64 = 400.0;
+pub const NOTICE_DIM: f64 = 0.25;
+pub const NOTICE_LINGER_MS: f64 = 1000.0;
+pub const NOTICE_FADE_MS: f64 = 500.0;
+pub const NOTICE_STEP_MS: u32 = 40;
 pub const POPUP_PAD: i32 = 12;
 pub const POPUP_GAP: i32 = 3;
 pub const FSS_ICON_ROCK: Rgb = Rgb::hex(0xe7e7e7);
@@ -429,6 +444,7 @@ pub const POI_PIN: Rgb = Rgb::hex(0xc78fff);
 pub const DSS_WORLD: Rgb = Rgb::hex(0x8fb8d8);
 pub const DSS_DART: Rgb = Rgb::hex(0xffb347);
 pub const STATION: Rgb = Rgb::hex(0x9fc4e8);
+pub const STATION_MARK_PERCENT: i32 = 125;
 pub const FSS_ICON_EARTH: Rgb = Rgb::hex(0x00ff00);
 pub const FSS_ICON_AMMONIA: Rgb = Rgb::hex(0x849e9e);
 pub const FSS_ICON_WATER: Rgb = Rgb::hex(0x1604ff);
@@ -451,6 +467,21 @@ pub const FSS_RANGE_END_W: i32 = 3;
 pub const FSS_SPECTRUM: Rgb = Rgb::hex(0x1b89c2);
 pub const NOTABLE_HALO_PCT: i32 = 45;
 pub const NOTABLE_GAP: i32 = 1;
+pub const PART_STEEL: Rgb = Rgb::hex(0xc3ccd6);
+pub const PART_DARK: Rgb = Rgb::hex(0x14100e);
+pub const PART_POWER: Rgb = Rgb::hex(0xffd23f);
+pub const PART_THRUST: Rgb = Rgb::hex(0x4aa8ff);
+pub const PART_SHIELD: Rgb = Rgb::hex(0x4fe0ff);
+pub const PART_GUARDIAN: Rgb = Rgb::hex(0x7f9dff);
+pub const PART_LIFE: Rgb = Rgb::hex(0x5fe07f);
+pub const PART_SCAN: Rgb = Rgb::hex(0x8fe388);
+pub const PART_FUEL: Rgb = Rgb::hex(0xff9a2e);
+pub const PART_CARGO: Rgb = Rgb::hex(0xb08a5e);
+pub const PART_MINE: Rgb = Rgb::hex(0xffd879);
+pub const PART_BEAM: Rgb = Rgb::hex(0xff5a4a);
+pub const PART_HEAT: Rgb = Rgb::hex(0xff4d3a);
+pub const PART_BLAST: Rgb = Rgb::hex(0xffa63d);
+pub const PART_PLASMA: Rgb = Rgb::hex(0xc77dff);
 pub const EXO_DNA: Rgb = Rgb::hex(0x9cffff);
 pub const FIRST_FOOTFALL: Rgb = Rgb::hex(0x3cff6e);
 pub const GEO_VOLCANO: Rgb = Rgb::hex(0xff7a33);
@@ -484,6 +515,10 @@ pub fn disc_rgb(family: Family) -> Rgb {
         _ => family_rgb(family),
     }
 }
+
+pub const AIR_ICON_R: f64 = 0.4;
+pub const AIR_ICON_W: f64 = 0.12;
+pub const AIR_ICON_ALPHA: f64 = 0.35;
 
 pub fn air_rgb(air: Air) -> Rgb {
     match air {

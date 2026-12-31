@@ -18,6 +18,7 @@ SELECT
       OR t.x IS DISTINCT FROM s.x
       OR t.y IS DISTINCT FROM s.y
       OR t.z IS DISTINCT FROM s.z
+      OR t.is_deep_space IS DISTINCT FROM s.is_deep_space
       OR NOT t.is_listed)
   + (SELECT count(*) FROM main.station t
      WHERE t.is_listed AND NOT EXISTS (SELECT 1 FROM transform.station s WHERE s.market_id = t.market_id));

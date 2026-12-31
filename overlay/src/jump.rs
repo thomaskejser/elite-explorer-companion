@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::bands::{Family, Look};
 use crate::database::SystemLocal;
 use crate::exobio::{self, Sheet};
-use crate::journal::Hop;
+use crate::game_api::navroute::Hop;
 use crate::kinds;
 use crate::lookup::SystemInfo;
 use crate::route::dist;
@@ -352,11 +352,11 @@ pub fn counts_line(info: Option<&SystemInfo>) -> HereLine {
     let Some(info) = info else { return HereLine::default() };
     let counts = HereCounts { bodies: info.bodies, bio_bodies: info.bio_bodies, geo: info.geo, stations: info.stations, carriers: info.carriers, ..HereCounts::default() };
     let listed: Vec<World> = info.worlds.iter().map(|w| World { mapped: true, ..*w }).collect();
-    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info), ..here_line(counts, worlds(&listed, &[], false, None, 0, 0)) }
+    HereLine { star_discovered: Some(info.bodies > 0), carriers_shut: carriers_shut(info, 0), ..here_line(counts, worlds(&listed, &[], false, None, 0, 0)) }
 }
 
-pub fn carriers_shut(info: &SystemInfo) -> bool {
-    info.carriers > 0 && info.open_carriers == 0
+pub fn carriers_shut(info: &SystemInfo, seen: usize) -> bool {
+    info.carriers > 0 && info.open_carriers == 0 && seen <= info.carriers
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -598,10 +598,13 @@ mod tests {
 
     #[test]
     fn marks_a_carrier_by_its_access() {
-        let shut = |carriers, open_carriers| carriers_shut(&SystemInfo { carriers, open_carriers, ..SystemInfo::default() });
-        assert!(!shut(0, 0));
-        assert!(shut(2, 0));
-        assert!(!shut(2, 1));
+        let shut = |carriers, open_carriers, seen| carriers_shut(&SystemInfo { carriers, open_carriers, ..SystemInfo::default() }, seen);
+        assert!(!shut(0, 0, 0));
+        assert!(shut(2, 0, 0));
+        assert!(shut(2, 0, 2));
+        assert!(!shut(2, 1, 0));
+        assert!(!shut(2, 0, 3));
+        assert!(!shut(0, 0, 1));
     }
 
     #[test]

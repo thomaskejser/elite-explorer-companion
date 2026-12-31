@@ -27,9 +27,10 @@ struct Service {
 }
 
 pub const CARRIER_ROWS: usize = SERVICES.len();
-const SERVICES: [Service; 2] = [
+const SERVICES: [Service; 3] = [
     Service { name: "Universal Cartographics", label: "UC CARR", detail: "UC on a carrier" },
     Service { name: "Vista Genomics", label: "VISTA CARR", detail: "Vista on a carrier" },
+    Service { name: "Redemption Office", label: "REDEEM CARR", detail: "Redemption on a carrier" },
 ];
 
 type Parked = Arc<HashSet<String>>;
@@ -87,7 +88,7 @@ fn body(pos: [f64; 3], service: &Service, among: (&str, Value), days: u64, limit
         "filters": {
             "type": {"value": [CARRIER_TYPE]},
             field: {"value": value},
-            "services": {"value": [service.name]},
+            "services": [{"name": [service.name]}],
             "updated_at": {"value": [days_before(now, days), utc_iso_at(now)], "comparison": "<=>"}
         },
         "sort": [{"distance": {"direction": "asc"}}],
@@ -175,7 +176,7 @@ mod tests {
         for service in &SERVICES {
             let b = body([1.0, 2.0, 3.0], service, ("carrier_docking_access", json!([DOCKING])), FRESH_DAYS, 1, SystemTime::now());
             assert_eq!(b["filters"]["carrier_docking_access"]["value"][0], DOCKING);
-            assert_eq!(b["filters"]["services"]["value"][0], service.name);
+            assert_eq!(b["filters"]["services"][0]["name"][0], service.name);
             assert_eq!(b["filters"]["type"]["value"][0], CARRIER_TYPE);
             assert!(b["sort"][0].get("distance").is_some());
             assert!(service.label.len() <= crate::theme::NEAREST_TYPE_W);
@@ -184,7 +185,7 @@ mod tests {
 
     #[test]
     fn keeps_only_open_carriers_with_the_service_seen_lately_or_parked() {
-        let [uc, vista] = &SERVICES;
+        let [uc, vista, redeem] = &SERVICES;
         let carrier = |name: &str, access: Value, at: &str| {
             json!({"name": name, "system_name": "Great Annihilator", "distance": 3289.0, "system_x": 1.0, "system_y": 2.0, "system_z": 3.0,
                    "carrier_docking_access": access, "updated_at": at, "services": [{"name": "Dock"}, {"name": uc.name}]})
@@ -201,6 +202,8 @@ mod tests {
         assert!(kept(uc, "P4R-KED", json!("All"), old).is_some());
         assert!(kept(uc, "DSS-A00", Value::Null, old).is_some());
         assert!(kept(uc, "DSS-A00", json!("Squadron Friends"), new).is_none());
+        assert!(kept(redeem, "DSS-A00", json!("All"), new).is_none());
+        assert!(kept(redeem, "DSS-A00", Value::Null, new).is_none());
     }
 
     #[test]

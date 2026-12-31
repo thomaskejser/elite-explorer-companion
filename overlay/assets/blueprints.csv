@@ -1,0 +1,82 @@
+blueprint,name
+afm_shielded,Shielded
+armour_advanced,Lightweight
+armour_explosive,Blast resistant
+armour_heavyduty,Heavy duty
+armour_kinetic,Kinetic resistant
+armour_thermic,Thermal resistant
+cargorack_increasedcapacity,Expanded Capacity
+collectionlimpet_lightweight,Lightweight
+collectionlimpet_reinforced,Reinforced
+collectionlimpet_shielded,Shielded
+engine_dirty,Dirty
+engine_reinforced,Reinforced
+engine_tuned,Clean
+fsd_fastboot,Faster boot sequence
+fsd_longrange,Increased range
+fsd_shielded,Shielded
+fsdinterdictor_expanded,Expanded capture arc
+fsdinterdictor_longrange,Long range
+fuelscoop_shielded,Shielded
+fueltransferlimpet_lightweight,Lightweight
+fueltransferlimpet_reinforced,Reinforced
+fueltransferlimpet_shielded,Shielded
+hatchbreakerlimpet_lightweight,Lightweight
+hatchbreakerlimpet_reinforced,Reinforced
+hatchbreakerlimpet_shielded,Shielded
+hullreinforcement_advanced,Lightweight
+hullreinforcement_explosive,Blast resistant
+hullreinforcement_heavyduty,Heavy duty
+hullreinforcement_kinetic,Kinetic resistant
+hullreinforcement_thermic,Thermal resistant
+lifesupport_lightweight,Lightweight
+lifesupport_reinforced,Reinforced
+lifesupport_shielded,Shielded
+mc_overcharged,Overcharged
+misc_chaffcapacity,Ammo capacity
+misc_heatsinkcapacity,Ammo capacity
+misc_lightweight,Lightweight
+misc_pointdefensecapacity,Ammo capacity
+misc_reinforced,Reinforced
+misc_shielded,Shielded
+powerdistributor_highcapacity,High charge capacity
+powerdistributor_highfrequency,Charge enhanced
+powerdistributor_priorityengines,Engine focused
+powerdistributor_prioritysystems,System focused
+powerdistributor_priorityweapons,Weapon focused
+powerdistributor_shielded,Shielded
+powerplant_armoured,Armoured
+powerplant_boosted,Overcharged
+powerplant_stealth,Low emissions
+prospectinglimpet_lightweight,Lightweight
+prospectinglimpet_reinforced,Reinforced
+prospectinglimpet_shielded,Shielded
+refineries_shielded,Shielded
+scanner_longrange,Long range
+scanner_wideangle,Wide angle
+sensor_expanded,Expanded Probe Scanning Radius
+sensor_fastscan,Fast scan
+sensor_lightweight,Lightweight
+sensor_longrange,Long range
+sensor_wideangle,Wide angle
+shieldbooster_explosive,Blast resistant
+shieldbooster_heavyduty,Heavy duty
+shieldbooster_kinetic,Kinetic resistant
+shieldbooster_resistive,Resistance augmented
+shieldbooster_thermic,Thermal resistant
+shieldcellbank_rapid,Rapid charge
+shieldcellbank_specialised,Specialised
+shieldgenerator_kinetic,Kinetic resistant
+shieldgenerator_optimised,Enhanced low power
+shieldgenerator_reinforced,Reinforced
+shieldgenerator_thermic,Thermal resistant
+weapon_doubleshot,Double shot
+weapon_efficient,Efficient
+weapon_focused,Focused
+weapon_highcapacity,High capacity
+weapon_lightweight,Lightweight
+weapon_longrange,Long range
+weapon_overcharged,Overcharged
+weapon_rapidfire,Rapid fire
+weapon_shortrange,Short range
+weapon_sturdy,Sturdy

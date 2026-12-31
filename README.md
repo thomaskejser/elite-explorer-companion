@@ -17,7 +17,7 @@ It never reads the game's screen or memory, and never sends input to the game.
 ## What you see in game
 
 The HUD is a set of transparent panes over the game.
-Each pane shows only on the screens it serves, and all of them hide when Elite is not in front.
+Each pane shows only on the screens it serves, and all of them hide when Elite is not in front; the FSS bars alone show while you move their width slider.
 [The overlay's design document](overlay/DESIGN.md) describes every pane in full.
 
 ### In flight
@@ -30,11 +30,13 @@ Each pane shows only on the screens it serves, and all of them hide when Elite i
 - **Travel line** (bottom centre): the plotted route from left to right.
   - Your system, the next two and the destination each show their star, distance, bodies, biology, stations, carriers and discoverer.
   - Jumps that need a neutron or injection boost have their own colour.
-- **Nearest** (top right, under the clock): the nearest confirmed find of each rare kind, green gas giants, neutron star, fleet carriers open to everyone with Universal Cartographics and with Vista Genomics, and unvisited point of interest of each type (anomalies, crystals, clouds, molluscs, space trees, seed pods, Guardian and Thargoid sites, catalogued sights).
+- **Nearest** (top right, under the clock): the nearest confirmed find of each rare kind, green gas giants, neutron star, fleet carriers open to everyone with Universal Cartographics, with Vista Genomics and with a redemption office for vouchers, and unvisited point of interest of each type (anomalies, crystals, clouds, molluscs, space trees, seed pods, Guardian and Thargoid sites, catalogued sights).
   It also lists the nearest Universal Cartographics, Vista Genomics, large pad with repair, technology brokers and material traders.
   Carriers, material traders, points of interest, stars and technology brokers each have a subheader, and the other rows come first.
   A confirmed find is a rare star your route plots revealed that you have not visited and nobody has scanned.
 - **Range line** (top left corner): your jump range with the fuel and cargo aboard, your supercharged range, your carrier's state, and the neutron route or tour you are following.
+- **Unsold** (left edge): what you have scanned and not sold yet, with an icon, a count and the total value for each genus, for geology, and for each type of planet and star.
+  Exploration values are a low estimate, because the game also pays for bodies you found and never scanned; geology counts only entries the game gave you a voucher for.
 - **Clock** (top right corner): systems visited this session, systems per minute and the local time.
 
 In hyperspace, the HUD shows the system you are jumping to.
@@ -52,7 +54,8 @@ It shows what is left on the body:
 
 - **Sector table** (bottom left): your sector and the 26 around it, with the number of undiscovered objects of each kind the model expects there, and the total for the region.
   Selecting a sector copies its best system.
-- **Mini map** (above the sector table): the same sectors from above, with your route, your carrier's route, your confirmed finds and parked fleet carriers; the carriers in the Nearest table are pink.
+- **Mini map** (above the sector table): the same sectors from above, with your route, your carrier's route, your confirmed finds, parked fleet carriers and deep-space stations; the carriers in the Nearest table are pink.
+  A deep-space station has the square station icon when it has large pads and an outpost with solar panels when it has none.
 - **Destinations** (right edge): the nearest finds and station services, in the same place as in flight, your tour, and the eight most valuable systems within 250 Ly with unlogged biology.
 - **Carrier navigation** (left of the destinations): your carrier's next five stops, while it has a destination.
 - **Coordinates** (bottom centre): your system, the plotted destination and the difference between them.
@@ -75,12 +78,20 @@ A row of labelled bars above the spectrum shows where each type of object lies, 
 If the bars do not line up with the spectrum, move the **FSS bar width** slider on the Settings tab while the FSS is open.
 The current system, your carrier's state and the clock stay on screen, so the counts change as you resolve bodies.
 
+### In the surface scanner (DSS)
+
+The planet's name and the biology and geology left on it stand at the top centre, as they do near the surface.
+Under them is the planet's type and its atmosphere, each with its icon.
+
 ### Sounds and lights
 
 - A chime plays when a plot reveals a rare star, and a tick when the clipboard changes.
 - During a hyperspace jump, a voice warns when the next system's arrival star is a black hole, neutron star or white dwarf.
 - A voice says when the FSS finds a gas giant that is probably green, or biology on a body, and when a surface scan names biology that is probably missing from your codex, or that probably nobody has reported to Canonn in that region; a gold star marks such a plant on the HUD.
 - A voice says when a system holds notable stellar phenomena, such as space trees, molluscs or crystals, and a pin marks them beside the system's name even if nobody has reported them.
+- A voice names an unusual body as you scan it, such as a high gravity world, a landable world with rings, an unusually large gas giant or a rare atmosphere.
+- When your fuel cannot finish the plotted route, the HUD names the last star on it where you can refuel in time and marks it with a yellow drop, and a voice reminds you when you get there.
+- Everything the voice says also flashes in red near the top of the screen, even with sounds off.
 - On a VKB STECS throttle, the three LEDs show fuel, the arrival star of the next jump, and the cargo scoop and shields.
 
 ## The application window
@@ -88,20 +99,20 @@ The current system, your carrier's state and the clock stay on screen, so the co
 A standard window opens beside the HUD.
 Closing it quits the program, HUD included.
 
-| Tab        | What it shows                                                                                                                                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stars      | The galaxy's regions shaded by how many of one kind the model expects there. Zoom into a region, its sectors and their likeliest systems, search for a sector by name, or show the star types missing from your codex. |
-| Exobiology | A galaxy map of the species you have not logged in each region, or the colour variants nobody has reported there, and what stars or materials to look for.                                                             |
-| Aliens     | A galaxy map of every Guardian and Thargoid site, coloured by type. Zoom into a region for its sectors, and into a sector for its sites and their distance.                                                            |
-| POI        | A galaxy map of the space plants, molluscs, crystals, clouds and anomalies you have not logged in each region, and the catalogued sights you have not visited.                                                         |
-| Geology    | The same map for geysers, fumaroles, gas vents and lava spouts.                                                                                                                                                        |
-| Bodies     | The same map for planet types, or for the green gas giants, reported and predicted.                                                                                                                                    |
-| Engineers  | The nearest engineer for each module type at grade 5, and for each Odyssey suit and weapon modification.                                                                                                               |
-| Carrier    | Your fleet carrier's position, jump state and Tritium, the planned route to a destination you set, and where to buy Tritium.                                                                                           |
-| Stats      | Your finds, and the finds you visited, per day and kind.                                                                                                                                                               |
-| Legend     | Every icon in the HUD and on the maps, with what it means: planets and their atmospheres and rings, stars, exobiology and map marks.                                                                                   |
-| Settings   | Every choice about the HUD, and how the predictions fared in the systems you visited.                                                                                                                                  |
-| Log        | The program's run log, live.                                                                                                                                                                                           |
+| Tab        | What it shows                                                                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Stars      | The galaxy's regions shaded by how many of one kind the model expects there. Zoom into a region, its sectors and their likeliest systems, search for a sector by name, or show the star types missing from your codex.               |
+| Exobiology | A galaxy map of the species you have not logged in each region, or the colour variants nobody has reported there, and what stars or materials to look for. The top line says what your unsold exploration and biology data is worth. |
+| Geology    | A galaxy map of the geysers, fumaroles, gas vents and lava spouts you have not logged in each region.                                                                                                                                |
+| Aliens     | A galaxy map of every Guardian and Thargoid site, coloured by type. Zoom into a region for its sectors, and into a sector for its sites and their distance.                                                                          |
+| POI        | A galaxy map of the space plants, molluscs, crystals, clouds and anomalies you have not logged in each region, and the catalogued sights you have not visited.                                                                       |
+| Bodies     | The same map for planet types, or for the green gas giants, reported and predicted.                                                                                                                                                  |
+| Ship       | The ship you are flying: every module with its icon, rating and engineering. The hex nut by a module lists its grade 5 engineers and how far they are. It also opens the build in [EDSY](https://edsy.org) or copies a link to it.   |
+| Carrier    | Your fleet carrier's position, jump state and Tritium, the planned route to a destination you set, and where to buy Tritium.                                                                                                         |
+| Stats      | Your finds, and the finds you visited, per day and kind.                                                                                                                                                                             |
+| Legend     | Every icon in the HUD and on the maps, with what it means: planets and their atmospheres and rings, stars, exobiology, ship modules and map marks.                                                                                   |
+| Settings   | Every choice about the HUD, and how the predictions fared in the systems you visited.                                                                                                                                                |
+| Log        | The program's run log, live.                                                                                                                                                                                                         |
 
 Clicking a row that names a system copies the name.
 
@@ -126,7 +137,7 @@ Clicking a row that names a system copies the name.
 
 ### Keys
 
-The keys work only while Elite or the program is in front, and the game still receives them.
+The keys work only while Elite is in front, and the game still receives them.
 Change them on the Settings tab.
 
 | Default key             | Action                                                                                                     |
@@ -145,20 +156,21 @@ On a neutron route or a tour, each arrival copies the next system.
 
 Changes apply at once and are saved as you make them.
 
-| Page     | What you choose                                                                                                                                                                              |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| General  | Sounds, throttle lights, navigation keys, dragging panes, HUD size and opacity, travel line width, the mapping value that lists a body, and whether the HUD stays when Elite is not in front |
-| Keybinds | The key for each action                                                                                                                                                                      |
-| Mini Map | The kinds drawn as dots on the mini map                                                                                                                                                      |
-| Tour     | The kinds a tour visits                                                                                                                                                                      |
-| Publish  | What the program uploads                                                                                                                                                                     |
+| Page      | What you choose                                                                                                                                                              |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General   | Sounds, throttle lights, navigation keys, HUD size and opacity, travel line width, the mapping value that lists a body, and whether the HUD stays when Elite is not in front |
+| Keybinds  | The key for each action                                                                                                                                                      |
+| Placement | Where each HUD stands on the screen, with two sliders each; the HUD shows while you move it                                                                                  |
+| Mini Map  | The kinds drawn as dots on the mini map                                                                                                                                      |
+| Tour      | The kinds a tour visits                                                                                                                                                      |
+| Publish   | What the program uploads                                                                                                                                                     |
 
 The HUD scales itself to the height of the game window, and the HUD size setting multiplies that.
 
 ### What goes over the network
 
 - The program asks Spansh and EDSM about your current system and the systems on your route, and EDSM for the coordinates of your carrier's destination.
-  It also asks Spansh for the nearest open carriers with Universal Cartographics or Vista Genomics, and for Tritium.
+  It also asks Spansh for the nearest open carriers with Universal Cartographics, Vista Genomics or a redemption office, and for Tritium.
   It reads the list of Deep Space Support Array carriers from EDAstro when it starts.
   These requests name systems or positions, never your commander.
 - It uploads nothing unless you tick a box on the Publish page:
@@ -286,7 +298,7 @@ The overlay's tests run with `cargo test --release` in `overlay/`.
 - [EliteDangerousRegionMap](https://github.com/klightspeed/EliteDangerousRegionMap) by klightspeed (MIT): the region grid.
 - [EDMC-BioScan](https://github.com/Silarn/EDMC-BioScan) and [EDMC-ExploData](https://github.com/Silarn/EDMC-ExploData) by Silarn (GPL-2.0): exobiology species, values and colony distances.
 - CMDR Arcanic and CMDR Regza: the green gas giant model, as [edGGG](https://ed-ggg.github.io/edggg/densitydemo.html) publishes it.
-- EDCD's FDevIDs and coriolis-data, the Elite Dangerous Wiki and Elite Dangerous Utilities: engineers, ship drives and Sirius brokers.
+- EDCD's FDevIDs and coriolis-data, the Elite Dangerous Wiki and Elite Dangerous Utilities: engineers, ship modules and drives, alien sites, and Sirius brokers.
 - SrvSurvey: the travel line is modelled on its jump panel.
 
 [SOURCES.md](SOURCES.md) lists every source and its caveats.

@@ -1,6 +1,6 @@
-use crate::bands::{Family, Look};
+use crate::bands::{Air, Family, Look};
 use crate::jump::StarShape;
-use crate::theme::{ACCRETION_DISC, AIR_HALO_R, AIR_HALO_W, BAND_TILT, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, GAS_BELT, GIANT_SPIKE_INNER, GIANT_SPIKES, GREEN_BELT, GREEN_GAS_GIANT, METAL_GLEAM, NEUTRON_ICON_CORE, NEUTRON_JET, RINGS_FLAT, RINGS_TILT, ROCK_CRATER, ROUTE_BEAM_GLOW, Rgb, Role, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES, TEXT_EDGE, WHITE_DWARF_JET, air_rgb, disc_rgb, family_rgb};
+use crate::theme::{ACCRETION_DISC, AIR_HALO_R, AIR_HALO_W, AIR_ICON_ALPHA, AIR_ICON_R, AIR_ICON_W, BAND_TILT, FSS_ICON_DISC, FSS_ICON_HALO_R, FSS_ICON_RING_ALPHA, FSS_ICON_RING_R, FSS_ICON_RING_W, GAS_BELT, GIANT_SPIKE_INNER, GIANT_SPIKES, GREEN_BELT, GREEN_GAS_GIANT, MAP_SPACE, METAL_GLEAM, NEUTRON_ICON_CORE, NEUTRON_JET, RINGS_FLAT, RINGS_TILT, ROCK_CRATER, ROUTE_BEAM_GLOW, Rgb, Role, SIGNAL_PEN_DIV, STAR_SPIKE_INNER, STAR_SPIKES, STATION, TEXT_EDGE, WHITE_DWARF_JET, air_rgb, disc_rgb, family_rgb};
 
 const SUB: i32 = 4;
 
@@ -103,7 +103,7 @@ impl Shape {
 }
 
 impl Icon {
-    fn new(shapes: Vec<Shape>, rgb: Rgb) -> Icon {
+    pub fn new(shapes: Vec<Shape>, rgb: Rgb) -> Icon {
         Icon { shapes, rgb, alpha: 1.0 }
     }
 
@@ -186,6 +186,62 @@ pub fn station(centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
     }
     shapes.push(Shape::Line(p(-0.14, 0.0), p(0.14, 0.0), 1.8 * pen));
     vec![Icon::new(shapes, rgb)]
+}
+
+pub fn outpost(centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
+    let p = |x: f64, y: f64| [centre[0] + x * size, centre[1] + y * size];
+    let pen = (0.08 * size).max(1.0);
+    let panel = |x: f64| Shape::Polygon(vec![p(x, -0.2), p(x + 0.13, -0.2), p(x + 0.13, 0.2), p(x, 0.2)]);
+    let hull = Shape::Polygon(vec![p(0.08, -0.22), p(0.44, -0.22), p(0.44, 0.24), p(0.24, 0.24), p(0.08, 0.1)]);
+    let shapes = vec![
+        panel(-0.48),
+        panel(-0.27),
+        Shape::Line(p(-0.44, 0.0), p(0.1, 0.0), pen),
+        hull,
+        Shape::Line(p(0.2, -0.46), p(0.2, -0.2), pen),
+        Shape::Line(p(0.4, 0.2), p(0.4, 0.46), pen),
+    ];
+    vec![Icon::new(shapes, rgb)]
+}
+
+pub fn map_station(size: f64, large: bool) -> Vec<Icon> {
+    let draw = |centre: [f64; 2], rgb: Rgb| if large { station(centre, size, rgb) } else { outpost(centre, size, rgb) };
+    let mut rim: Vec<Shape> = [[-0.5, 0.5], [0.5, -0.5], [1.5, 0.5], [0.5, 1.5]].into_iter().flat_map(|c| draw(c, MAP_SPACE)).flat_map(|i| i.shapes).collect();
+    if large {
+        let (a, b) = (0.44 * size, 0.5 * size);
+        let edge = [[-a, -a], [0.0, -b], [a, -a], [b, 0.0], [a, a], [0.0, b], [-a, a], [-b, 0.0]];
+        rim.push(Shape::Polygon(edge.map(|[x, y]| [x + 0.5, y + 0.5]).to_vec()));
+    }
+    let mut icons = vec![Icon::new(rim, MAP_SPACE)];
+    icons.extend(draw([0.5, 0.5], STATION));
+    icons
+}
+
+pub struct Stamp(Vec<(i32, i32, Rgb, f64)>);
+
+impl Stamp {
+    pub fn new(icons: &[Icon]) -> Stamp {
+        let mut dots = Vec::new();
+        for icon in icons {
+            let Some([x0, y0, x1, y1]) = icon.bounds() else { continue };
+            for (x, y) in (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))) {
+                let cov = icon.coverage(x, y);
+                if cov > 0.0 {
+                    dots.push((x, y, icon.rgb, icon.alpha * cov));
+                }
+            }
+        }
+        Stamp(dots)
+    }
+
+    pub fn paint(&self, pixels: &mut [u32], width: i32, height: i32, at: [i32; 2]) {
+        for &(dx, dy, rgb, alpha) in &self.0 {
+            let (x, y) = (at[0] + dx, at[1] + dy);
+            if (0..width).contains(&x) && (0..height).contains(&y) {
+                blend(&mut pixels[(y * width + x) as usize], rgb, alpha);
+            }
+        }
+    }
 }
 
 pub fn way(centre: [f64; 2], size: f64, angle: f64, rgb: Rgb) -> Icon {
@@ -294,6 +350,17 @@ fn signal(centre: [f64; 2], half: f64, rgb: Rgb) -> Vec<Icon> {
     vec![halo, Icon::new(bars.iter().map(|&(dx, h)| Shape::Line([centre[0] + dx, centre[1] - h], [centre[0] + dx, centre[1] + h], pen)).collect(), rgb)]
 }
 
+pub fn air(centre: [f64; 2], size: f64, air: Option<Air>) -> Vec<Icon> {
+    let (r, pen) = (size * AIR_ICON_R, (size * AIR_ICON_W).max(1.5));
+    let rgb = air.map_or(Role::Dim.rgb(), air_rgb);
+    let ring = Icon::new(vec![Shape::Ring(centre, r, pen)], rgb);
+    if air.is_some() {
+        return vec![Icon { alpha: AIR_ICON_ALPHA, ..Icon::new(vec![Shape::Disc(centre, r)], rgb) }, ring];
+    }
+    let d = r * std::f64::consts::FRAC_1_SQRT_2;
+    vec![ring, Icon::new(vec![Shape::Line([centre[0] - d, centre[1] + d], [centre[0] + d, centre[1] - d], pen)], rgb)]
+}
+
 fn globe(centre: [f64; 2], half: f64, rgb: Rgb, surface: Vec<Icon>, look: Look) -> Vec<Icon> {
     let scale = |r: f64| half * r / FSS_ICON_RING_R;
     let mut icons = Vec::new();
@@ -341,7 +408,7 @@ pub fn ringed_star(shape: StarShape, centre: [f64; 2], size: f64, rgb: Rgb) -> V
     ring_around(centre, size / 2.0, rgb, star(shape, centre, size, rgb))
 }
 
-fn arc(c: [f64; 2], r: f64, from: f64, to: f64, pen: f64) -> Vec<Shape> {
+pub fn arc(c: [f64; 2], r: f64, from: f64, to: f64, pen: f64) -> Vec<Shape> {
     const STEPS: usize = 16;
     let at = |t: f64| {
         let a = (from + (to - from) * t).to_radians();
@@ -367,7 +434,7 @@ fn jets(centre: [f64; 2], size: f64, reach: f64, core: Rgb, jet: Rgb) -> Vec<Ico
     vec![halo, Icon::new(vec![cone(1.0), cone(-1.0)], jet), glow, Icon::new(vec![Shape::Disc(centre, (size * 0.12).max(1.0))], core)]
 }
 
-fn spiky(centre: [f64; 2], outer: f64, inner: f64, points: usize) -> Shape {
+pub fn spiky(centre: [f64; 2], outer: f64, inner: f64, points: usize) -> Shape {
     let step = std::f64::consts::PI / points as f64;
     Shape::Polygon(
         (0..2 * points)
@@ -446,6 +513,11 @@ pub fn tour(centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
     let mut legs: Vec<Shape> = stops.windows(2).map(|w| Shape::Line(w[0], w[1], pen)).collect();
     legs.extend(stops[..3].iter().map(|&s| Shape::Disc(s, (size * 0.1).max(1.0))));
     vec![Icon::new(legs, rgb), Icon::new(vec![Shape::Ring(stops[3], size * 0.12, pen)], rgb)]
+}
+
+pub fn fuel(centre: [f64; 2], size: f64, rgb: Rgb) -> Vec<Icon> {
+    let p = |x: f64, y: f64| [centre[0] + x * size, centre[1] + y * size];
+    vec![Icon::new(vec![Shape::Disc(p(0.0, 0.16), 0.27 * size), Shape::Polygon(vec![p(0.0, -0.46), p(0.245, 0.05), p(-0.245, 0.05)])], rgb)]
 }
 
 pub fn poi(centre: [f64; 2], size: f64, pin: Rgb, hole: Rgb) -> Vec<Icon> {
@@ -562,14 +634,32 @@ pub fn genus(name: &str, centre: [f64; 2], size: f64, rgb: Rgb) -> Icon {
             line(p(0.0, -0.08), p(0.26, -0.08)),
             line(p(0.26, -0.08), p(0.26, -0.32)),
         ],
-        "Frutexa" => vec![
-            line(p(0.0, 0.42), p(0.0, -0.1)),
-            line(p(0.0, 0.15), p(-0.25, -0.1)),
-            line(p(0.0, 0.05), p(0.25, -0.15)),
-            dot(0.0, -0.22, 0.12),
-            dot(-0.28, -0.18, 0.1),
-            dot(0.28, -0.24, 0.1),
-        ],
+        "Frutexa" => {
+            let thin = (size / 24.0).max(0.8);
+            let leaf = |&(x, y, lean): &(f64, f64, f64)| {
+                let (s, c) = lean.to_radians().sin_cos();
+                Shape::Polygon((0..16).map(|k| {
+                    let (b, a) = (std::f64::consts::TAU * k as f64 / 16.0).sin_cos();
+                    let (along, across) = (0.105 * a, 0.065 * b);
+                    p(x + along * s + across * c, y - along * c + across * s)
+                }).collect())
+            };
+            let mut v: Vec<Shape> = [(-0.1, -0.24), (0.13, -0.18), (-0.33, 0.0), (0.35, 0.02)].iter().map(|&(x, y)| Shape::Line(p(0.0, 0.47), p(x, y), thin)).collect();
+            v.extend([
+                (-0.12, -0.36, -10.0),
+                (0.17, -0.3, 15.0),
+                (-0.4, -0.09, -45.0),
+                (0.42, -0.07, 45.0),
+                (-0.25, -0.16, -55.0),
+                (0.31, -0.14, 50.0),
+                (0.03, -0.1, 30.0),
+                (-0.37, 0.13, -85.0),
+                (0.37, 0.16, 80.0),
+                (-0.1, 0.06, -35.0),
+                (0.14, 0.1, 40.0),
+            ].iter().map(leaf));
+            v
+        }
         "Aleoida" => {
             let leaf = |base: [f64; 2], tip: [f64; 2], width: f64| {
                 let (dx, dy) = (tip[0] - base[0], tip[1] - base[1]);

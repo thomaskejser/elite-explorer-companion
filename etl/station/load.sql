@@ -16,6 +16,7 @@ WHEN MATCHED AND (t.system_id IS DISTINCT FROM s.system_id
       OR t.x IS DISTINCT FROM s.x
       OR t.y IS DISTINCT FROM s.y
       OR t.z IS DISTINCT FROM s.z
+      OR t.is_deep_space IS DISTINCT FROM s.is_deep_space
       OR NOT t.is_listed)
     THEN UPDATE SET system_id = s.system_id,
                     system = s.system,
@@ -33,9 +34,10 @@ WHEN MATCHED AND (t.system_id IS DISTINCT FROM s.system_id
                     x = s.x,
                     y = s.y,
                     z = s.z,
+                    is_deep_space = s.is_deep_space,
                     is_listed = true
 WHEN NOT MATCHED
-    THEN INSERT (market_id, system_id, system, station, station_type, is_carrier, distance_to_arrival_ls, large_pads, has_universal_cartographics, has_vista_genomics, has_repair, has_restock, has_refuel, last_reported, x, y, z, is_listed)
-         VALUES (s.market_id, s.system_id, s.system, s.station, s.station_type, s.is_carrier, s.distance_to_arrival_ls, s.large_pads, s.has_universal_cartographics, s.has_vista_genomics, s.has_repair, s.has_restock, s.has_refuel, s.last_reported, s.x, s.y, s.z, true)
+    THEN INSERT (market_id, system_id, system, station, station_type, is_carrier, distance_to_arrival_ls, large_pads, has_universal_cartographics, has_vista_genomics, has_repair, has_restock, has_refuel, last_reported, x, y, z, is_deep_space, is_listed)
+         VALUES (s.market_id, s.system_id, s.system, s.station, s.station_type, s.is_carrier, s.distance_to_arrival_ls, s.large_pads, s.has_universal_cartographics, s.has_vista_genomics, s.has_repair, s.has_restock, s.has_refuel, s.last_reported, s.x, s.y, s.z, s.is_deep_space, true)
 WHEN NOT MATCHED BY SOURCE AND t.is_listed
     THEN UPDATE SET is_listed = false;

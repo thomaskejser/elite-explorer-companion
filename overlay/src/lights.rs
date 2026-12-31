@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::journal::flag;
+use crate::game_api::status::{Flag, Status};
 use crate::kinds;
 use crate::ship::has_shields;
 use crate::win::vkb::{CONSTANT, FAST_BLINK, Throttle, from_vkb};
@@ -41,21 +41,19 @@ pub fn target_color(star_class: Option<&str>) -> LedState {
     }
 }
 
-pub fn ship_color(status: Option<&Value>, loadout: Option<&Value>) -> LedState {
-    if flag(status, "InMainShip") != Some(true) {
-        return DARK;
-    }
-    if flag(status, "ShieldsUp") == Some(false) && has_shields(loadout) {
+pub fn ship_color(status: Option<&Status>, loadout: Option<&Value>) -> LedState {
+    let Some(status) = status.filter(|s| s.has(Flag::InMainShip)) else { return DARK };
+    if !status.has(Flag::ShieldsUp) && has_shields(loadout) {
         return (Some("#0000ff".into()), FAST_BLINK);
     }
-    if flag(status, "CargoScoopDeployed") == Some(true) {
+    if status.has(Flag::CargoScoopDeployed) {
         return (Some("#ffffff".into()), CONSTANT);
     }
     DARK
 }
 
-pub fn fuel_fraction(status: Option<&Value>, loadout: Option<&Value>) -> Option<f64> {
-    let main = status?.get("Fuel")?.get("FuelMain")?.as_f64()?;
+pub fn fuel_fraction(status: Option<&Status>, loadout: Option<&Value>) -> Option<f64> {
+    let main = status?.fuel.as_ref()?.main;
     let tank = loadout?.get("FuelCapacity")?.get("Main")?.as_f64().filter(|t| *t != 0.0)?;
     Some(main / tank)
 }
@@ -84,7 +82,7 @@ impl Lights {
         self.show(TARGET_LED, target_color(star_class))
     }
 
-    pub fn ship(&mut self, status: Option<&Value>, loadout: Option<&Value>) -> bool {
+    pub fn ship(&mut self, status: Option<&Status>, loadout: Option<&Value>) -> bool {
         self.show(SHIP_LED, ship_color(status, loadout))
     }
 
